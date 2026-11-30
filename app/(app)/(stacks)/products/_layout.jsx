@@ -30,6 +30,7 @@ export default function ProductsLayout() {
         //   headerShown: true,
         }}
       />
+      <Stack.Screen name="categories" options={{ headerShown: false }} />
     </Stack>
   );
 }

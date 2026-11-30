@@ -1,39 +1,47 @@
+// components/ui/EmptyState.jsx
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Colors, Spacing, Typography } from '../../constants/theme';
+import { colors, spacing, typography, radius } from '../../constants/tokens';
 
-const EmptyState = ({ icon, title, subtitle, children }) => {
+export default function EmptyState({ icon, title, description, action }) {
   return (
     <View style={styles.container}>
       {icon && <View style={styles.iconContainer}>{icon}</View>}
       <Text style={styles.title}>{title}</Text>
-      {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
-      {children}
+      {description && <Text style={styles.description}>{description}</Text>}
+      {action && <View style={styles.actionContainer}>{action}</View>}
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
   container: {
-    paddingVertical: Spacing['4xl'],
+    paddingVertical: spacing[12],
+    paddingHorizontal: spacing[6],
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconContainer: {
-    marginBottom: Spacing.md,
+    width: 96,
+    height: 96,
+    borderRadius: radius.full,
+    backgroundColor: colors.gray[100],
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing[5],
   },
   title: {
-    fontSize: Typography.lg,
-    fontWeight: '600',
-    color: Colors.gray900,
+    fontSize: typography.size.lg,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
     textAlign: 'center',
   },
-  subtitle: {
-    fontSize: Typography.sm,
-    color: Colors.gray500,
+  description: {
+    fontSize: typography.size.md,
+    color: colors.gray[500],
     textAlign: 'center',
-    marginTop: Spacing.xs,
+    marginTop: spacing[2],
+    lineHeight: 22,
   },
+  actionContainer: { marginTop: spacing[5] },
 });
-
-export default EmptyState;

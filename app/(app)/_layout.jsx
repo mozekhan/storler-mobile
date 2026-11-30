@@ -1,13 +1,11 @@
-import React, { useEffect } from 'react';
-import { Stack } from 'expo-router';
+import React from 'react';
+import { Stack, Redirect } from 'expo-router';
 import { useAuth } from '../../hooks/useAuth';
-import { useRole } from '../../hooks/useRole';
 import { View, ActivityIndicator } from 'react-native';
 import { Colors } from '../../constants/theme';
 
 export default function AppLayout() {
-  const { user, isLoading, currentStore } = useAuth();
-  const { isSuperAdmin, isAdmin } = useRole();
+  const { user, isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {
     return (
@@ -17,8 +15,8 @@ export default function AppLayout() {
     );
   }
 
-  if (!user) {
-    return null;
+  if (!user || !isAuthenticated) {
+    return <Redirect href="/(auth)/login" />;
   }
 
   return (

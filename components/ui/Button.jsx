@@ -1,286 +1,146 @@
-// import React from 'react';
-// import {
-//   TouchableOpacity,
-//   Text,
-//   ActivityIndicator,
-//   StyleSheet
-// } from 'react-native';
-// import { Colors, Spacing, Typography, BorderRadius } from '../../constants/theme';
-
-// const Button = ({
-//   children,
-//   variant = 'primary',
-//   size = 'md',
-//   loading = false,
-//   disabled = false,
-//   style,
-//   ...props
-// }) => {
-//   const getVariantStyles = () => {
-//     switch (variant) {
-//       case 'primary':
-//         return styles.primary;
-//       case 'secondary':
-//         return styles.secondary;
-//       case 'danger':
-//         return styles.danger;
-//       case 'success':
-//         return styles.success;
-//       case 'warning':
-//         return styles.warning;
-//       case 'outline':
-//         return styles.outline;
-//       default:
-//         return styles.primary;
-//     }
-//   };
-
-//   const getSizeStyles = () => {
-//     switch (size) {
-//       case 'sm':
-//         return styles.sm;
-//       case 'md':
-//         return styles.md;
-//       case 'lg':
-//         return styles.lg;
-//       default:
-//         return styles.md;
-//     }
-//   };
-
-//   const getTextColor = () => {
-//     switch (variant) {
-//       case 'primary':
-//         return styles.primaryText;
-//       case 'secondary':
-//         return styles.secondaryText;
-//       case 'danger':
-//         return styles.dangerText;
-//       case 'success':
-//         return styles.successText;
-//       case 'warning':
-//         return styles.warningText;
-//       case 'outline':
-//         return styles.outlineText;
-//       default:
-//         return styles.primaryText;
-//     }
-//   };
-
-//   return (
-//     <TouchableOpacity
-//       style={[
-//         styles.button,
-//         getVariantStyles(),
-//         getSizeStyles(),
-//         (disabled || loading) && styles.disabled,
-//         style
-//       ]}
-//       disabled={disabled || loading}
-//       {...props}
-//     >
-//       {loading ? (
-//         <ActivityIndicator color={variant === 'outline' ? Colors.primary : Colors.white} />
-//       ) : (
-//         <Text style={[styles.text, getTextColor()]}>
-//           {children}
-//         </Text>
-//       )}
-//     </TouchableOpacity>
-//   );
-// };
-
-// const styles = StyleSheet.create({
-//   button: {
-//     borderRadius: BorderRadius.lg,
-//     alignItems: 'center',
-//     justifyContent: 'center',
-//   },
-//   primary: {
-//     backgroundColor: Colors.primary,
-//   },
-//   secondary: {
-//     backgroundColor: Colors.gray200,
-//   },
-//   danger: {
-//     backgroundColor: Colors.error,
-//   },
-//   success: {
-//     backgroundColor: Colors.success,
-//   },
-//   warning: {
-//     backgroundColor: Colors.warning,
-//   },
-//   outline: {
-//     backgroundColor: Colors.transparent,
-//     borderWidth: 2,
-//     borderColor: Colors.primary,
-//   },
-//   sm: {
-//     paddingHorizontal: Spacing.md,
-//     paddingVertical: Spacing.xs,
-//   },
-//   md: {
-//     paddingHorizontal: Spacing.md,
-//     paddingVertical: Spacing.sm,
-//   },
-//   lg: {
-//     paddingHorizontal: Spacing['2xl'],
-//     paddingVertical: Spacing.md,
-//   },
-//   disabled: {
-//     opacity: 0.5,
-//   },
-//   text: {
-//     fontWeight: '600',
-//     fontSize: Typography.sm,
-//   },
-//   primaryText: {
-//     color: Colors.white,
-//   },
-//   secondaryText: {
-//     color: Colors.gray700,
-//   },
-//   dangerText: {
-//     color: Colors.white,
-//   },
-//   successText: {
-//     color: Colors.white,
-//   },
-//   warningText: {
-//     color: Colors.white,
-//   },
-//   outlineText: {
-//     color: Colors.primary,
-//   },
-// });
-
-// export default Button;
-
-import React from "react";
+// components/ui/Button.jsx
+import React from 'react';
 import {
   TouchableOpacity,
   Text,
   ActivityIndicator,
   StyleSheet,
-} from "react-native";
+  View,
+} from 'react-native';
 import {
-  Colors,
-  Spacing,
-  Typography,
-  BorderRadius,
-} from "../../constants/theme";
+  colors,
+  spacing,
+  radius,
+  typography,
+  withAlpha,
+} from '../../constants/tokens';
 
-const Button = ({
+/**
+ * Primary action button.
+ *
+ * Variants: primary | secondary | outline | ghost | danger
+ * Sizes: sm | md | lg
+ * States: default, loading, disabled
+ */
+export default function Button({
   children,
-  variant = "primary",
-  size = "md",
+  variant = 'primary',
+  size = 'md',
   loading = false,
   disabled = false,
+  icon = null,
+  iconPosition = 'left',
+  fullWidth = false,
+  onPress,
   style,
-  ...props
-}) => {
-  const getVariantStyles = () => {
-    switch (variant) {
-      case "primary":
-        return styles.primary;
-      case "secondary":
-        return styles.secondary;
-      case "danger":
-        return styles.danger;
-      case "success":
-        return styles.success;
-      case "warning":
-        return styles.warning;
-      case "outline":
-        return styles.outline;
-      default:
-        return styles.primary;
-    }
-  };
+  textStyle,
+}) {
+  const isDisabled = disabled || loading;
 
-  const getSizeStyles = () => {
-    switch (size) {
-      case "sm":
-        return styles.sm;
-      case "md":
-        return styles.md;
-      case "lg":
-        return styles.lg;
-      default:
-        return styles.md;
-    }
-  };
-
-  const getTextColor = () => {
-    switch (variant) {
-      case "primary":
-        return styles.primaryText;
-      case "secondary":
-        return styles.secondaryText;
-      case "danger":
-        return styles.dangerText;
-      case "success":
-        return styles.successText;
-      case "warning":
-        return styles.warningText;
-      case "outline":
-        return styles.outlineText;
-      default:
-        return styles.primaryText;
-    }
-  };
+  const variantStyles = VARIANTS[variant] || VARIANTS.primary;
+  const sizeStyles = SIZES[size] || SIZES.md;
 
   return (
     <TouchableOpacity
+      onPress={onPress}
+      disabled={isDisabled}
+      activeOpacity={0.7}
       style={[
-        styles.button,
-        getVariantStyles(),
-        getSizeStyles(),
-        (disabled || loading) && styles.disabled,
+        styles.base,
+        variantStyles.container,
+        sizeStyles.container,
+        fullWidth && styles.fullWidth,
+        isDisabled && styles.disabled,
         style,
       ]}
-      disabled={disabled || loading}
-      {...props}
     >
       {loading ? (
-        <ActivityIndicator
-          color={variant === "outline" ? Colors.primary : Colors.white}
-        />
+        <ActivityIndicator color={variantStyles.text.color} size="small" />
       ) : (
-        <Text style={[styles.text, getTextColor()]}>{children}</Text>
+        <>
+          {icon && iconPosition === 'left' && (
+            <View style={[styles.iconLeft, sizeStyles.iconGap]}>{icon}</View>
+          )}
+          <Text
+            style={[
+              styles.text,
+              variantStyles.text,
+              sizeStyles.text,
+              textStyle,
+            ]}
+          >
+            {children}
+          </Text>
+          {icon && iconPosition === 'right' && (
+            <View style={[styles.iconRight, sizeStyles.iconGap]}>{icon}</View>
+          )}
+        </>
       )}
     </TouchableOpacity>
   );
+}
+
+const VARIANTS = {
+  primary: {
+    container: { backgroundColor: colors.primary },
+    text: { color: colors.white },
+  },
+  secondary: {
+    container: { backgroundColor: colors.gray[100] },
+    text: { color: colors.gray[900] },
+  },
+  outline: {
+    container: {
+      backgroundColor: 'transparent',
+      borderWidth: 1,
+      borderColor: colors.primary,
+    },
+    text: { color: colors.primary },
+  },
+  ghost: {
+    container: { backgroundColor: 'transparent' },
+    text: { color: colors.primary },
+  },
+  danger: {
+    container: { backgroundColor: colors.error },
+    text: { color: colors.white },
+  },
+};
+
+const SIZES = {
+  sm: {
+    container: { paddingHorizontal: spacing[3], paddingVertical: spacing[2], borderRadius: radius.md },
+    text: { fontSize: typography.size.sm },
+    iconGap: { marginRight: spacing[1] },
+  },
+  md: {
+    container: { paddingHorizontal: spacing[4], paddingVertical: spacing[3], borderRadius: radius.md },
+    text: { fontSize: typography.size.md },
+    iconGap: { marginRight: spacing[2] },
+  },
+  lg: {
+    container: { paddingHorizontal: spacing[5], paddingVertical: spacing[4], borderRadius: radius.lg },
+    text: { fontSize: typography.size.lg },
+    iconGap: { marginRight: spacing[2] },
+  },
 };
 
 const styles = StyleSheet.create({
-  button: {
-    borderRadius: BorderRadius.lg,
-    alignItems: "center",
-    justifyContent: "center",
+  base: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  primary: { backgroundColor: Colors.primary },
-  secondary: { backgroundColor: Colors.gray200 },
-  danger: { backgroundColor: Colors.error },
-  success: { backgroundColor: Colors.success },
-  warning: { backgroundColor: Colors.warning },
-  outline: {
-    backgroundColor: Colors.transparent,
-    borderWidth: 2,
-    borderColor: Colors.primary,
+  text: {
+    fontWeight: typography.weight.semibold,
+    letterSpacing: 0.2,
   },
-  sm: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs },
-  md: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm },
-  lg: { paddingHorizontal: Spacing["2xl"], paddingVertical: Spacing.md },
-  disabled: { opacity: 0.5 },
-  text: { fontWeight: "600", fontSize: Typography.sm },
-  primaryText: { color: Colors.white },
-  secondaryText: { color: Colors.gray700 },
-  dangerText: { color: Colors.white },
-  successText: { color: Colors.white },
-  warningText: { color: Colors.white },
-  outlineText: { color: Colors.primary },
+  fullWidth: {
+    width: '100%',
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+  iconLeft: {},
+  iconRight: {},
 });
-
-export default Button;

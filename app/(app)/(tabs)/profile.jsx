@@ -1,1158 +1,474 @@
-// import React, { useState } from 'react';
-// import {
-//   View,
-//   Text,
-//   ScrollView,
-//   TouchableOpacity,
-//   Alert,
-//   ActivityIndicator,
-//   Switch,
-//   StyleSheet,
-//   Modal,
-//   FlatList,
-// } from 'react-native';
-// import { SafeAreaView } from 'react-native-safe-area-context';
-// import { useRouter } from 'expo-router';
-// import { useAuth } from '../../../hooks/useAuth';
-// import { useRole } from '../../../hooks/useRole';
-// import {
-//   User,
-//   LogOut,
-//   Shield,
-//   Bell,
-//   Lock,
-//   Smartphone,
-//   ChevronRight,
-//   Store,
-//   Check,
-//   Package,
-//   CreditCard,
-//   ShoppingBag,
-//   Settings,
-//   HelpCircle,
-//   Mail,
-//   Phone,
-//   Calendar,
-// } from 'lucide-react-native';
-// import { Colors, Spacing, Typography, BorderRadius, Shadows } from '../../../constants/theme';
-
-// export default function Profile() {
-//   const { user, logout, currentStore, accessibleStores, switchStore } = useAuth();
-//   const { role, isSuperAdmin, isAdmin } = useRole();
-//   const router = useRouter();
-//   const [loading, setLoading] = useState(false);
-//   const [notifications, setNotifications] = useState(true);
-//   const [biometrics, setBiometrics] = useState(false);
-//   const [showStoreSelector, setShowStoreSelector] = useState(false);
-
-//   const handleLogout = async () => {
-//     Alert.alert(
-//       'Logout',
-//       'Are you sure you want to logout?',
-//       [
-//         { text: 'Cancel', style: 'cancel' },
-//         {
-//           text: 'Logout',
-//           style: 'destructive',
-//           onPress: async () => {
-//             setLoading(true);
-//             await logout();
-//             router.replace('/(auth)/login');
-//             setLoading(false);
-//           },
-//         },
-//       ]
-//     );
-//   };
-
-//   const getInitials = () => {
-//     if (!user) return '?';
-//     return `${user.firstName?.[0] || ''}${user.lastName?.[0] || ''}`.toUpperCase();
-//   };
-
-//   const getRoleLabel = (role) => {
-//     const labels = {
-//       SUPER_ADMIN: 'Super Admin',
-//       ADMIN: 'Admin',
-//       SALES_MANAGER: 'Sales Manager',
-//       SALES_ATTENDANT: 'Sales Attendant',
-//       FINANCE_MANAGER: 'Finance Manager',
-//       FINANCE_CASHIER: 'Finance Cashier',
-//       WAREHOUSE_MANAGER: 'Warehouse Manager',
-//       WAREHOUSE_STAFF: 'Warehouse Staff',
-//     };
-//     return labels[role] || role;
-//   };
-
-//   const handleSwitchStore = async (storeId) => {
-//     setLoading(true);
-//     try {
-//       const result = await switchStore(storeId);
-//       if (result.success) {
-//         setShowStoreSelector(false);
-//         Alert.alert('Success', `Switched to ${result.store.name}`);
-//       } else {
-//         Alert.alert('Error', result.error || 'Failed to switch store');
-//       }
-//     } catch (error) {
-//       Alert.alert('Error', 'Failed to switch store');
-//     } finally {
-//       setLoading(false);
-//     }
-//   };
-
-//   const MenuItem = ({ icon: Icon, title, subtitle, onPress, right, badge }) => (
-//     <TouchableOpacity
-//       style={styles.menuItem}
-//       onPress={onPress}
-//       disabled={!onPress}
-//     >
-//       <View style={styles.menuItemIcon}>
-//         <Icon size={20} color={Colors.gray500} />
-//       </View>
-//       <View style={styles.menuItemInfo}>
-//         <View style={styles.menuItemHeader}>
-//           <Text style={styles.menuItemTitle}>{title}</Text>
-//           {badge && (
-//             <View style={styles.badge}>
-//               <Text style={styles.badgeText}>{badge}</Text>
-//             </View>
-//           )}
-//         </View>
-//         {subtitle && (
-//           <Text style={styles.menuItemSubtitle}>{subtitle}</Text>
-//         )}
-//       </View>
-//       {right || <ChevronRight size={20} color={Colors.gray400} />}
-//     </TouchableOpacity>
-//   );
-
-//   return (
-//     <SafeAreaView style={styles.container}>
-//       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
-//         <View style={styles.profileHeader}>
-//           <View style={styles.avatarContainer}>
-//             <Text style={styles.avatarText}>
-//               {getInitials()}
-//             </Text>
-//           </View>
-//           <Text style={styles.userName}>
-//             {user?.firstName} {user?.lastName}
-//           </Text>
-//           <View style={styles.roleBadge}>
-//             <Text style={styles.roleBadgeText}>
-//               {getRoleLabel(role)}
-//             </Text>
-//           </View>
-//           <Text style={styles.userEmail}>{user?.email}</Text>
-//           <TouchableOpacity
-//             style={styles.userStore}
-//             onPress={() => {
-//               if (accessibleStores?.length > 1 || isSuperAdmin) {
-//                 setShowStoreSelector(true);
-//               }
-//             }}
-//           >
-//             <Store size={14} color={Colors.gray400} />
-//             <Text style={styles.userStoreText}>
-//               {currentStore?.name || user?.storeId?.name || 'No Store'}
-//             </Text>
-//             {(accessibleStores?.length > 1 || isSuperAdmin) && (
-//               <ChevronRight size={14} color={Colors.gray400} />
-//             )}
-//           </TouchableOpacity>
-//         </View>
-
-//         <View style={styles.section}>
-//           <Text style={styles.sectionTitle}>Account Information</Text>
-//           <View style={styles.infoRow}>
-//             <Phone size={16} color={Colors.gray400} />
-//             <Text style={styles.infoLabel}>Phone</Text>
-//             <Text style={styles.infoValue}>
-//               {user?.phone || 'N/A'}
-//             </Text>
-//           </View>
-//           <View style={[styles.infoRow, styles.infoRowBorder]}>
-//             <Calendar size={16} color={Colors.gray400} />
-//             <Text style={styles.infoLabel}>Member Since</Text>
-//             <Text style={styles.infoValue}>
-//               {user?.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}
-//             </Text>
-//           </View>
-//           {(isSuperAdmin || isAdmin) && (
-//             <View style={[styles.infoRow, styles.infoRowBorder]}>
-//               <Shield size={16} color={Colors.gray400} />
-//               <Text style={styles.infoLabel}>Access Level</Text>
-//               <Text style={styles.infoValue}>Full Admin</Text>
-//             </View>
-//           )}
-//           <View style={[styles.infoRow, styles.infoRowBorder]}>
-//             <Store size={16} color={Colors.gray400} />
-//             <Text style={styles.infoLabel}>Current Store</Text>
-//             <Text style={styles.infoValue}>
-//               {currentStore?.name || user?.storeId?.name || 'N/A'}
-//             </Text>
-//           </View>
-//         </View>
-
-//         <View style={styles.section}>
-//           <Text style={styles.sectionTitle}>Settings</Text>
-//           <MenuItem
-//             icon={Bell}
-//             title="Notifications"
-//             subtitle="Push notifications"
-//             onPress={() => setNotifications(!notifications)}
-//             right={
-//               <Switch
-//                 value={notifications}
-//                 onValueChange={setNotifications}
-//                 trackColor={{ false: Colors.gray300, true: Colors.primary }}
-//               />
-//             }
-//           />
-//           <MenuItem
-//             icon={Lock}
-//             title="Change Password"
-//             subtitle="Update your password"
-//             onPress={() => router.push('/(auth)/change-password')}
-//           />
-//           <MenuItem
-//             icon={Smartphone}
-//             title="Biometric Login"
-//             subtitle="Use fingerprint or face ID"
-//             onPress={() => setBiometrics(!biometrics)}
-//             right={
-//               <Switch
-//                 value={biometrics}
-//                 onValueChange={setBiometrics}
-//                 trackColor={{ false: Colors.gray300, true: Colors.primary }}
-//               />
-//             }
-//           />
-//         </View>
-
-//         <View style={styles.section}>
-//           <Text style={styles.sectionTitle}>Quick Access</Text>
-//           <MenuItem
-//             icon={ShoppingBag}
-//             title="My Transactions"
-//             subtitle="View your transaction history"
-//             onPress={() => router.push('/(app)/(stacks)/transactions')}
-//           />
-//           <MenuItem
-//             icon={Package}
-//             title="Products"
-//             subtitle="Browse product catalog"
-//             onPress={() => router.push('/(app)/(stacks)/products')}
-//           />
-//           {isSuperAdmin && (
-//             <MenuItem
-//               icon={Settings}
-//               title="Admin Dashboard"
-//               subtitle="System administration"
-//               onPress={() => router.push('/(admin)')}
-//               badge="Admin"
-//             />
-//           )}
-//         </View>
-
-//         <View style={styles.section}>
-//           <Text style={styles.sectionTitle}>Support</Text>
-//           <MenuItem
-//             icon={HelpCircle}
-//             title="Help Center"
-//             subtitle="FAQs and guides"
-//             onPress={() => Alert.alert('Help Center', 'Help content coming soon')}
-//           />
-//           <MenuItem
-//             icon={Mail}
-//             title="Contact Support"
-//             subtitle="Get help from our team"
-//             onPress={() => Alert.alert('Support', 'support@store.com')}
-//           />
-//         </View>
-
-//         <TouchableOpacity
-//           style={styles.logoutButton}
-//           onPress={handleLogout}
-//           disabled={loading}
-//         >
-//           {loading ? (
-//             <ActivityIndicator color={Colors.error} />
-//           ) : (
-//             <>
-//               <LogOut size={20} color={Colors.error} />
-//               <Text style={styles.logoutButtonText}>Logout</Text>
-//             </>
-//           )}
-//         </TouchableOpacity>
-
-//         <Text style={styles.versionText}>
-//           Version 1.0.0 • Store Management System
-//         </Text>
-//       </ScrollView>
-
-//       {/* Store Selector Modal */}
-//       <Modal
-//         visible={showStoreSelector}
-//         transparent={true}
-//         animationType="slide"
-//         onRequestClose={() => setShowStoreSelector(false)}
-//       >
-//         <View style={styles.modalOverlay}>
-//           <View style={styles.modalContent}>
-//             <View style={styles.modalHeader}>
-//               <Text style={styles.modalTitle}>Switch Store</Text>
-//               <TouchableOpacity onPress={() => setShowStoreSelector(false)}>
-//                 <Text style={styles.modalClose}>Close</Text>
-//               </TouchableOpacity>
-//             </View>
-
-//             <FlatList
-//               data={accessibleStores}
-//               keyExtractor={(item) => item._id}
-//               renderItem={({ item }) => {
-//                 const isSelected = item._id === currentStore?._id;
-//                 return (
-//                   <TouchableOpacity
-//                     style={[styles.storeItem, isSelected && styles.storeItemSelected]}
-//                     onPress={() => handleSwitchStore(item._id)}
-//                     disabled={loading}
-//                   >
-//                     <View style={styles.storeItemLeft}>
-//                       <Store size={20} color={isSelected ? Colors.primary : Colors.gray500} />
-//                       <View style={styles.storeItemInfo}>
-//                         <Text style={[styles.storeItemName, isSelected && styles.storeItemNameSelected]}>
-//                           {item.name}
-//                         </Text>
-//                         <Text style={styles.storeItemCode}>Code: {item.code}</Text>
-//                       </View>
-//                     </View>
-//                     {isSelected && <Check size={20} color={Colors.primary} />}
-//                   </TouchableOpacity>
-//                 );
-//               }}
-//               contentContainerStyle={styles.storeList}
-//               ListEmptyComponent={() => (
-//                 <Text style={styles.emptyText}>No stores available</Text>
-//               )}
-//             />
-//           </View>
-//         </View>
-//       </Modal>
-//     </SafeAreaView>
-//   );
-// }
-// const styles = StyleSheet.create({
-//   container: {
-//     flex: 1,
-//     backgroundColor: Colors.gray50,
-//   },
-//   scrollView: {
-//     flex: 1,
-//   },
-//   scrollContent: {
-//     paddingHorizontal: Spacing.md,
-//     paddingBottom: Spacing['3xl'],
-//   },
-//   profileHeader: {
-//     alignItems: 'center',
-//     paddingVertical: Spacing['2xl'],
-//   },
-//   avatarContainer: {
-//     width: 96,
-//     height: 96,
-//     borderRadius: BorderRadius.full,
-//     backgroundColor: Colors.primary + '15',
-//     alignItems: 'center',
-//     justifyContent: 'center',
-//     ...Shadows.sm,
-//   },
-//   avatarText: {
-//     fontSize: Typography['3xl'],
-//     fontWeight: 'bold',
-//     color: Colors.primary,
-//   },
-//   userName: {
-//     fontSize: Typography.xl,
-//     fontWeight: 'bold',
-//     color: Colors.gray900,
-//     marginTop: Spacing.md,
-//   },
-//   roleBadge: {
-//     backgroundColor: Colors.primary + '10',
-//     paddingHorizontal: Spacing.md,
-//     paddingVertical: Spacing.xs,
-//     borderRadius: BorderRadius.sm,
-//     marginTop: Spacing.xs,
-//   },
-//   roleBadgeText: {
-//     color: Colors.primary,
-//     fontSize: Typography.sm,
-//     fontWeight: '500',
-//   },
-//   userEmail: {
-//     fontSize: Typography.sm,
-//     color: Colors.gray500,
-//     marginTop: Spacing.xs,
-//   },
-//   userStore: {
-//     fontSize: Typography.sm,
-//     color: Colors.gray400,
-//     marginTop: Spacing.xs,
-//   },
-//   section: {
-//     backgroundColor: Colors.white,
-//     borderRadius: BorderRadius.lg,
-//     padding: Spacing.md,
-//     marginBottom: Spacing.md,
-//     ...Shadows.sm,
-//   },
-//   sectionTitle: {
-//     fontSize: Typography.xs,
-//     fontWeight: '600',
-//     color: Colors.gray500,
-//     textTransform: 'uppercase',
-//     marginBottom: Spacing.sm,
-//   },
-//   infoRow: {
-//     flexDirection: 'row',
-//     alignItems: 'center',
-//     paddingVertical: Spacing.sm,
-//   },
-//   infoRowBorder: {
-//     borderTopWidth: 1,
-//     borderTopColor: Colors.gray100,
-//   },
-//   infoLabel: {
-//     fontSize: Typography.sm,
-//     color: Colors.gray600,
-//     marginLeft: Spacing.sm,
-//     flex: 1,
-//   },
-//   infoValue: {
-//     fontSize: Typography.sm,
-//     fontWeight: '500',
-//     color: Colors.gray900,
-//   },
-//   menuItem: {
-//     flexDirection: 'row',
-//     alignItems: 'center',
-//     paddingVertical: Spacing.md,
-//     borderBottomWidth: 1,
-//     borderBottomColor: Colors.gray100,
-//   },
-//   menuItemIcon: {
-//     width: 40,
-//     height: 40,
-//     backgroundColor: Colors.gray100,
-//     borderRadius: BorderRadius.full,
-//     alignItems: 'center',
-//     justifyContent: 'center',
-//   },
-//   menuItemInfo: {
-//     flex: 1,
-//     marginLeft: Spacing.md,
-//   },
-//   menuItemHeader: {
-//     flexDirection: 'row',
-//     alignItems: 'center',
-//   },
-//   menuItemTitle: {
-//     fontSize: Typography.md,
-//     fontWeight: '500',
-//     color: Colors.gray900,
-//   },
-//   menuItemSubtitle: {
-//     fontSize: Typography.xs,
-//     color: Colors.gray500,
-//   },
-//   badge: {
-//     backgroundColor: Colors.primary + '15',
-//     paddingHorizontal: Spacing.sm,
-//     paddingVertical: 1,
-//     borderRadius: BorderRadius.sm,
-//     marginLeft: Spacing.sm,
-//   },
-//   badgeText: {
-//     fontSize: Typography.xs,
-//     color: Colors.primary,
-//     fontWeight: '500',
-//   },
-//   logoutButton: {
-//     backgroundColor: Colors.error + '10',
-//     paddingVertical: Spacing.md,
-//     borderRadius: BorderRadius.lg,
-//     flexDirection: 'row',
-//     alignItems: 'center',
-//     justifyContent: 'center',
-//     marginBottom: Spacing.md,
-//   },
-//   logoutButtonText: {
-//     color: Colors.error,
-//     fontWeight: '600',
-//     marginLeft: Spacing.sm,
-//   },
-//   versionText: {
-//     textAlign: 'center',
-//     fontSize: Typography.xs,
-//     color: Colors.gray400,
-//   },
-
-//   // Store badge in header
-//   userStore: {
-//     flexDirection: 'row',
-//     alignItems: 'center',
-//     marginTop: Spacing.xs,
-//     padding: Spacing.xs,
-//     backgroundColor: Colors.gray100,
-//     borderRadius: BorderRadius.sm,
-//     paddingHorizontal: Spacing.md,
-//   },
-//   userStoreText: {
-//     fontSize: Typography.sm,
-//     color: Colors.gray600,
-//     marginLeft: Spacing.xs,
-//     marginRight: Spacing.xs,
-//   },
-
-//   // Modal styles for store selector
-//   modalOverlay: {
-//     flex: 1,
-//     backgroundColor: 'rgba(0,0,0,0.5)',
-//     justifyContent: 'flex-end',
-//   },
-//   modalContent: {
-//     backgroundColor: Colors.white,
-//     borderTopLeftRadius: BorderRadius['3xl'],
-//     borderTopRightRadius: BorderRadius['3xl'],
-//     maxHeight: '70%',
-//     minHeight: 200,
-//   },
-//   modalHeader: {
-//     flexDirection: 'row',
-//     justifyContent: 'space-between',
-//     alignItems: 'center',
-//     padding: Spacing.md,
-//     borderBottomWidth: 1,
-//     borderBottomColor: Colors.gray200,
-//   },
-//   modalTitle: {
-//     fontSize: Typography.lg,
-//     fontWeight: '600',
-//     color: Colors.gray900,
-//   },
-//   modalClose: {
-//     color: Colors.primary,
-//     fontWeight: '500',
-//     fontSize: Typography.md,
-//   },
-//   storeList: {
-//     padding: Spacing.md,
-//   },
-//   storeItem: {
-//     flexDirection: 'row',
-//     alignItems: 'center',
-//     justifyContent: 'space-between',
-//     paddingVertical: Spacing.md,
-//     paddingHorizontal: Spacing.sm,
-//     borderBottomWidth: 1,
-//     borderBottomColor: Colors.gray100,
-//   },
-//   storeItemSelected: {
-//     backgroundColor: Colors.primary + '05',
-//     borderRadius: BorderRadius.lg,
-//   },
-//   storeItemLeft: {
-//     flexDirection: 'row',
-//     alignItems: 'center',
-//     flex: 1,
-//   },
-//   storeItemInfo: {
-//     marginLeft: Spacing.md,
-//     flex: 1,
-//   },
-//   storeItemName: {
-//     fontSize: Typography.md,
-//     fontWeight: '500',
-//     color: Colors.gray900,
-//   },
-//   storeItemNameSelected: {
-//     color: Colors.primary,
-//   },
-//   storeItemCode: {
-//     fontSize: Typography.xs,
-//     color: Colors.gray500,
-//   },
-//   emptyText: {
-//     textAlign: 'center',
-//     color: Colors.gray500,
-//     paddingVertical: Spacing['2xl'],
-//   },
-// });
-
-import React, { useState } from "react";
+import React, { useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
-  Alert,
-  ActivityIndicator,
-  Switch,
   StyleSheet,
   Modal,
-  FlatList,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
-import { useAuth } from "../../../hooks/useAuth";
-import { useRole } from "../../../hooks/useRole";
+  Alert,
+} from 'react-native';
+import { useRouter } from 'expo-router';
 import {
-  User,
-  LogOut,
-  Shield,
-  Bell,
-  Lock,
-  Smartphone,
-  ChevronRight,
+  Building2,
   Store,
-  Check,
-  Package,
   CreditCard,
-  ShoppingBag,
   Settings,
-  HelpCircle,
+  Bell,
+  Shield,
+  LogOut,
+  ChevronRight,
+  Check,
+  X,
+  Crown,
   Mail,
   Phone,
-  Calendar,
-} from "lucide-react-native";
-import {
-  Colors,
-  Spacing,
-  Typography,
-  BorderRadius,
-  Shadows,
-} from "../../../constants/theme";
+  Wallet,
+} from 'lucide-react-native';
+import { useAuth } from '../../../hooks/useAuth';
+import { useRole } from '../../../hooks/useRole';
+import { useBusiness } from '../../../hooks/useBusiness';
+import { useSubscription } from '../../../hooks/useSubscription';
+import { Permissions } from '../../../constants/roles';
+import { colors, spacing, typography, radius } from '../../../constants/tokens';
+import Screen from '../../../components/ui/Screen';
+import Card from '../../../components/ui/Card';
+import Button from '../../../components/ui/Button';
 
-export default function Profile() {
-  const { user, logout, currentStore, accessibleStores, switchStore } =
-    useAuth();
-  const { role, isSuperAdmin, isAdmin } = useRole();
+export default function ProfileScreen() {
   const router = useRouter();
-  const [loading, setLoading] = useState(false);
-  const [notifications, setNotifications] = useState(true);
-  const [biometrics, setBiometrics] = useState(false);
-  const [showStoreSelector, setShowStoreSelector] = useState(false);
+  const { user, logout, currentStore, accessibleStores, switchStore } = useAuth();
+  const { isSuperAdmin, isAdmin, isFinanceRole, can } = useRole();
+  const { businesses, activeBusiness, switchBusiness } = useBusiness();
+  const { plan } = useSubscription();
 
-  const handleLogout = async () => {
-    Alert.alert("Logout", "Are you sure you want to logout?", [
-      { text: "Cancel", style: "cancel" },
+  const [showBizSwitcher, setShowBizSwitcher] = useState(false);
+  const [showStoreSwitcher, setShowStoreSwitcher] = useState(false);
+  const [switching, setSwitching] = useState(null);
+
+  const canSwitchStore = isSuperAdmin || (accessibleStores && accessibleStores.length > 1);
+  const canViewExpenses = isFinanceRole || isAdmin || isSuperAdmin || can(Permissions.PAYMENT_PROCESS);
+
+  const handleLogout = () => {
+    Alert.alert('Sign out', 'Are you sure you want to sign out?', [
+      { text: 'Cancel', style: 'cancel' },
       {
-        text: "Logout",
-        style: "destructive",
+        text: 'Sign out',
+        style: 'destructive',
         onPress: async () => {
-          setLoading(true);
           await logout();
-          router.replace("/(auth)/login");
-          setLoading(false);
+          router.replace('/(auth)/login');
         },
       },
     ]);
   };
 
-  const getInitials = () => {
-    if (!user) return "?";
-    return `${user.firstName?.[0] || ""}${user.lastName?.[0] || ""}`.toUpperCase();
-  };
-
-  const getRoleLabel = (role) => {
-    const labels = {
-      SUPER_ADMIN: "Super Admin",
-      ADMIN: "Admin",
-      SALES_MANAGER: "Sales Manager",
-      SALES_ATTENDANT: "Sales Attendant",
-      FINANCE_MANAGER: "Finance Manager",
-      FINANCE_CASHIER: "Finance Cashier",
-      WAREHOUSE_MANAGER: "Warehouse Manager",
-      WAREHOUSE_STAFF: "Warehouse Staff",
-    };
-    return labels[role] || role;
-  };
-
-  const handleSwitchStore = async (storeId) => {
-    setLoading(true);
+  const handleSwitchBusiness = async (businessId) => {
+    setSwitching(businessId);
     try {
-      const result = await switchStore(storeId);
-      if (result.success) {
-        setShowStoreSelector(false);
-        Alert.alert("Success", `Switched to ${result.store.name}`);
-      } else {
-        Alert.alert("Error", result.error || "Failed to switch store");
-      }
-    } catch (error) {
-      Alert.alert("Error", "Failed to switch store");
+      await switchBusiness(businessId);
+      setShowBizSwitcher(false);
+    } catch (err) {
+      Alert.alert('Error', err.message || 'Failed to switch business');
     } finally {
-      setLoading(false);
+      setSwitching(null);
     }
   };
 
-  const MenuItem = ({ icon: Icon, title, subtitle, onPress, right, badge }) => (
-    <TouchableOpacity
-      style={styles.menuItem}
-      onPress={onPress}
-      disabled={!onPress}
-    >
-      <View style={styles.menuItemIcon}>
-        <Icon size={20} color={Colors.gray500} />
-      </View>
-      <View style={styles.menuItemInfo}>
-        <View style={styles.menuItemHeader}>
-          <Text style={styles.menuItemTitle}>{title}</Text>
-          {badge && (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{badge}</Text>
-            </View>
-          )}
-        </View>
-        {subtitle && <Text style={styles.menuItemSubtitle}>{subtitle}</Text>}
-      </View>
-      {right || <ChevronRight size={20} color={Colors.gray400} />}
-    </TouchableOpacity>
-  );
+  const handleSwitchStore = async (storeId) => {
+    setSwitching(storeId);
+    try {
+      const res = await switchStore(storeId);
+      if (res.success) {
+        setShowStoreSwitcher(false);
+      } else {
+        Alert.alert('Error', res.error || 'Failed to switch store');
+      }
+    } catch (err) {
+      Alert.alert('Error', err.message || 'Failed to switch store');
+    } finally {
+      setSwitching(null);
+    }
+  };
+
+  const initials = `${user?.firstName?.[0] || ''}${user?.lastName?.[0] || ''}`.toUpperCase() || '?';
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-      >
-        <View style={styles.profileHeader}>
-          <View style={styles.avatarContainer}>
-            <Text style={styles.avatarText}>{getInitials()}</Text>
-          </View>
-          <Text style={styles.userName}>
-            {user?.firstName} {user?.lastName}
-          </Text>
-          <View style={styles.roleBadge}>
-            <Text style={styles.roleBadgeText}>{getRoleLabel(role)}</Text>
-          </View>
-          <Text style={styles.userEmail}>{user?.email}</Text>
-          <TouchableOpacity
-            style={styles.userStore}
-            onPress={() => {
-              if (accessibleStores?.length > 1 || isSuperAdmin) {
-                setShowStoreSelector(true);
-              }
-            }}
-          >
-            <Store size={14} color={Colors.gray400} />
-            <Text style={styles.userStoreText}>
-              {currentStore?.name || user?.storeId?.name || "No Store"}
-            </Text>
-            {(accessibleStores?.length > 1 || isSuperAdmin) && (
-              <ChevronRight size={14} color={Colors.gray400} />
+    <Screen scroll={false} padded={false} edges={[]}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {/* User Hero */}
+        <Card style={styles.heroCard}>
+          <View style={styles.heroRow}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{initials}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.name}>
+                {user?.firstName} {user?.lastName}
+              </Text>
+              <Text style={styles.role}>{user?.role?.replace(/_/g, ' ')}</Text>
+            </View>
+            {plan && (
+              <View style={styles.planBadge}>
+                <Crown size={14} color={colors.primary} />
+                <Text style={styles.planBadgeText}>{plan.code}</Text>
+              </View>
             )}
-          </TouchableOpacity>
-        </View>
+          </View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Account Information</Text>
-          <View style={styles.infoRow}>
-            <Phone size={16} color={Colors.gray400} />
-            <Text style={styles.infoLabel}>Phone</Text>
-            <Text style={styles.infoValue}>{user?.phone || "N/A"}</Text>
-          </View>
-          <View style={[styles.infoRow, styles.infoRowBorder]}>
-            <Calendar size={16} color={Colors.gray400} />
-            <Text style={styles.infoLabel}>Member Since</Text>
-            <Text style={styles.infoValue}>
-              {user?.createdAt
-                ? new Date(user.createdAt).toLocaleDateString()
-                : "N/A"}
-            </Text>
-          </View>
-          {(isSuperAdmin || isAdmin) && (
-            <View style={[styles.infoRow, styles.infoRowBorder]}>
-              <Shield size={16} color={Colors.gray400} />
-              <Text style={styles.infoLabel}>Access Level</Text>
-              <Text style={styles.infoValue}>Full Admin</Text>
+          {user?.email && (
+            <View style={styles.contactRow}>
+              <Mail size={14} color={colors.gray[500]} />
+              <Text style={styles.contactText}>{user.email}</Text>
             </View>
           )}
-          <View style={[styles.infoRow, styles.infoRowBorder]}>
-            <Store size={16} color={Colors.gray400} />
-            <Text style={styles.infoLabel}>Current Store</Text>
-            <Text style={styles.infoValue}>
-              {currentStore?.name || user?.storeId?.name || "N/A"}
-            </Text>
-          </View>
-        </View>
+          {user?.phone && (
+            <View style={styles.contactRow}>
+              <Phone size={14} color={colors.gray[500]} />
+              <Text style={styles.contactText}>{user.phone}</Text>
+            </View>
+          )}
+        </Card>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Settings</Text>
+        {/* Workspace Switchers */}
+        <Card padded={false} style={styles.section}>
+          <TouchableOpacity
+            style={styles.row}
+            onPress={() => setShowBizSwitcher(true)}
+            activeOpacity={0.7}
+          >
+            <View style={styles.rowIcon}>
+              <Building2 size={18} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowLabel}>Current Business</Text>
+              <Text style={styles.rowValue}>{activeBusiness?.name || 'Not set'}</Text>
+            </View>
+            <ChevronRight size={18} color={colors.gray[400]} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.row, { borderTopWidth: 1, borderTopColor: colors.gray[100] }]}
+            onPress={() => canSwitchStore && setShowStoreSwitcher(true)}
+            disabled={!canSwitchStore}
+            activeOpacity={0.7}
+          >
+            <View style={styles.rowIcon}>
+              <Store size={18} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowLabel}>Current Store</Text>
+              <Text style={styles.rowValue}>
+                {currentStore?.name || user?.storeId?.name || 'Not assigned'}
+              </Text>
+            </View>
+            {canSwitchStore && <ChevronRight size={18} color={colors.gray[400]} />}
+          </TouchableOpacity>
+        </Card>
+
+        {/* Navigation Menu */}
+        <Card padded={false} style={styles.section}>
+          <MenuItem
+            icon={CreditCard}
+            label="Subscription"
+            subtitle={plan?.name || 'View plan & usage'}
+            onPress={() => router.push('/(app)/(stacks)/subscription')}
+          />
+          {canViewExpenses && (
+            <MenuItem
+              icon={Wallet}
+              label="Expenses"
+              subtitle="Track and manage store expenses"
+              onPress={() => router.push('/(app)/(stacks)/expenses')}
+            />
+          )}
+          <MenuItem
+            icon={Store}
+            label="Stores"
+            onPress={() => router.push('/(app)/(stacks)/stores')}
+          />
+          <MenuItem
+            icon={Settings}
+            label="Product Fields"
+            onPress={() => router.push('/(app)/(stacks)/product-fields')}
+          />
           <MenuItem
             icon={Bell}
-            title="Notifications"
-            subtitle="Push notifications"
-            onPress={() => setNotifications(!notifications)}
-            right={
-              <Switch
-                value={notifications}
-                onValueChange={setNotifications}
-                trackColor={{ false: Colors.gray300, true: Colors.primary }}
-              />
-            }
+            label="Notifications"
+            onPress={() => router.push('/(app)/(stacks)/notifications')}
           />
           <MenuItem
-            icon={Lock}
-            title="Change Password"
-            subtitle="Update your password"
-            onPress={() => router.push("/(auth)/change-password")}
+            icon={Shield}
+            label="Change Password"
+            onPress={() => router.push('/(auth)/change-password')}
+            last
           />
-          <MenuItem
-            icon={Smartphone}
-            title="Biometric Login"
-            subtitle="Use fingerprint or face ID"
-            onPress={() => setBiometrics(!biometrics)}
-            right={
-              <Switch
-                value={biometrics}
-                onValueChange={setBiometrics}
-                trackColor={{ false: Colors.gray300, true: Colors.primary }}
-              />
-            }
-          />
-        </View>
+        </Card>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Quick Access</Text>
-          <MenuItem
-            icon={ShoppingBag}
-            title="My Transactions"
-            subtitle="View your transaction history"
-            onPress={() => router.push("/(app)/(stacks)/transactions")}
-          />
-          <MenuItem
-            icon={Package}
-            title="Products"
-            subtitle="Browse product catalog"
-            onPress={() => router.push("/(app)/(stacks)/products")}
-          />
-          {isSuperAdmin && (
-            <MenuItem
-              icon={Settings}
-              title="Admin Dashboard"
-              subtitle="System administration"
-              onPress={() => router.push("/(admin)")}
-              badge="Admin"
-            />
-          )}
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Support</Text>
-          <MenuItem
-            icon={HelpCircle}
-            title="Help Center"
-            subtitle="FAQs and guides"
-            onPress={() =>
-              Alert.alert("Help Center", "Help content coming soon")
-            }
-          />
-          <MenuItem
-            icon={Mail}
-            title="Contact Support"
-            subtitle="Get help from our team"
-            onPress={() => Alert.alert("Support", "support@store.com")}
-          />
-        </View>
-
-        <TouchableOpacity
-          style={styles.logoutButton}
+        <Button
+          variant="secondary"
+          fullWidth
           onPress={handleLogout}
-          disabled={loading}
+          icon={<LogOut size={16} color={colors.error} />}
+          textStyle={{ color: colors.error }}
+          style={{ marginTop: spacing[2] }}
         >
-          {loading ? (
-            <ActivityIndicator color={Colors.error} />
-          ) : (
-            <>
-              <LogOut size={20} color={Colors.error} />
-              <Text style={styles.logoutButtonText}>Logout</Text>
-            </>
-          )}
-        </TouchableOpacity>
+          Sign Out
+        </Button>
 
-        <Text style={styles.versionText}>
-          Version 1.0.0 • Store Management System
-        </Text>
+        <Text style={styles.version}>Storler Mobile v1.0.0</Text>
       </ScrollView>
 
-      {/* Store Selector Modal */}
+      {/* Business Switcher Modal */}
       <Modal
-        visible={showStoreSelector}
-        transparent={true}
+        visible={showBizSwitcher}
+        transparent
         animationType="slide"
-        onRequestClose={() => setShowStoreSelector(false)}
+        onRequestClose={() => setShowBizSwitcher(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Switch Store</Text>
-              <TouchableOpacity onPress={() => setShowStoreSelector(false)}>
-                <Text style={styles.modalClose}>Close</Text>
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Switch Business</Text>
+              <TouchableOpacity onPress={() => setShowBizSwitcher(false)}>
+                <X size={22} color={colors.gray[500]} />
               </TouchableOpacity>
             </View>
-
-            <FlatList
-              data={accessibleStores}
-              keyExtractor={(item) => item._id}
-              renderItem={({ item }) => {
-                const isSelected = item._id === currentStore?._id;
+            <ScrollView style={styles.sheetBody}>
+              {businesses.map((b) => {
+                const isActive = String(b._id) === String(activeBusiness?._id);
                 return (
                   <TouchableOpacity
-                    style={[
-                      styles.storeItem,
-                      isSelected && styles.storeItemSelected,
-                    ]}
-                    onPress={() => handleSwitchStore(item._id)}
-                    disabled={loading}
+                    key={b._id}
+                    onPress={() => !isActive && handleSwitchBusiness(b._id)}
+                    disabled={switching === b._id}
+                    style={[styles.pickerItem, isActive && styles.pickerItemActive]}
                   >
-                    <View style={styles.storeItemLeft}>
-                      <Store
-                        size={20}
-                        color={isSelected ? Colors.primary : Colors.gray500}
-                      />
-                      <View style={styles.storeItemInfo}>
-                        <Text
-                          style={[
-                            styles.storeItemName,
-                            isSelected && styles.storeItemNameSelected,
-                          ]}
-                        >
-                          {item.name}
-                        </Text>
-                        <Text style={styles.storeItemCode}>
-                          Code: {item.code}
-                        </Text>
-                      </View>
+                    <View style={styles.pickerIcon}>
+                      <Building2 size={20} color={isActive ? colors.primary : colors.gray[500]} />
                     </View>
-                    {isSelected && <Check size={20} color={Colors.primary} />}
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.pickerName}>{b.name}</Text>
+                      <Text style={styles.pickerSub}>{b.role}</Text>
+                    </View>
+                    {isActive && <Check size={20} color={colors.primary} />}
                   </TouchableOpacity>
                 );
-              }}
-              contentContainerStyle={styles.storeList}
-              ListEmptyComponent={() => (
-                <Text style={styles.emptyText}>No stores available</Text>
-              )}
-            />
+              })}
+            </ScrollView>
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+
+      {/* Store Switcher Modal */}
+      <Modal
+        visible={showStoreSwitcher}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowStoreSwitcher(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Switch Store</Text>
+              <TouchableOpacity onPress={() => setShowStoreSwitcher(false)}>
+                <X size={22} color={colors.gray[500]} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={styles.sheetBody}>
+              {(accessibleStores || []).map((s) => {
+                const isActive = String(s._id) === String(currentStore?._id);
+                return (
+                  <TouchableOpacity
+                    key={s._id}
+                    onPress={() => !isActive && handleSwitchStore(s._id)}
+                    disabled={switching === s._id}
+                    style={[styles.pickerItem, isActive && styles.pickerItemActive]}
+                  >
+                    <View style={styles.pickerIcon}>
+                      <Store size={20} color={isActive ? colors.primary : colors.gray[500]} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.pickerName}>{s.name}</Text>
+                      {s.code && <Text style={styles.pickerSub}>Code: {s.code}</Text>}
+                    </View>
+                    {isActive && <Check size={20} color={colors.primary} />}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </Screen>
+  );
+}
+
+function MenuItem({ icon: Icon, label, subtitle, onPress, last }) {
+  return (
+    <TouchableOpacity
+      style={[styles.menuItem, last && { borderBottomWidth: 0 }]}
+      onPress={onPress}
+      activeOpacity={0.7}
+    >
+      <View style={styles.menuIcon}>
+        <Icon size={18} color={colors.gray[600]} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.menuLabel}>{label}</Text>
+        {subtitle && <Text style={styles.menuSubtitle}>{subtitle}</Text>}
+      </View>
+      <ChevronRight size={18} color={colors.gray[400]} />
+    </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.gray50 },
-  scrollView: { flex: 1 },
-  scrollContent: {
-    paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing["3xl"],
-  },
-  profileHeader: { alignItems: "center", paddingVertical: Spacing["2xl"] },
-  avatarContainer: {
-    width: 96,
-    height: 96,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.primary + "15",
-    alignItems: "center",
-    justifyContent: "center",
-    ...Shadows.sm,
+  content: { padding: spacing[4], paddingBottom: spacing[10] },
+  heroCard: { marginBottom: spacing[4] },
+  heroRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing[3] },
+  avatar: {
+    width: 52,
+    height: 52,
+    borderRadius: radius.full,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: spacing[3],
   },
   avatarText: {
-    fontSize: Typography["3xl"],
-    fontWeight: "bold",
-    color: Colors.primary,
+    fontSize: typography.size.lg,
+    fontWeight: typography.weight.bold,
+    color: colors.primaryDark,
   },
-  userName: {
-    fontSize: Typography.xl,
-    fontWeight: "bold",
-    color: Colors.gray900,
-    marginTop: Spacing.md,
+  name: {
+    fontSize: typography.size.lg,
+    fontWeight: typography.weight.bold,
+    color: colors.gray[900],
   },
-  roleBadge: {
-    backgroundColor: Colors.primary + "10",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.sm,
-    marginTop: Spacing.xs,
+  role: {
+    fontSize: typography.size.xs,
+    color: colors.gray[500],
+    marginTop: 2,
+    textTransform: 'capitalize',
   },
-  roleBadgeText: {
-    color: Colors.primary,
-    fontSize: Typography.sm,
-    fontWeight: "500",
+  planBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: spacing[2],
+    paddingVertical: 4,
+    borderRadius: radius.sm,
+    gap: 4,
   },
-  userEmail: {
-    fontSize: Typography.sm,
-    color: Colors.gray500,
-    marginTop: Spacing.xs,
+  planBadgeText: {
+    fontSize: typography.size.xs,
+    fontWeight: typography.weight.bold,
+    color: colors.primaryDark,
   },
-  userStore: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: Spacing.xs,
-    padding: Spacing.xs,
-    backgroundColor: Colors.gray100,
-    borderRadius: BorderRadius.sm,
-    paddingHorizontal: Spacing.md,
+  contactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[2],
+    marginTop: spacing[2],
   },
-  userStoreText: {
-    fontSize: Typography.sm,
-    color: Colors.gray600,
-    marginLeft: Spacing.xs,
-    marginRight: Spacing.xs,
+  contactText: { fontSize: typography.size.sm, color: colors.gray[600] },
+  section: { marginBottom: spacing[4] },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: spacing[4],
+    gap: spacing[3],
   },
-  section: {
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-    ...Shadows.sm,
+  rowIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.md,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  sectionTitle: {
-    fontSize: Typography.xs,
-    fontWeight: "600",
-    color: Colors.gray500,
-    textTransform: "uppercase",
-    marginBottom: Spacing.sm,
-  },
-  infoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: Spacing.sm,
-  },
-  infoRowBorder: { borderTopWidth: 1, borderTopColor: Colors.gray100 },
-  infoLabel: {
-    fontSize: Typography.sm,
-    color: Colors.gray600,
-    marginLeft: Spacing.sm,
-    flex: 1,
-  },
-  infoValue: {
-    fontSize: Typography.sm,
-    fontWeight: "500",
-    color: Colors.gray900,
+  rowLabel: { fontSize: typography.size.xs, color: colors.gray[500] },
+  rowValue: {
+    fontSize: typography.size.base,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
+    marginTop: 1,
   },
   menuItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: spacing[4],
     borderBottomWidth: 1,
-    borderBottomColor: Colors.gray100,
+    borderBottomColor: colors.gray[100],
+    gap: spacing[3],
   },
-  menuItemIcon: {
-    width: 40,
-    height: 40,
-    backgroundColor: Colors.gray100,
-    borderRadius: BorderRadius.full,
-    alignItems: "center",
-    justifyContent: "center",
+  menuIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: radius.md,
+    backgroundColor: colors.gray[50],
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  menuItemInfo: { flex: 1, marginLeft: Spacing.md },
-  menuItemHeader: { flexDirection: "row", alignItems: "center" },
-  menuItemTitle: {
-    fontSize: Typography.md,
-    fontWeight: "500",
-    color: Colors.gray900,
+  menuLabel: {
+    fontSize: typography.size.base,
+    fontWeight: typography.weight.medium,
+    color: colors.gray[900],
   },
-  menuItemSubtitle: { fontSize: Typography.xs, color: Colors.gray500 },
-  badge: {
-    backgroundColor: Colors.primary + "15",
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 1,
-    borderRadius: BorderRadius.sm,
-    marginLeft: Spacing.sm,
-  },
-  badgeText: {
-    fontSize: Typography.xs,
-    color: Colors.primary,
-    fontWeight: "500",
-  },
-  logoutButton: {
-    backgroundColor: Colors.error + "10",
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.lg,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: Spacing.md,
-  },
-  logoutButtonText: {
-    color: Colors.error,
-    fontWeight: "600",
-    marginLeft: Spacing.sm,
-  },
-  versionText: {
-    textAlign: "center",
-    fontSize: Typography.xs,
-    color: Colors.gray400,
+  menuSubtitle: { fontSize: typography.size.xs, color: colors.gray[500], marginTop: 1 },
+  version: {
+    textAlign: 'center',
+    fontSize: typography.size.xs,
+    color: colors.gray[400],
+    marginTop: spacing[6],
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "flex-end",
+    backgroundColor: colors.overlay,
+    justifyContent: 'flex-end',
   },
-  modalContent: {
-    backgroundColor: Colors.white,
-    borderTopLeftRadius: BorderRadius["3xl"],
-    borderTopRightRadius: BorderRadius["3xl"],
-    maxHeight: "70%",
-    minHeight: 200,
+  sheet: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    maxHeight: '70%',
   },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    padding: Spacing.md,
+  sheetHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: spacing[4],
     borderBottomWidth: 1,
-    borderBottomColor: Colors.gray200,
+    borderBottomColor: colors.border,
   },
-  modalTitle: {
-    fontSize: Typography.lg,
-    fontWeight: "600",
-    color: Colors.gray900,
+  sheetTitle: {
+    fontSize: typography.size.lg,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
   },
-  modalClose: {
-    color: Colors.primary,
-    fontWeight: "500",
-    fontSize: Typography.md,
+  sheetBody: { padding: spacing[4] },
+  pickerItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: spacing[3],
+    borderRadius: radius.lg,
+    marginBottom: spacing[2],
+    gap: spacing[3],
   },
-  storeList: { padding: Spacing.md },
-  storeItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.gray100,
+  pickerItemActive: { backgroundColor: colors.primarySoft },
+  pickerIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.md,
+    backgroundColor: colors.gray[100],
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  storeItemSelected: {
-    backgroundColor: Colors.primary + "05",
-    borderRadius: BorderRadius.lg,
+  pickerName: {
+    fontSize: typography.size.base,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
   },
-  storeItemLeft: { flexDirection: "row", alignItems: "center", flex: 1 },
-  storeItemInfo: { marginLeft: Spacing.md, flex: 1 },
-  storeItemName: {
-    fontSize: Typography.md,
-    fontWeight: "500",
-    color: Colors.gray900,
-  },
-  storeItemNameSelected: { color: Colors.primary },
-  storeItemCode: { fontSize: Typography.xs, color: Colors.gray500 },
-  emptyText: {
-    textAlign: "center",
-    color: Colors.gray500,
-    paddingVertical: Spacing["2xl"],
-  },
+  pickerSub: { fontSize: typography.size.xs, color: colors.gray[500], marginTop: 2 },
 });

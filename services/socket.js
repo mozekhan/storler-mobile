@@ -1,259 +1,122 @@
-// import io from 'socket.io-client';
-// import { Platform } from 'react-native';
-// import { MMKV } from 'react-native-mmkv';
-// import useAuthStore from '../stores/authStore';
-
-// const storage = new MMKV();
-
-// class SocketService {
-//   constructor() {
-//     this.socket = null;
-//     this.listeners = new Map();
-//     this.isConnected = false;
-//     this.reconnectAttempts = 0;
-//     this.maxReconnectAttempts = 5;
-//   }
-
-//   connect() {
-//     if (this.socket?.connected) return;
-
-//     const token = storage.getString('auth_token');
-//     if (!token) {
-//       console.warn('No token found, cannot connect socket');
-//       return;
-//     }
-
-//     const baseURL = __DEV__
-//       ? (Platform.OS === 'android' ? 'http://10.0.2.2:5000' : 'http://localhost:5000')
-//       : 'https://api.store.com';
-
-//     this.socket = io(baseURL, {
-//       path: '/socket.io',
-//       transports: ['websocket', 'polling'],
-//       auth: { token },
-//       reconnection: true,
-//       reconnectionAttempts: this.maxReconnectAttempts,
-//       reconnectionDelay: 1000,
-//       timeout: 10000
-//     });
-
-//     this.socket.on('connect', () => {
-//       this.isConnected = true;
-//       this.reconnectAttempts = 0;
-//       console.log('Socket connected');
-
-//       const user = useAuthStore.getState().user;
-//       if (user) {
-//         this.socket.emit('join-user', user._id);
-//         this.socket.emit('join-store', user.storeId);
-//         this.socket.emit('authenticate', {
-//           userId: user._id,
-//           storeId: user.storeId,
-//           role: user.role
-//         });
-//       }
-//     });
-
-//     this.socket.on('disconnect', (reason) => {
-//       this.isConnected = false;
-//       console.log('Socket disconnected:', reason);
-//     });
-
-//     this.socket.on('connect_error', (error) => {
-//       console.error('Socket connection error:', error);
-//       this.reconnectAttempts++;
-//     });
-
-//     this.socket.on('error', (error) => {
-//       console.error('Socket error:', error);
-//     });
-
-//     // Replay registered listeners
-//     this.listeners.forEach((callbacks, event) => {
-//       callbacks.forEach(callback => {
-//         this.socket.on(event, callback);
-//       });
-//     });
-//   }
-
-//   disconnect() {
-//     if (this.socket) {
-//       this.socket.disconnect();
-//       this.socket = null;
-//       this.isConnected = false;
-//     }
-//   }
-
-//   on(event, callback) {
-//     if (!this.listeners.has(event)) {
-//       this.listeners.set(event, []);
-//     }
-//     this.listeners.get(event).push(callback);
-
-//     if (this.socket) {
-//       this.socket.on(event, callback);
-//     }
-//   }
-
-//   off(event, callback) {
-//     if (this.listeners.has(event)) {
-//       const callbacks = this.listeners.get(event).filter(cb => cb !== callback);
-//       this.listeners.set(event, callbacks);
-//     }
-
-//     if (this.socket) {
-//       this.socket.off(event, callback);
-//     }
-//   }
-
-//   emit(event, data) {
-//     if (this.socket && this.isConnected) {
-//       this.socket.emit(event, data);
-//     } else {
-//       console.warn('Socket not connected, event not sent:', event);
-//       // Store for retry
-//       this.emitWhenReady(event, data);
-//     }
-//   }
-
-//   emitWhenReady(event, data) {
-//     const checkConnection = setInterval(() => {
-//       if (this.isConnected) {
-//         this.socket.emit(event, data);
-//         clearInterval(checkConnection);
-//       }
-//     }, 1000);
-
-//     // Timeout after 10 seconds
-//     setTimeout(() => {
-//       clearInterval(checkConnection);
-//     }, 10000);
-//   }
-
-//   isConnected() {
-//     return this.isConnected && this.socket?.connected;
-//   }
-
-//   getSocket() {
-//     return this.socket;
-//   }
-// }
-
-// export default new SocketService();
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-import io from 'socket.io-client';
+// services/socket.js
+import { io } from 'socket.io-client';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import { MMKV } from 'react-native-mmkv';
-import useAuthStore from '../stores/authStore';
 
-const storage = new MMKV();
+/**
+ * Base URL for the Socket.IO server.
+ *
+ * IMPORTANT: this must point at the API host WITHOUT the /api suffix.
+ * api.js uses https://.../api — Socket.IO lives at the root.
+ */
+const getSocketBaseURL = () => {
+  // Read from the same env var api.js should use (see Phase 0.75 fix),
+  // falling back to the same hardcoded host for now.
+  const apiBase =
+    process.env.EXPO_PUBLIC_API_URL ||
+    'https://store-management-server-j1us.onrender.com/api';
+
+  return apiBase.replace(/\/api\/?$/, '');
+};
 
 class SocketService {
   constructor() {
     this.socket = null;
-    this.listeners = new Map();
-    this.isConnected = false;
+    this.isConnectedFlag = false;
+    this.eventHandlers = new Map();
     this.reconnectAttempts = 0;
     this.maxReconnectAttempts = 5;
   }
 
-  connect() {
+  isConnected() {
+    return this.isConnectedFlag && this.socket?.connected;
+  }
+
+  async connect() {
     if (this.socket?.connected) return;
 
-    const token = storage.getString('auth_token');
+    const token = await AsyncStorage.getItem('accessToken');
     if (!token) {
-      console.warn('No token found, cannot connect socket');
+      console.warn('[SocketService] No access token — skipping connection');
       return;
     }
 
-    const baseURL = __DEV__
-      ? (Platform.OS === 'android' ? 'http://10.0.2.2:5000' : 'http://localhost:5000')
-      : 'https://api.store.com';
+    const userStr = await AsyncStorage.getItem('user');
+    let storeId = null;
+    try {
+      const user = userStr ? JSON.parse(userStr) : null;
+      storeId = user?.currentStoreId?._id || user?.currentStoreId || user?.storeId?._id || user?.storeId || null;
+    } catch (e) {
+      // ignore — storeId stays null
+    }
+
+    const baseURL = getSocketBaseURL();
 
     this.socket = io(baseURL, {
-      path: '/socket.io',
-      transports: ['websocket', 'polling'],
-      auth: { token },
+      transports: ['websocket'],
+      auth: { token, storeId },
+      extraHeaders: {
+        Authorization: `Bearer ${token}`,
+        ...(storeId ? { 'X-Store-Id': String(storeId) } : {}),
+      },
       reconnection: true,
       reconnectionAttempts: this.maxReconnectAttempts,
       reconnectionDelay: 1000,
-      timeout: 10000
+      reconnectionDelayMax: 5000,
+      timeout: 20000,
     });
 
     this.socket.on('connect', () => {
-      this.isConnected = true;
+      this.isConnectedFlag = true;
       this.reconnectAttempts = 0;
-      console.log('Socket connected');
-
-      const user = useAuthStore.getState().user;
-      if (user) {
-        this.socket.emit('join-user', user._id);
-        this.socket.emit('join-store', user.storeId);
-        this.socket.emit('authenticate', {
-          userId: user._id,
-          storeId: user.storeId,
-          role: user.role
-        });
+      console.log('[SocketService] Connected:', this.socket.id);
+      // Join the store room (server-side handler)
+      if (storeId) {
+        this.socket.emit('join-store', String(storeId));
       }
     });
 
     this.socket.on('disconnect', (reason) => {
-      this.isConnected = false;
-      console.log('Socket disconnected:', reason);
+      this.isConnectedFlag = false;
+      console.log('[SocketService] Disconnected:', reason);
     });
 
     this.socket.on('connect_error', (error) => {
-      console.error('Socket connection error:', error);
-      this.reconnectAttempts++;
+      this.reconnectAttempts += 1;
+      console.warn('[SocketService] Connection error:', error.message);
     });
 
-    this.socket.on('error', (error) => {
-      console.error('Socket error:', error);
-    });
-
-    // Replay registered listeners
-    this.listeners.forEach((callbacks, event) => {
-      callbacks.forEach(callback => {
-        this.socket.on(event, callback);
-      });
-    });
+    // Re-register any handlers added before connect()
+    for (const [event, callbacks] of this.eventHandlers) {
+      for (const cb of callbacks) {
+        this.socket.on(event, cb);
+      }
+    }
   }
 
   disconnect() {
     if (this.socket) {
       this.socket.disconnect();
       this.socket = null;
-      this.isConnected = false;
+      this.isConnectedFlag = false;
     }
   }
 
-  on(event, callback) {
-    if (!this.listeners.has(event)) {
-      this.listeners.set(event, []);
+  emit(event, data) {
+    if (!this.socket?.connected) {
+      console.warn('[SocketService] Cannot emit — not connected:', event);
+      return false;
     }
-    this.listeners.get(event).push(callback);
+    this.socket.emit(event, data);
+    return true;
+  }
+
+  on(event, callback) {
+    // Record the handler for re-registration on reconnect
+    if (!this.eventHandlers.has(event)) {
+      this.eventHandlers.set(event, new Set());
+    }
+    this.eventHandlers.get(event).add(callback);
 
     if (this.socket) {
       this.socket.on(event, callback);
@@ -261,44 +124,16 @@ class SocketService {
   }
 
   off(event, callback) {
-    if (this.listeners.has(event)) {
-      const callbacks = this.listeners.get(event).filter(cb => cb !== callback);
-      this.listeners.set(event, callbacks);
+    if (this.eventHandlers.has(event)) {
+      this.eventHandlers.get(event).delete(callback);
     }
-
     if (this.socket) {
-      this.socket.off(event, callback);
-    }
-  }
-
-  emit(event, data) {
-    if (this.socket && this.isConnected) {
-      this.socket.emit(event, data);
-    } else {
-      console.warn('Socket not connected, event not sent:', event);
-      this.emitWhenReady(event, data);
-    }
-  }
-
-  emitWhenReady(event, data) {
-    const checkConnection = setInterval(() => {
-      if (this.isConnected) {
-        this.socket.emit(event, data);
-        clearInterval(checkConnection);
+      if (callback) {
+        this.socket.off(event, callback);
+      } else {
+        this.socket.off(event);
       }
-    }, 1000);
-
-    setTimeout(() => {
-      clearInterval(checkConnection);
-    }, 10000);
-  }
-
-  isConnected() {
-    return this.isConnected && this.socket?.connected;
-  }
-
-  getSocket() {
-    return this.socket;
+    }
   }
 }
 

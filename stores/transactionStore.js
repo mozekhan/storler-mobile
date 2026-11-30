@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import TransactionService from '../services/transactionService';
+import WarehouseService from '../services/warehouseService';
 
 const useTransactionStore = create((set, get) => ({
   transactions: [],
@@ -37,19 +38,13 @@ const useTransactionStore = create((set, get) => ({
         return get().currentTransaction;
       }
 
-      const data = await TransactionService.getTransaction(id);
-      
-      // The API returns { transaction, receiptData }
-      const transaction = {
-        ...data.transaction,
-        receiptData: data.receiptData
-      };
-      
-      set({ 
+      const transaction = await TransactionService.getTransaction(id);
+
+      set({
         currentTransaction: transaction,
-        isLoading: false 
+        isLoading: false,
       });
-      
+
       return transaction;
     } catch (error) {
       set({ 
@@ -133,10 +128,10 @@ const useTransactionStore = create((set, get) => ({
   },
 
 
-  createTransaction: async () => {
+  createTransaction: async (items, storeId = null) => {
     set({ isLoading: true, error: null });
     try {
-      const transaction = await TransactionService.createTransaction();
+      const transaction = await TransactionService.createTransactionWithItems(items, storeId);
       set({ currentTransaction: transaction, isLoading: false });
       return transaction;
     } catch (error) {
@@ -196,17 +191,13 @@ const useTransactionStore = create((set, get) => ({
   completeTransaction: async (transactionId) => {
     set({ isLoading: true, error: null });
     try {
-      const transaction = await TransactionService.completeTransaction(transactionId);
+      const transaction = await WarehouseService.completeTransaction(transactionId);
       set({ currentTransaction: transaction, isLoading: false });
       return transaction;
     } catch (error) {
       set({ error: error.message, isLoading: false });
       throw error;
     }
-  },
-
-  clearCurrentTransaction: () => {
-    set({ currentTransaction: null });
   },
 
   clearError: () => {

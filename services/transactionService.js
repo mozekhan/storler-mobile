@@ -200,7 +200,7 @@ class TransactionService {
    * @param {string} storeId - Store ID (required for Super Admin)
    */
   async createTransactionWithItems(items, storeId = null) {
-    const user = await AuthService.getCurrentUser();
+    const user = await AuthService.getCachedUser();
     const payload = { items };
 
     // Super Admin must provide storeId
@@ -269,7 +269,7 @@ class TransactionService {
    * @param {Object} params - { status, limit, page, storeId, startDate, endDate }
    */
   async getTransactions(params = {}) {
-    const user = await AuthService.getCurrentUser();
+    const user = await AuthService.getCachedUser();
     const queryParams = { ...params };
 
     // Super Admin can filter by store

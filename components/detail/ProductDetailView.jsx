@@ -2,12 +2,7 @@ import React from "react";
 import { View, Text, ScrollView, StyleSheet } from "react-native";
 import { formatCurrency, formatDate } from "../../utils/formatters";
 import Badge from "../ui/Badge";
-import {
-  Colors,
-  Spacing,
-  Typography,
-  BorderRadius,
-} from "../../constants/theme";
+import { Colors, Spacing, Typography, BorderRadius, Shadows } from "../../constants/theme";
 
 const ProductDetailView = ({ product }) => {
   const getStockStatus = () => {
@@ -169,7 +164,7 @@ const styles = StyleSheet.create({
   header: {
     backgroundColor: Colors.white,
     padding: Spacing.md,
-    ...Styles.shadow,
+    ...Shadows.sm,
   },
   headerRow: {
     flexDirection: "row",
@@ -232,15 +227,5 @@ const styles = StyleSheet.create({
   footer: { padding: Spacing.md, alignItems: "center" },
   footerText: { fontSize: Typography.xs, color: Colors.gray400 },
 });
-
-const Styles = {
-  shadow: {
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-};
 
 export default ProductDetailView;

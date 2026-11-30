@@ -1,61 +1,56 @@
+// components/ui/Card.jsx
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { Colors, Spacing, Typography, BorderRadius, Shadows } from '../../constants/theme';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { colors, spacing, radius, typography, shadows } from '../../constants/tokens';
 
-const Card = ({ children, style, ...props }) => {
+export default function Card({
+  children,
+  onPress,
+  padded = true,
+  elevated = true,
+  style,
+}) {
+  const Container = onPress ? TouchableOpacity : View;
   return (
-    <View style={[styles.card, style]} {...props}>
+    <Container
+      style={[
+        styles.card,
+        padded && styles.padded,
+        elevated && styles.elevated,
+        style,
+      ]}
+      onPress={onPress}
+      activeOpacity={0.8}
+    >
       {children}
-    </View>
+    </Container>
   );
+}
+
+Card.Title = function CardTitle({ children, style }) {
+  return <Text style={[styles.title, style]}>{children}</Text>;
 };
 
-Card.Header = ({ children, style, ...props }) => (
-  <View style={[styles.header, style]} {...props}>
-    {children}
-  </View>
-);
-
-Card.Title = ({ children, style, ...props }) => (
-  <Text style={[styles.title, style]} {...props}>
-    {children}
-  </Text>
-);
-
-Card.Body = ({ children, style, ...props }) => (
-  <View style={[styles.body, style]} {...props}>
-    {children}
-  </View>
-);
-
-Card.Footer = ({ children, style, ...props }) => (
-  <View style={[styles.footer, style]} {...props}>
-    {children}
-  </View>
-);
+Card.Subtitle = function CardSubtitle({ children, style }) {
+  return <Text style={[styles.subtitle, style]}>{children}</Text>;
+};
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-    ...Shadows.sm,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    overflow: 'hidden',
   },
-  header: {
-    marginBottom: Spacing.md,
-  },
+  padded: { padding: spacing[4] },
+  elevated: shadows.sm,
   title: {
-    fontSize: Typography.lg,
-    fontWeight: '600',
-    color: Colors.gray900,
+    fontSize: typography.size.md,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
+    marginBottom: spacing[1],
   },
-  body: {},
-  footer: {
-    marginTop: Spacing.md,
-    paddingTop: Spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: Colors.gray200,
+  subtitle: {
+    fontSize: typography.size.sm,
+    color: colors.gray[500],
   },
 });
-
-export default Card;

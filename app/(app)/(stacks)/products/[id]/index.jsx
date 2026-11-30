@@ -1,3 +1,4 @@
+// // app/(stacks)/products/[id]/detail.jsx
 // import React, { useEffect, useState } from "react";
 // import {
 //   View,
@@ -10,7 +11,7 @@
 //   StyleSheet,
 //   Modal,
 // } from "react-native";
-// import { useLocalSearchParams, useRouter } from "expo-router";
+// import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
 // import {
 //   Save,
 //   X,
@@ -21,6 +22,8 @@
 //   Minus,
 //   AlertCircle,
 //   Info,
+//   ArrowRight,
+//   History,
 // } from "lucide-react-native";
 // import ProductService from "../../../../../services/productService";
 // import InventoryService from "../../../../../services/inventoryService";
@@ -32,10 +35,15 @@
 //   BorderRadius,
 //   Shadows,
 // } from "../../../../../constants/theme";
+// import CustomHeader from "../../../../../components/ui/CustomHeader";
 
 // export default function ProductDetail() {
+//   // const router = useRouter();
+//   // const { id } = useLocalSearchParams();
 //   const router = useRouter();
-//   const { id } = useLocalSearchParams();
+//   const pathname = usePathname();
+//   const params = useLocalSearchParams();
+//   const { id } = params; // Make sure this matches the route parameter name
 //   const [loading, setLoading] = useState(true);
 //   const [saving, setSaving] = useState(false);
 //   const [product, setProduct] = useState(null);
@@ -182,6 +190,15 @@
 //     }
 //   };
 
+//   // Navigation handlers
+//   const navigateToInventory = () => {
+//     router.push(`/products/${id}/inventory`);
+//   };
+
+//   const navigateToMovements = () => {
+//     router.push(`/products/${id}/movements`);
+//   };
+
 //   if (loading) {
 //     return (
 //       <View style={styles.loadingContainer}>
@@ -207,6 +224,7 @@
 
 //   return (
 //     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+//       <CustomHeader title="Product Details" />
 //       <View style={styles.card}>
 //         <View style={styles.header}>
 //           <View style={styles.headerLeft}>
@@ -235,6 +253,26 @@
 //               <Trash2 size={20} color={Colors.error} />
 //             </TouchableOpacity>
 //           </View>
+//         </View>
+
+//         {/* Quick Navigation Links */}
+//         <View style={styles.quickNavContainer}>
+//           <TouchableOpacity
+//             style={styles.quickNavButton}
+//             onPress={navigateToInventory}
+//           >
+//             <Package size={20} color={Colors.primary} />
+//             <Text style={styles.quickNavText}>Inventory</Text>
+//             <ArrowRight size={16} color={Colors.gray400} />
+//           </TouchableOpacity>
+//           <TouchableOpacity
+//             style={styles.quickNavButton}
+//             onPress={navigateToMovements}
+//           >
+//             <History size={20} color={Colors.primary} />
+//             <Text style={styles.quickNavText}>Movements</Text>
+//             <ArrowRight size={16} color={Colors.gray400} />
+//           </TouchableOpacity>
 //         </View>
 
 //         <View style={styles.inventoryCard}>
@@ -698,6 +736,30 @@
 //   productSku: { fontSize: Typography.sm, color: Colors.gray500 },
 //   headerActions: { flexDirection: "row" },
 //   actionButton: { padding: Spacing.sm },
+//   quickNavContainer: {
+//     flexDirection: "row",
+//     gap: Spacing.sm,
+//     marginBottom: Spacing.md,
+//   },
+//   quickNavButton: {
+//     flex: 1,
+//     flexDirection: "row",
+//     alignItems: "center",
+//     justifyContent: "space-between",
+//     backgroundColor: Colors.gray50,
+//     paddingHorizontal: Spacing.md,
+//     paddingVertical: Spacing.sm,
+//     borderRadius: BorderRadius.lg,
+//     borderWidth: 1,
+//     borderColor: Colors.gray200,
+//   },
+//   quickNavText: {
+//     fontSize: Typography.sm,
+//     fontWeight: "500",
+//     color: Colors.gray700,
+//     flex: 1,
+//     marginLeft: Spacing.sm,
+//   },
 //   inventoryCard: {
 //     backgroundColor: Colors.gray50,
 //     borderRadius: BorderRadius.lg,
@@ -890,152 +952,67 @@
 
 
 
-
-
-
-// app/(stacks)/products/[id]/detail.jsx
-import React, { useEffect, useState } from "react";
+// app/(app)/(stacks)/products/[id].jsx
+import React, { useState, useEffect } from 'react';
 import {
-  View,
-  Text,
-  ScrollView,
-  ActivityIndicator,
-  Alert,
-  TouchableOpacity,
-  TextInput,
-  StyleSheet,
-  Modal,
-} from "react-native";
-import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert,
+} from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  Save,
-  X,
-  Package,
-  Edit,
-  Trash2,
-  Plus,
-  Minus,
-  AlertCircle,
-  Info,
-  ArrowRight,
-  History,
-} from "lucide-react-native";
-import ProductService from "../../../../../services/productService";
-import InventoryService from "../../../../../services/inventoryService";
-import { formatCurrency, formatDate } from "../../../../../utils/formatters";
+  Package, Edit, Trash2, MapPin, DollarSign, Box, Tag, AlertCircle,
+} from 'lucide-react-native';
+import { useCurrency } from '../../../../../hooks/useCurrency';
+import { formatDate } from '../../../../../utils/formatDate';
+import api from '../../../../../services/api';
 import {
-  Colors,
-  Spacing,
-  Typography,
-  BorderRadius,
-  Shadows,
-} from "../../../../../constants/theme";
-import CustomHeader from "../../../../../components/ui/CustomHeader";
+  colors, spacing, typography, radius, shadows,
+} from '../../../../../constants/tokens';
+import Screen from '../../../../../components/ui/Screen';
+import ScreenHeader from '../../../../../components/ui/ScreenHeader';
+import Card from '../../../../../components/ui/Card';
+import Button from '../../../../../components/ui/Button';
 
-export default function ProductDetail() {
-  // const router = useRouter();
-  // const { id } = useLocalSearchParams();
+export default function ProductDetailScreen() {
+  const { id } = useLocalSearchParams();
   const router = useRouter();
-  const pathname = usePathname();
-  const params = useLocalSearchParams();
-  const { id } = params; // Make sure this matches the route parameter name
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const { format } = useCurrency();
   const [product, setProduct] = useState(null);
-  const [isEditing, setIsEditing] = useState(false);
-  const [formData, setFormData] = useState({
-    name: "",
-    sku: "",
-    description: "",
-    category: "",
-    subCategory: "",
-    brand: "",
-    unitPrice: "",
-    costPrice: "",
-    taxRate: "",
-    minStockLevel: "",
-    maxStockLevel: "",
-    unitOfMeasure: "",
-  });
-  const [showAdjustModal, setShowAdjustModal] = useState(false);
-  const [adjustQuantity, setAdjustQuantity] = useState(0);
-  const [adjustReason, setAdjustReason] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    fetchProduct();
+    (async () => {
+      try {
+        const res = await api.get(`/products/${id}`);
+        setProduct(res.data.data);
+      } catch {
+        Alert.alert('Error', 'Failed to load product');
+      } finally {
+        setLoading(false);
+      }
+    })();
   }, [id]);
 
-  const fetchProduct = async () => {
-    try {
-      const data = await ProductService.getProduct(id);
-      setProduct(data);
-      setFormData({
-        name: data.name,
-        sku: data.sku,
-        description: data.description || "",
-        category: data.category,
-        subCategory: data.subCategory || "",
-        brand: data.brand || "",
-        unitPrice: String(data.unitPrice),
-        costPrice: String(data.costPrice || 0),
-        taxRate: String(data.taxRate || 0),
-        minStockLevel: String(data.minStockLevel || 5),
-        maxStockLevel: String(data.maxStockLevel || 100),
-        unitOfMeasure: data.unitOfMeasure || "each",
-      });
-    } catch (error) {
-      Alert.alert(
-        "Error",
-        error.response?.data?.message || "Failed to load product",
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSave = async () => {
-    setSaving(true);
-    try {
-      await ProductService.updateProduct(id, {
-        ...formData,
-        unitPrice: parseFloat(formData.unitPrice),
-        costPrice: parseFloat(formData.costPrice) || 0,
-        taxRate: parseFloat(formData.taxRate) || 0,
-        minStockLevel: parseInt(formData.minStockLevel) || 5,
-        maxStockLevel: parseInt(formData.maxStockLevel) || 100,
-      });
-      Alert.alert("Success", "Product updated successfully");
-      setIsEditing(false);
-      fetchProduct();
-    } catch (error) {
-      Alert.alert(
-        "Error",
-        error.response?.data?.message || "Failed to update product",
-      );
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDelete = async () => {
+  const handleDelete = () => {
     Alert.alert(
-      "Delete Product",
-      "Are you sure you want to delete this product?",
+      'Delete product',
+      `Deactivate "${product.name}"? The product can be reactivated later, but it will be hidden from lists.`,
       [
-        { text: "Cancel", style: "cancel" },
+        { text: 'Cancel', style: 'cancel' },
         {
-          text: "Delete",
-          style: "destructive",
+          text: 'Deactivate',
+          style: 'destructive',
           onPress: async () => {
+            setDeleting(true);
             try {
-              await ProductService.deleteProduct(id);
-              Alert.alert("Success", "Product deleted");
-              router.back();
-            } catch (error) {
-              Alert.alert(
-                "Error",
-                error.response?.data?.message || "Failed to delete product",
-              );
+              await api.delete(`/products/${id}`);
+              Alert.alert('Product deactivated', '', [
+                { text: 'OK', onPress: () => router.back() },
+              ]);
+            } catch (err) {
+              Alert.alert('Error', err.response?.data?.message || 'Failed to delete');
+            } finally {
+              setDeleting(false);
             }
           },
         },
@@ -1043,786 +1020,303 @@ export default function ProductDetail() {
     );
   };
 
-  const handleAdjustStock = async () => {
-    if (adjustQuantity === 0) {
-      Alert.alert("Error", "Please enter a quantity");
-      return;
-    }
-    if (!adjustReason.trim()) {
-      Alert.alert("Error", "Please enter a reason");
-      return;
-    }
-
-    setSaving(true);
-    try {
-      const result = await InventoryService.adjustStock(
-        id,
-        adjustQuantity,
-        adjustReason.trim(),
-      );
-      Alert.alert(
-        "Success",
-        `Stock adjusted from ${result.previousQuantity} to ${result.newQuantity}`,
-        [
-          {
-            text: "OK",
-            onPress: () => {
-              setShowAdjustModal(false);
-              setAdjustQuantity(0);
-              setAdjustReason("");
-              fetchProduct();
-            },
-          },
-        ],
-      );
-    } catch (error) {
-      Alert.alert(
-        "Error",
-        error.response?.data?.message || "Failed to adjust stock",
-      );
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // Navigation handlers
-  const navigateToInventory = () => {
-    router.push(`/products/${id}/inventory`);
-  };
-
-  const navigateToMovements = () => {
-    router.push(`/products/${id}/movements`);
-  };
-
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={Colors.primary} />
-      </View>
+      <Screen header={<ScreenHeader title="Product" showBack />}>
+        <View style={styles.center}><Text>Loading…</Text></View>
+      </Screen>
     );
   }
-
   if (!product) {
     return (
-      <View style={styles.errorContainer}>
-        <AlertCircle size={48} color={Colors.gray300} />
-        <Text style={styles.errorText}>Product not found</Text>
-        <TouchableOpacity
-          style={styles.errorButton}
-          onPress={() => router.back()}
-        >
-          <Text style={styles.errorButtonText}>Go Back</Text>
-        </TouchableOpacity>
-      </View>
+      <Screen header={<ScreenHeader title="Product" showBack />}>
+        <View style={styles.center}><Text>Product not found</Text></View>
+      </Screen>
     );
   }
 
+  const inventory = product.inventory?.quantity ?? 0;
+  const reserved = product.inventory?.reservedQuantity ?? 0;
+  const available = inventory - reserved;
+  const reorder = product.minStockLevel || 5;
+  const isOut = inventory === 0;
+  const isLow = inventory <= reorder;
+
+  // Custom pricing fields — everything not unitPrice/costPrice/taxRate
+  const customPricing = Object.entries(product.customPricing || {})
+    .filter(([k]) => !['unitPrice', 'costPrice', 'taxRate'].includes(k))
+    .filter(([, v]) => v !== undefined && v !== null);
+
+  // Custom fields
+  const customFields = Object.entries(product.customFields || {})
+    .filter(([, v]) => v !== undefined && v !== null && v !== '');
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <CustomHeader title="Product Details" />
-      <View style={styles.card}>
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <View style={styles.iconContainer}>
-              <Package size={24} color={Colors.primary} />
-            </View>
-            <View style={styles.headerInfo}>
-              <Text style={styles.productName}>{product.name}</Text>
-              <Text style={styles.productSku}>SKU: {product.sku}</Text>
-            </View>
-          </View>
-          <View style={styles.headerActions}>
+    <Screen
+      header={
+        <ScreenHeader
+          title="Product"
+          showBack
+          rightAction={
             <TouchableOpacity
-              style={styles.actionButton}
-              onPress={() => setIsEditing(!isEditing)}
+              onPress={() => router.push(`/products/${id}/edit`)}
+              style={styles.headerBtn}
             >
-              <Edit
-                size={20}
-                color={isEditing ? Colors.primary : Colors.gray500}
-              />
+              <Edit size={20} color={colors.primary} />
             </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={handleDelete}
-            >
-              <Trash2 size={20} color={Colors.error} />
-            </TouchableOpacity>
+          }
+        />
+      }
+    >
+      <ScrollView contentContainerStyle={styles.content}>
+        {/* Hero */}
+        <Card style={styles.heroCard}>
+          <View style={styles.heroRow}>
+            <View style={styles.heroIcon}>
+              <Package size={28} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.name}>{product.name}</Text>
+              <Text style={styles.sku}>SKU: {product.sku}</Text>
+              {product.category && (
+                <Text style={styles.category}>{product.category}</Text>
+              )}
+            </View>
           </View>
-        </View>
+          <View style={[
+            styles.statusRow,
+            { backgroundColor: isOut ? colors.errorSoft : isLow ? colors.warningSoft : colors.successSoft },
+          ]}>
+            {isOut ? <AlertCircle size={16} color={colors.error} /> : null}
+            <Text style={[
+              styles.statusText,
+              { color: isOut ? colors.error : isLow ? colors.warning : colors.success },
+            ]}>
+              {isOut ? 'Out of stock' : isLow ? 'Low stock' : 'In stock'}
+            </Text>
+          </View>
+        </Card>
 
-        {/* Quick Navigation Links */}
-        <View style={styles.quickNavContainer}>
-          <TouchableOpacity
-            style={styles.quickNavButton}
-            onPress={navigateToInventory}
-          >
-            <Package size={20} color={Colors.primary} />
-            <Text style={styles.quickNavText}>Inventory</Text>
-            <ArrowRight size={16} color={Colors.gray400} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.quickNavButton}
-            onPress={navigateToMovements}
-          >
-            <History size={20} color={Colors.primary} />
-            <Text style={styles.quickNavText}>Movements</Text>
-            <ArrowRight size={16} color={Colors.gray400} />
-          </TouchableOpacity>
-        </View>
+        {/* Pricing */}
+        <Card style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <DollarSign size={18} color={colors.gray[600]} />
+            <Text style={styles.sectionTitle}>Pricing</Text>
+          </View>
+          <PriceRow label="Retail price" value={format(product.unitPrice)} />
+          {product.costPrice > 0 && (
+            <PriceRow label="Cost price" value={format(product.costPrice)} />
+          )}
+          <PriceRow label="Tax rate" value={`${product.taxRate || 0}%`} />
+          {customPricing.map(([k, v]) => (
+            <PriceRow key={k} label={humanize(k)} value={format(v)} />
+          ))}
+        </Card>
 
-        <View style={styles.inventoryCard}>
-          <View style={styles.inventoryItem}>
-            <Text style={styles.inventoryLabel}>Current Stock</Text>
-            <Text style={styles.inventoryValue}>
-              {product.inventory?.quantity || 0}
-            </Text>
+        {/* Inventory */}
+        <Card style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Box size={18} color={colors.gray[600]} />
+            <Text style={styles.sectionTitle}>Inventory</Text>
           </View>
-          <View style={styles.inventoryItem}>
-            <Text style={styles.inventoryLabel}>Reserved</Text>
-            <Text style={styles.inventoryValue}>
-              {product.inventory?.reservedQuantity || 0}
-            </Text>
+          <View style={styles.statGrid}>
+            <StatCell label="In stock" value={inventory} />
+            <StatCell label="Reserved" value={reserved} />
+            <StatCell label="Available" value={available} highlight />
+            <StatCell label="Reorder at" value={reorder} />
           </View>
-          <View style={styles.inventoryItem}>
-            <Text style={styles.inventoryLabel}>Available</Text>
-            <Text style={styles.inventoryValue}>
-              {(product.inventory?.quantity || 0) -
-                (product.inventory?.reservedQuantity || 0)}
-            </Text>
-          </View>
-          <View style={styles.inventoryItem}>
-            <Text style={styles.inventoryLabel}>Unit Price</Text>
-            <Text style={[styles.inventoryValue, styles.priceValue]}>
-              {formatCurrency(product.unitPrice)}
-            </Text>
-          </View>
-        </View>
+        </Card>
 
-        {product.inventory && (
-          <View style={styles.initialStockInfo}>
-            <Info size={16} color={Colors.primary} />
-            <Text style={styles.initialStockText}>
-              Initial Stock: {product.inventory.quantity || 0} units
-              {product.inventory.lastCounted &&
-                ` • Last Counted: ${formatDate(product.inventory.lastCounted)}`}
-            </Text>
-          </View>
+        {/* Warehouse location */}
+        {product.warehouseLocation && (product.warehouseLocation.aisle || product.warehouseLocation.shelf) && (
+          <Card style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <MapPin size={18} color={colors.gray[600]} />
+              <Text style={styles.sectionTitle}>Location</Text>
+            </View>
+            <View style={styles.locationGrid}>
+              <LocationCell label="Aisle" value={product.warehouseLocation.aisle} />
+              <LocationCell label="Shelf" value={product.warehouseLocation.shelf} />
+              <LocationCell label="Bin" value={product.warehouseLocation.bin} />
+            </View>
+          </Card>
         )}
 
-        <TouchableOpacity
-          style={styles.adjustButton}
-          onPress={() => setShowAdjustModal(true)}
+        {/* Custom fields */}
+        {customFields.length > 0 && (
+          <Card style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Tag size={18} color={colors.gray[600]} />
+              <Text style={styles.sectionTitle}>Details</Text>
+            </View>
+            {customFields.map(([k, v]) => (
+              <DetailRow key={k} label={humanize(k)} value={String(v)} />
+            ))}
+          </Card>
+        )}
+
+        {/* Description */}
+        {product.description && (
+          <Card style={styles.section}>
+            <Text style={styles.sectionTitle}>Description</Text>
+            <Text style={styles.description}>{product.description}</Text>
+          </Card>
+        )}
+
+        {/* Metadata */}
+        <Card style={styles.section}>
+          <Text style={styles.sectionTitle}>Product info</Text>
+          <DetailRow label="Created" value={formatDate(product.createdAt)} />
+          {product.updatedAt && <DetailRow label="Updated" value={formatDate(product.updatedAt)} />}
+          <DetailRow label="Status" value={product.isActive ? 'Active' : 'Inactive'} />
+        </Card>
+
+        {/* Danger zone */}
+        <Button
+          variant="secondary"
+          fullWidth
+          loading={deleting}
+          onPress={handleDelete}
+          icon={<Trash2 size={16} color={colors.error} />}
+          textStyle={{ color: colors.error }}
+          style={{ marginTop: spacing[3] }}
         >
-          <Text style={styles.adjustButtonText}>Adjust Stock</Text>
-        </TouchableOpacity>
+          Deactivate Product
+        </Button>
+      </ScrollView>
+    </Screen>
+  );
+}
 
-        {isEditing ? (
-          <View style={styles.editForm}>
-            <View style={styles.field}>
-              <Text style={styles.label}>Name *</Text>
-              <TextInput
-                style={styles.input}
-                value={formData.name}
-                onChangeText={(text) =>
-                  setFormData({ ...formData, name: text })
-                }
-              />
-            </View>
-            <View style={styles.field}>
-              <Text style={styles.label}>SKU *</Text>
-              <TextInput
-                style={styles.input}
-                value={formData.sku}
-                onChangeText={(text) =>
-                  setFormData({ ...formData, sku: text.toUpperCase() })
-                }
-              />
-            </View>
-            <View style={styles.field}>
-              <Text style={styles.label}>Description</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                value={formData.description}
-                onChangeText={(text) =>
-                  setFormData({ ...formData, description: text })
-                }
-                multiline
-                numberOfLines={3}
-              />
-            </View>
-            <View style={styles.row}>
-              <View style={[styles.field, styles.halfField]}>
-                <Text style={styles.label}>Category *</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.category}
-                  onChangeText={(text) =>
-                    setFormData({ ...formData, category: text })
-                  }
-                />
-              </View>
-              <View style={[styles.field, styles.halfField]}>
-                <Text style={styles.label}>Sub Category</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.subCategory}
-                  onChangeText={(text) =>
-                    setFormData({ ...formData, subCategory: text })
-                  }
-                />
-              </View>
-            </View>
-            <View style={styles.field}>
-              <Text style={styles.label}>Brand</Text>
-              <TextInput
-                style={styles.input}
-                value={formData.brand}
-                onChangeText={(text) =>
-                  setFormData({ ...formData, brand: text })
-                }
-              />
-            </View>
-            <View style={styles.row}>
-              <View style={[styles.field, styles.halfField]}>
-                <Text style={styles.label}>Unit Price *</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.unitPrice}
-                  onChangeText={(text) =>
-                    setFormData({ ...formData, unitPrice: text })
-                  }
-                  keyboardType="decimal-pad"
-                />
-              </View>
-              <View style={[styles.field, styles.halfField]}>
-                <Text style={styles.label}>Cost Price</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.costPrice}
-                  onChangeText={(text) =>
-                    setFormData({ ...formData, costPrice: text })
-                  }
-                  keyboardType="decimal-pad"
-                />
-              </View>
-            </View>
-            <View style={styles.row}>
-              <View style={[styles.field, styles.halfField]}>
-                <Text style={styles.label}>Tax Rate %</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.taxRate}
-                  onChangeText={(text) =>
-                    setFormData({ ...formData, taxRate: text })
-                  }
-                  keyboardType="numeric"
-                />
-              </View>
-              <View style={[styles.field, styles.halfField]}>
-                <Text style={styles.label}>Min Stock Level</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.minStockLevel}
-                  onChangeText={(text) =>
-                    setFormData({ ...formData, minStockLevel: text })
-                  }
-                  keyboardType="numeric"
-                />
-              </View>
-            </View>
-            <View style={styles.row}>
-              <View style={[styles.field, styles.halfField]}>
-                <Text style={styles.label}>Max Stock Level</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.maxStockLevel}
-                  onChangeText={(text) =>
-                    setFormData({ ...formData, maxStockLevel: text })
-                  }
-                  keyboardType="numeric"
-                />
-              </View>
-              <View style={[styles.field, styles.halfField]}>
-                <Text style={styles.label}>Unit of Measure</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.unitOfMeasure}
-                  onChangeText={(text) =>
-                    setFormData({ ...formData, unitOfMeasure: text })
-                  }
-                />
-              </View>
-            </View>
-            <View style={styles.buttonRow}>
-              <TouchableOpacity
-                style={[styles.button, styles.cancelButton]}
-                onPress={() => {
-                  setIsEditing(false);
-                  fetchProduct();
-                }}
-              >
-                <Text style={styles.cancelButtonText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.button,
-                  styles.submitButton,
-                  saving && styles.buttonDisabled,
-                ]}
-                onPress={handleSave}
-                disabled={saving}
-              >
-                <Text style={styles.submitButtonText}>
-                  {saving ? "Saving..." : "Save"}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        ) : (
-          <View style={styles.detailsContainer}>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Description</Text>
-              <Text style={styles.detailValue}>
-                {product.description || "No description"}
-              </Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Category</Text>
-              <Text style={styles.detailValue}>{product.category}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Sub Category</Text>
-              <Text style={styles.detailValue}>
-                {product.subCategory || "N/A"}
-              </Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Brand</Text>
-              <Text style={styles.detailValue}>{product.brand || "N/A"}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Cost Price</Text>
-              <Text style={styles.detailValue}>
-                {product.costPrice ? formatCurrency(product.costPrice) : "N/A"}
-              </Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Tax Rate</Text>
-              <Text style={styles.detailValue}>{product.taxRate || 0}%</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Unit of Measure</Text>
-              <Text style={styles.detailValue}>
-                {product.unitOfMeasure || "each"}
-              </Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Min Stock Level</Text>
-              <Text style={styles.detailValue}>
-                {product.minStockLevel || 5}
-              </Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Max Stock Level</Text>
-              <Text style={styles.detailValue}>
-                {product.maxStockLevel || "N/A"}
-              </Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Created</Text>
-              <Text style={styles.detailValue}>
-                {formatDate(product.createdAt)}
-              </Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Status</Text>
-              <Text
-                style={[
-                  styles.detailValue,
-                  product.isActive ? styles.activeText : styles.inactiveText,
-                ]}
-              >
-                {product.isActive ? "Active" : "Inactive"}
-              </Text>
-            </View>
-          </View>
-        )}
-      </View>
+function humanize(key) {
+  return key
+    .replace(/([A-Z])/g, ' $1')
+    .replace(/_/g, ' ')
+    .replace(/^\w/, (c) => c.toUpperCase())
+    .trim();
+}
 
-      {/* Stock Adjustment Modal */}
-      <Modal visible={showAdjustModal} animationType="slide" transparent={true}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Adjust Stock</Text>
-              <TouchableOpacity
-                onPress={() => {
-                  setShowAdjustModal(false);
-                  setAdjustQuantity(0);
-                  setAdjustReason("");
-                }}
-              >
-                <X size={24} color={Colors.gray500} />
-              </TouchableOpacity>
-            </View>
+function PriceRow({ label, value }) {
+  return (
+    <View style={styles.detailRow}>
+      <Text style={styles.detailLabel}>{label}</Text>
+      <Text style={styles.detailValue}>{value}</Text>
+    </View>
+  );
+}
 
-            <View style={styles.modalBody}>
-              <View style={styles.modalProductInfo}>
-                <Text style={styles.modalProductName}>{product?.name}</Text>
-                <Text style={styles.modalProductSku}>SKU: {product?.sku}</Text>
-                <View style={styles.modalStockInfo}>
-                  <Text style={styles.modalStockLabel}>Current Stock:</Text>
-                  <Text style={styles.modalStockValue}>
-                    {product?.inventory?.quantity || 0}
-                  </Text>
-                </View>
-                <View style={styles.modalStockInfo}>
-                  <Text style={styles.modalStockLabel}>Reserved:</Text>
-                  <Text style={styles.modalStockValue}>
-                    {product?.inventory?.reservedQuantity || 0}
-                  </Text>
-                </View>
-                <View style={styles.modalStockInfo}>
-                  <Text style={styles.modalStockLabel}>Available:</Text>
-                  <Text
-                    style={[styles.modalStockValue, styles.modalStockAvailable]}
-                  >
-                    {(product?.inventory?.quantity || 0) -
-                      (product?.inventory?.reservedQuantity || 0)}
-                  </Text>
-                </View>
-                <View style={styles.modalStockInfo}>
-                  <Text style={styles.modalStockLabel}>Reorder Point:</Text>
-                  <Text style={styles.modalStockValue}>
-                    {product?.minStockLevel || 5}
-                  </Text>
-                </View>
-              </View>
+function DetailRow({ label, value }) {
+  return (
+    <View style={styles.detailRow}>
+      <Text style={styles.detailLabel}>{label}</Text>
+      <Text style={styles.detailValue} numberOfLines={2}>{value}</Text>
+    </View>
+  );
+}
 
-              <View style={styles.field}>
-                <Text style={styles.label}>Adjustment Quantity</Text>
-                <View style={styles.quantityRow}>
-                  <TouchableOpacity
-                    style={styles.quantityButton}
-                    onPress={() => setAdjustQuantity((prev) => prev - 1)}
-                  >
-                    <Minus size={20} color={Colors.gray500} />
-                  </TouchableOpacity>
-                  <TextInput
-                    style={styles.quantityInput}
-                    keyboardType="numeric"
-                    value={String(adjustQuantity)}
-                    onChangeText={(text) =>
-                      setAdjustQuantity(parseInt(text) || 0)
-                    }
-                  />
-                  <TouchableOpacity
-                    style={styles.quantityButton}
-                    onPress={() => setAdjustQuantity((prev) => prev + 1)}
-                  >
-                    <Plus size={20} color={Colors.gray500} />
-                  </TouchableOpacity>
-                </View>
-                <Text style={styles.helperText}>
-                  ➕ Positive to add, ➖ negative to remove
-                </Text>
-              </View>
+function StatCell({ label, value, highlight }) {
+  return (
+    <View style={styles.statCell}>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={[
+        styles.statValue,
+        highlight && { color: colors.primary },
+      ]}>{value}</Text>
+    </View>
+  );
+}
 
-              <View style={styles.field}>
-                <Text style={styles.label}>
-                  Reason <Text style={styles.required}>*</Text>
-                </Text>
-                <TextInput
-                  style={styles.reasonInput}
-                  placeholder="Enter reason for adjustment"
-                  value={adjustReason}
-                  onChangeText={setAdjustReason}
-                  multiline
-                  numberOfLines={3}
-                  placeholderTextColor={Colors.gray400}
-                />
-              </View>
-
-              <View style={styles.buttonRow}>
-                <TouchableOpacity
-                  style={[styles.button, styles.cancelButton]}
-                  onPress={() => {
-                    setShowAdjustModal(false);
-                    setAdjustQuantity(0);
-                    setAdjustReason("");
-                  }}
-                >
-                  <Text style={styles.cancelButtonText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.button,
-                    styles.submitButton,
-                    saving && styles.buttonDisabled,
-                  ]}
-                  onPress={handleAdjustStock}
-                  disabled={saving}
-                >
-                  {saving ? (
-                    <ActivityIndicator color={Colors.white} size="small" />
-                  ) : (
-                    <Text style={styles.submitButtonText}>Adjust Stock</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        </View>
-      </Modal>
-    </ScrollView>
+function LocationCell({ label, value }) {
+  return (
+    <View style={styles.locationCell}>
+      <Text style={styles.locationLabel}>{label}</Text>
+      <Text style={styles.locationValue}>{value || '—'}</Text>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.gray50 },
-  content: { padding: Spacing.md },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  errorContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: Spacing["2xl"],
+  content: { padding: spacing[4], paddingBottom: spacing[8] },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  headerBtn: { padding: 8 },
+  heroCard: { marginBottom: spacing[3] },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
+  heroIcon: {
+    width: 64, height: 64, borderRadius: radius.lg,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center', justifyContent: 'center',
   },
-  errorText: {
-    fontSize: Typography.lg,
-    color: Colors.gray500,
-    marginTop: Spacing.md,
+  name: {
+    fontSize: typography.size.lg,
+    fontWeight: typography.weight.bold,
+    color: colors.gray[900],
   },
-  errorButton: {
-    marginTop: Spacing.md,
-    paddingHorizontal: Spacing["2xl"],
-    paddingVertical: Spacing.md,
-    backgroundColor: Colors.primary,
-    borderRadius: BorderRadius.lg,
+  sku: { fontSize: typography.size.sm, color: colors.gray[500], marginTop: 2 },
+  category: { fontSize: typography.size.xs, color: colors.primary, marginTop: 2 },
+  statusRow: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing[2],
+    marginTop: spacing[3],
+    paddingVertical: spacing[2],
+    paddingHorizontal: spacing[3],
+    borderRadius: radius.md,
+    alignSelf: 'flex-start',
   },
-  errorButtonText: { color: Colors.white, fontWeight: "600" },
-  card: {
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing["2xl"],
-    ...Shadows.sm,
+  statusText: { fontSize: typography.size.sm, fontWeight: typography.weight.semibold },
+  section: { marginBottom: spacing[3] },
+  sectionHeader: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing[2],
+    marginBottom: spacing[3],
   },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: Spacing.md,
+  sectionTitle: {
+    fontSize: typography.size.md,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
   },
-  headerLeft: { flexDirection: "row", alignItems: "center" },
-  iconContainer: {
-    width: 48,
-    height: 48,
-    backgroundColor: Colors.primary + "10",
-    borderRadius: BorderRadius.full,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerInfo: { marginLeft: Spacing.md },
-  productName: {
-    fontSize: Typography.lg,
-    fontWeight: "bold",
-    color: Colors.gray900,
-  },
-  productSku: { fontSize: Typography.sm, color: Colors.gray500 },
-  headerActions: { flexDirection: "row" },
-  actionButton: { padding: Spacing.sm },
-  quickNavContainer: {
-    flexDirection: "row",
-    gap: Spacing.sm,
-    marginBottom: Spacing.md,
-  },
-  quickNavButton: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: Colors.gray50,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: BorderRadius.lg,
-    borderWidth: 1,
-    borderColor: Colors.gray200,
-  },
-  quickNavText: {
-    fontSize: Typography.sm,
-    fontWeight: "500",
-    color: Colors.gray700,
-    flex: 1,
-    marginLeft: Spacing.sm,
-  },
-  inventoryCard: {
-    backgroundColor: Colors.gray50,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-    flexDirection: "row",
-    flexWrap: "wrap",
-  },
-  inventoryItem: { width: "50%", paddingVertical: Spacing.xs },
-  inventoryLabel: { fontSize: Typography.xs, color: Colors.gray500 },
-  inventoryValue: {
-    fontSize: Typography.lg,
-    fontWeight: "bold",
-    color: Colors.gray900,
-  },
-  priceValue: { color: Colors.primary },
-  initialStockInfo: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.primary + "10",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: BorderRadius.lg,
-    marginBottom: Spacing.md,
-  },
-  initialStockText: {
-    fontSize: Typography.sm,
-    color: Colors.primary,
-    marginLeft: Spacing.sm,
-    flex: 1,
-  },
-  adjustButton: {
-    backgroundColor: Colors.primary,
-    borderRadius: BorderRadius.lg,
-    paddingVertical: Spacing.sm,
-    alignItems: "center",
-    marginBottom: Spacing.md,
-  },
-  adjustButtonText: { color: Colors.white, fontWeight: "600" },
-  editForm: { gap: Spacing.md },
-  field: { marginBottom: Spacing.sm },
-  halfField: { flex: 1 },
-  row: { flexDirection: "row", gap: Spacing.sm },
-  label: {
-    fontSize: Typography.sm,
-    fontWeight: "500",
-    color: Colors.gray700,
-    marginBottom: Spacing.xs,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: Colors.gray300,
-    borderRadius: BorderRadius.lg,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    fontSize: Typography.md,
-  },
-  textArea: { height: 80, textAlignVertical: "top" },
-  buttonRow: { flexDirection: "row", gap: Spacing.sm, marginTop: Spacing.md },
-  button: {
-    flex: 1,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.lg,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cancelButton: { backgroundColor: Colors.gray200 },
-  cancelButtonText: { fontWeight: "600", color: Colors.gray700 },
-  submitButton: { backgroundColor: Colors.primary },
-  submitButtonText: { fontWeight: "600", color: Colors.white },
-  buttonDisabled: { opacity: 0.7 },
-  detailsContainer: { gap: Spacing.sm },
   detailRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingVertical: Spacing.xs,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.gray100,
+    flexDirection: 'row', justifyContent: 'space-between',
+    paddingVertical: spacing[2],
+    borderBottomWidth: 1, borderBottomColor: colors.border,
   },
-  detailLabel: { fontSize: Typography.sm, color: Colors.gray600 },
+  detailLabel: { fontSize: typography.size.sm, color: colors.gray[600] },
   detailValue: {
-    fontSize: Typography.sm,
-    color: Colors.gray900,
+    fontSize: typography.size.sm,
+    fontWeight: typography.weight.medium,
+    color: colors.gray[900],
+    textAlign: 'right',
     flex: 1,
-    textAlign: "right",
+    marginLeft: spacing[3],
   },
-  activeText: { color: Colors.success },
-  inactiveText: { color: Colors.error },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "flex-end",
+  description: {
+    fontSize: typography.size.sm,
+    color: colors.gray[700],
+    lineHeight: 20,
+    marginTop: spacing[1],
   },
-  modalContent: {
-    backgroundColor: Colors.white,
-    borderTopLeftRadius: BorderRadius["3xl"],
-    borderTopRightRadius: BorderRadius["3xl"],
-    padding: Spacing["2xl"],
-    maxHeight: "85%",
+  statGrid: {
+    flexDirection: 'row', flexWrap: 'wrap',
+    gap: spacing[2],
   },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: Spacing.md,
+  statCell: {
+    width: '48%',
+    backgroundColor: colors.gray[50],
+    borderRadius: radius.md,
+    padding: spacing[3],
+    alignItems: 'center',
   },
-  modalTitle: {
-    fontSize: Typography.xl,
-    fontWeight: "bold",
-    color: Colors.gray900,
-  },
-  modalBody: { gap: Spacing.md },
-  modalProductInfo: {
-    backgroundColor: Colors.gray50,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-  },
-  modalProductName: {
-    fontSize: Typography.md,
-    fontWeight: "bold",
-    color: Colors.gray900,
-  },
-  modalProductSku: { fontSize: Typography.sm, color: Colors.gray500 },
-  modalStockInfo: {
-    flexDirection: "row",
-    justifyContent: "space-between",
+  statLabel: { fontSize: typography.size.xs, color: colors.gray[500] },
+  statValue: {
+    fontSize: typography.size.xl,
+    fontWeight: typography.weight.bold,
+    color: colors.gray[900],
     marginTop: 2,
   },
-  modalStockLabel: { fontSize: Typography.sm, color: Colors.gray500 },
-  modalStockValue: {
-    fontSize: Typography.sm,
-    fontWeight: "500",
-    color: Colors.gray900,
+  locationGrid: { flexDirection: 'row', gap: spacing[2] },
+  locationCell: { flex: 1, alignItems: 'center' },
+  locationLabel: { fontSize: typography.size.xs, color: colors.gray[500] },
+  locationValue: {
+    fontSize: typography.size.md,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
+    marginTop: 2,
   },
-  modalStockAvailable: { color: Colors.primary },
-  quantityRow: { flexDirection: "row", alignItems: "center" },
-  quantityButton: {
-    width: 44,
-    height: 44,
-    backgroundColor: Colors.gray100,
-    borderRadius: BorderRadius.lg,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  quantityInput: {
-    flex: 1,
-    textAlign: "center",
-    fontSize: Typography.xl,
-    fontWeight: "bold",
-    borderBottomWidth: 2,
-    borderBottomColor: Colors.gray300,
-    paddingVertical: Spacing.sm,
-    marginHorizontal: Spacing.md,
-  },
-  helperText: {
-    fontSize: Typography.xs,
-    color: Colors.gray500,
-    marginTop: Spacing.xs,
-  },
-  reasonInput: {
-    borderWidth: 1,
-    borderColor: Colors.gray300,
-    borderRadius: BorderRadius.lg,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    fontSize: Typography.md,
-    minHeight: 60,
-    textAlignVertical: "top",
-  },
-  required: { color: Colors.error },
 });

@@ -1,78 +1,45 @@
-export const formatCurrency = (amount, currency = 'NGN') => {
-  if (amount === undefined || amount === null) return '₦0.00';
+// At the top of formatters.js
+export { formatDate, formatDateTime, formatTime, formatDateShort } from './formatDate';
 
-  return new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amount);
-};
-
-export const formatDate = (date, format = 'MMM d, yyyy') => {
-  if (!date) return 'N/A';
-
-  const d = new Date(date);
-  if (isNaN(d.getTime())) return 'N/A';
-
-  const options = {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric'
-  };
-
-  return new Intl.DateTimeFormat('en-US', options).format(d);
-};
-
-export const formatTime = (date) => {
-  if (!date) return "N/A";
-
-  const d = new Date(date);
-
-  if (isNaN(d.getTime())) return "N/A";
-
-  return new Intl.DateTimeFormat("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: true,
-  }).format(d);
-};
-
-export const formatDateTime = (date) => {
-  if (!date) return 'N/A';
-
-  const d = new Date(date);
-  if (isNaN(d.getTime())) return 'N/A';
-
-  const options = {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  };
-
-  return new Intl.DateTimeFormat('en-US', options).format(d);
-};
+export { getStatusColor, getStatusBadgeVariant } from '../constants/statusColors';
 
 /**
- * Format date to short string
- * Example: "Jan 15, 2024"
+ * Currency formatter.
+ *
+ * ⚠️ PREFER useCurrency() hook over this function — the hook reads the
+ * active store's currency automatically. Use this function only in
+ * non-component code (utilities, one-off scripts).
+ *
+ * Round 10 #3/#5: was hardcoded to ₦/NGN and 0 decimals. Now respects
+ * the caller-supplied currency and always shows 2 decimals (receipts
+ * must not round to whole units).
  */
-export const formatDateShort = (date) => {
-  if (!date) return 'N/A';
-  
-  const dateObj = typeof date === 'string' ? new Date(date) : date;
-  
-  if (isNaN(dateObj.getTime())) return 'Invalid Date';
-  
-  return new Intl.DateTimeFormat('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  }).format(dateObj);
+export const formatCurrency = (amount, currency = 'NGN') => {
+  if (amount === undefined || amount === null || Number.isNaN(Number(amount))) {
+    currency = currency || 'NGN';
+    try {
+      return new Intl.NumberFormat(currency === 'NGN' ? 'en-NG' : 'en-US', {
+        style: 'currency',
+        currency,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(0);
+    } catch {
+      return '0.00';
+    }
+  }
+  try {
+    return new Intl.NumberFormat(currency === 'NGN' ? 'en-NG' : 'en-US', {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(Number(amount));
+  } catch {
+    // Invalid ISO currency code (e.g. from a free-text StoreForm field)
+    return `${Number(amount).toFixed(2)}`;
+  }
 };
-
 
 export const formatPhoneNumber = (phone) => {
   if (!phone) return 'N/A';
@@ -136,32 +103,3 @@ export const getInitials = (firstName, lastName) => {
   return `${firstName?.[0] || ''}${lastName?.[0] || ''}`.toUpperCase();
 };
 
-export const getStatusColor = (status) => {
-  const colors = {
-    'PENDING': '#f59e0b',
-    'SALES_QR': '#3b82f6',
-    'PAID': '#6366f1',
-    'PAYMENT_QR': '#8b5cf6',
-    'RELEASED': '#ec4899',
-    'INVOICED': '#14b8a6',
-    'COMPLETED': '#22c55e',
-    'CANCELLED': '#ef4444',
-    'REFUNDED': '#f97316'
-  };
-  return colors[status] || '#6b7280';
-};
-
-export const getStatusBadgeVariant = (status) => {
-  const variants = {
-    'PENDING': 'warning',
-    'SALES_QR': 'info',
-    'PAID': 'info',
-    'PAYMENT_QR': 'info',
-    'RELEASED': 'info',
-    'INVOICED': 'info',
-    'COMPLETED': 'success',
-    'CANCELLED': 'error',
-    'REFUNDED': 'error'
-  };
-  return variants[status] || 'default';
-};

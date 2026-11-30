@@ -1,7 +1,15 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from './api';
 import ENDPOINTS from '../constants/apiEndpoints';
 
 class AuthService {
+  async getCachedUser() {
+    try {
+      const cached = await AsyncStorage.getItem('user');
+      if (cached) return JSON.parse(cached);
+    } catch {}
+    return this.getCurrentUser();
+  }
   async login(email, password) {
     const response = await api.post(ENDPOINTS.AUTH.LOGIN, { email, password });
     return response.data.data;

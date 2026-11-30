@@ -1,149 +1,151 @@
-// import React from 'react';
-// import {
-//   View,
-//   Text,
-//   TextInput,
-//   StyleSheet
-// } from 'react-native';
-// import { Colors, Spacing, Typography, BorderRadius } from '../../constants/theme';
-
-// const Input = ({
-//   label,
-//   error,
-//   style,
-//   inputStyle,
-//   ...props
-// }) => {
-//   return (
-//     <View style={[styles.container, style]}>
-//       {label && (
-//         <Text style={styles.label}>{label}</Text>
-//       )}
-//       <TextInput
-//         style={[
-//           styles.input,
-//           error && styles.inputError,
-//           inputStyle
-//         ]}
-//         placeholderTextColor={Colors.gray400}
-//         {...props}
-//       />
-//       {error && (
-//         <Text style={styles.errorText}>{error}</Text>
-//       )}
-//     </View>
-//   );
-// };
-
-// const styles = StyleSheet.create({
-//   container: {
-//     width: '100%',
-//   },
-//   label: {
-//     fontSize: Typography.sm,
-//     fontWeight: '500',
-//     color: Colors.gray700,
-//     marginBottom: Spacing.xs,
-//   },
-//   input: {
-//     borderWidth: 1,
-//     borderColor: Colors.gray300,
-//     borderRadius: BorderRadius.lg,
-//     paddingHorizontal: Spacing.md,
-//     paddingVertical: Spacing.md,
-//     fontSize: Typography.md,
-//     backgroundColor: Colors.white,
-//   },
-//   inputError: {
-//     borderColor: Colors.error,
-//   },
-//   errorText: {
-//     fontSize: Typography.sm,
-//     color: Colors.error,
-//     marginTop: Spacing.xs,
-//   },
-// });
-
-// export default Input;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-import React from 'react';
+// components/ui/Input.jsx
+import React, { useState } from 'react';
 import {
   View,
   Text,
   TextInput,
-  StyleSheet
+  StyleSheet,
+  TouchableOpacity,
 } from 'react-native';
-import { Colors, Spacing, Typography, BorderRadius } from '../../constants/theme';
+import { colors, spacing, radius, typography } from '../../constants/tokens';
 
-const Input = ({
+/**
+ * Form input with label, error, prefix/suffix, secure-text toggle.
+ */
+export default function Input({
   label,
+  value,
+  onChangeText,
+  placeholder,
   error,
+  helperText,
+  prefixIcon,
+  suffixIcon,
+  secureTextEntry = false,
+  multiline = false,
+  numberOfLines = 1,
+  keyboardType = 'default',
+  autoCapitalize = 'sentences',
+  autoComplete,
+  editable = true,
+  required = false,
   style,
   inputStyle,
-  ...props
-}) => {
+  ...rest
+}) {
+  const [focused, setFocused] = useState(false);
+  const [secure, setSecure] = useState(secureTextEntry);
+
   return (
     <View style={[styles.container, style]}>
-      {label && <Text style={styles.label}>{label}</Text>}
-      <TextInput
+      {label && (
+        <Text style={styles.label}>
+          {label}
+          {required && <Text style={styles.required}> *</Text>}
+        </Text>
+      )}
+      <View
         style={[
-          styles.input,
-          error && styles.inputError,
-          inputStyle
+          styles.inputWrapper,
+          focused && styles.inputWrapperFocused,
+          error && styles.inputWrapperError,
+          !editable && styles.inputWrapperDisabled,
         ]}
-        placeholderTextColor={Colors.gray400}
-        {...props}
-      />
-      {error && <Text style={styles.errorText}>{error}</Text>}
+      >
+        {prefixIcon && <View style={styles.prefix}>{prefixIcon}</View>}
+        <TextInput
+          style={[styles.input, multiline && styles.multiline, inputStyle]}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={colors.gray[400]}
+          secureTextEntry={secure}
+          multiline={multiline}
+          numberOfLines={numberOfLines}
+          keyboardType={keyboardType}
+          autoCapitalize={autoCapitalize}
+          autoComplete={autoComplete}
+          editable={editable}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          textAlignVertical={multiline ? 'top' : 'center'}
+          {...rest}
+        />
+        {secureTextEntry && (
+          <TouchableOpacity
+            style={styles.suffix}
+            onPress={() => setSecure(!secure)}
+          >
+            <Text style={styles.suffixText}>{secure ? 'Show' : 'Hide'}</Text>
+          </TouchableOpacity>
+        )}
+        {!secureTextEntry && suffixIcon && (
+          <View style={styles.suffix}>{suffixIcon}</View>
+        )}
+      </View>
+      {error ? (
+        <Text style={styles.error}>{error}</Text>
+      ) : helperText ? (
+        <Text style={styles.helper}>{helperText}</Text>
+      ) : null}
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
-  container: { width: '100%' },
+  container: { marginBottom: spacing[4] },
   label: {
-    fontSize: Typography.sm,
-    fontWeight: '500',
-    color: Colors.gray700,
-    marginBottom: Spacing.xs,
+    fontSize: typography.size.sm,
+    fontWeight: typography.weight.medium,
+    color: colors.gray[700],
+    marginBottom: spacing[2],
+  },
+  required: { color: colors.error },
+  inputWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    minHeight: 48,
+  },
+  inputWrapperFocused: {
+    borderColor: colors.borderFocus,
+    backgroundColor: colors.primarySoft,
+  },
+  inputWrapperError: {
+    borderColor: colors.error,
+  },
+  inputWrapperDisabled: {
+    backgroundColor: colors.gray[50],
   },
   input: {
-    borderWidth: 1,
-    borderColor: Colors.gray300,
-    borderRadius: BorderRadius.lg,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    fontSize: Typography.md,
-    backgroundColor: Colors.white,
+    flex: 1,
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[3],
+    fontSize: typography.size.md,
+    color: colors.gray[900],
   },
-  inputError: { borderColor: Colors.error },
-  errorText: {
-    fontSize: Typography.sm,
-    color: Colors.error,
-    marginTop: Spacing.xs,
+  multiline: {
+    minHeight: 100,
+    paddingTop: spacing[3],
+  },
+  prefix: { paddingLeft: spacing[4] },
+  suffix: { paddingRight: spacing[4] },
+  suffixText: {
+    fontSize: typography.size.sm,
+    color: colors.primary,
+    fontWeight: typography.weight.medium,
+  },
+  error: {
+    fontSize: typography.size.sm,
+    color: colors.error,
+    marginTop: spacing[1],
+  },
+  helper: {
+    fontSize: typography.size.sm,
+    color: colors.gray[500],
+    marginTop: spacing[1],
   },
 });
-
-export default Input;

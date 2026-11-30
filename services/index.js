@@ -13,5 +13,7 @@ export { default as warehouseService } from './warehouseService';
 export { default as adminService } from './adminService';
 export { default as notificationService } from './notificationService';
 export { default as printService } from './printService';
-export { default as qrService } from './qrService';
 export { default as cacheService } from './cacheService';
+export { default as subscriptionService } from './subscriptionService';
+export { default as productFieldConfigService } from './productFieldConfigService';
+export { default as expenseService } from './expenseService';

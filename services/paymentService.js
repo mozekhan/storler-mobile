@@ -180,7 +180,7 @@ import AuthService from './authService';
 
 class PaymentService {
   async getPayments(params = {}) {
-    const user = await AuthService.getCurrentUser();
+    const user = await AuthService.getCachedUser();
     const queryParams = { ...params };
     
     if (user?.role === 'SUPER_ADMIN') {
@@ -192,7 +192,7 @@ class PaymentService {
       }
     }
     
-    const response = await api.get(ENDPOINTS.PAYMENTS.PAYMENTS, { params: queryParams });
+    const response = await api.get(ENDPOINTS.PAYMENTS.LIST, { params: queryParams });
     return response.data.data;
   }
 
@@ -231,7 +231,7 @@ class PaymentService {
    */
   async getPaymentStats(params = {}) {
     try {
-      const user = await AuthService.getCurrentUser();
+      const user = await AuthService.getCachedUser();
       const queryParams = { ...params };
       
       // Super Admin must provide storeId
@@ -282,7 +282,7 @@ class PaymentService {
    */
   async getPaymentSummary(params = {}) {
     try {
-      const user = await AuthService.getCurrentUser();
+      const user = await AuthService.getCachedUser();
       const queryParams = { ...params };
       
       // Super Admin must provide storeId

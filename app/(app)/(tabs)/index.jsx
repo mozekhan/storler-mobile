@@ -1,20 +1,13 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
   StyleSheet,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
-import { useAuth } from "../../../hooks/useAuth";
-import { useRole } from "../../../hooks/useRole";
-import AdminService from "../../../services/adminService";
-import InventoryService from "../../../services/inventoryService";
-import StoreService from "../../../services/storeService";
+} from 'react-native';
+import { useRouter } from 'expo-router';
 import {
   ShoppingBag,
   CreditCard,
@@ -22,34 +15,39 @@ import {
   TrendingUp,
   Users,
   DollarSign,
-  Clock,
-  AlertCircle,
-  Settings,
+  AlertTriangle,
   Store,
-  FileText,
   Boxes,
   BarChart3,
   ReceiptText,
-  ShieldUser,
-  LogOut,
-  QrCode,
-  PlusCircle,
-  List,
-  Eye,
+  Shield,
+  ArrowRight,
+  Wallet,
+  Bell,
   ChevronRight,
-} from "lucide-react-native";
-import {
-  Colors,
-  Spacing,
-  Typography,
-  BorderRadius,
-  Shadows,
-} from "../../../constants/theme";
-import { Permissions } from "../../../constants/roles";
-import { formatCurrency } from "../../../utils/formatters";
+} from 'lucide-react-native';
+import { useAuth } from '../../../hooks/useAuth';
+import { useRole } from '../../../hooks/useRole';
+import { useBusiness } from '../../../hooks/useBusiness';
+import { useSubscription } from '../../../hooks/useSubscription';
+import { useCurrency } from '../../../hooks/useCurrency';
+import StoreService from '../../../services/storeService';
+import InventoryService from '../../../services/inventoryService';
+import TransactionService from '../../../services/transactionService';
+import NotificationService from '../../../services/notificationService';
+import { Permissions } from '../../../constants/roles';
+import { colors, spacing, typography, radius, shadows } from '../../../constants/tokens';
+import { formatDate } from '../../../utils/formatters';
+import Card from '../../../components/ui/Card';
+import StatusBadge from '../../../components/ui/StatusBadge';
+import { SkeletonCard } from '../../../components/ui/Skeleton';
 
-export default function Home() {
-  const { user, logout, currentStore, storeVersion } = useAuth();
+export default function HomeScreen() {
+  const router = useRouter();
+  const { user, currentStore, storeVersion } = useAuth();
+  const { activeBusiness } = useBusiness();
+  const { plan, usage } = useSubscription();
+  const { format } = useCurrency();
   const {
     isSuperAdmin,
     isAdmin,
@@ -58,478 +56,669 @@ export default function Home() {
     isWarehouseRole,
     can,
   } = useRole();
-  const router = useRouter();
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(null);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [recentTransactions, setRecentTransactions] = useState([]);
   const [stats, setStats] = useState({
-    totalSales: 0,
+    todaySales: 0,
     totalTransactions: 0,
     pendingTasks: 0,
-    totalRevenue: 0,
     monthRevenue: 0,
     lowStockItems: 0,
-    recentTransactions: [],
     users: 0,
-    stores: 0,
     products: 0,
   });
 
-  const fetchStats = async () => {
-  try {
-    if (!currentStore?._id) {
+  const loadDashboard = useCallback(async () => {
+    setError(null);
+    try {
+      const storeId = currentStore?._id || user?.storeId?._id || user?.storeId;
+      const [storeStatsRes, lowStockRes, txRes, unreadRes] = await Promise.allSettled([
+        storeId ? StoreService.getStoreStats(storeId) : Promise.resolve(null),
+        storeId ? InventoryService.getLowStockItems(storeId) : Promise.resolve([]),
+        TransactionService.getTransactions({ limit: 5, ...(storeId ? { storeId } : {}) }),
+        NotificationService.getUnreadCount(),
+      ]);
+
+      const sys = storeStatsRes.status === 'fulfilled' && storeStatsRes.value ? storeStatsRes.value : {};
+      const lowStockList = lowStockRes.status === 'fulfilled' && Array.isArray(lowStockRes.value) ? lowStockRes.value : [];
+      const txList = txRes.status === 'fulfilled' ? txRes.value?.transactions || [] : [];
+      const unread = unreadRes.status === 'fulfilled' ? unreadRes.value?.count || 0 : 0;
+
+      const { transactions = {}, revenue = {}, inventory = {} } = sys;
+      setStats({
+        todaySales: revenue.today || 0,
+        totalTransactions: transactions.total || 0,
+        pendingTasks: transactions.pending || 0,
+        monthRevenue: revenue.thisMonth || 0,
+        lowStockItems: inventory.lowStockCount ?? lowStockList.length ?? 0,
+        users: sys.users || 0,
+        products: sys.products || 0,
+      });
+      setRecentTransactions(txList);
+      setUnreadCount(unread);
+    } catch (err) {
+      setError(err.message || 'Failed to load dashboard');
+    } finally {
       setLoading(false);
-      return;
+      setRefreshing(false);
     }
-
-    const [systemStats, lowStock] = await Promise.all([
-      StoreService.getStoreStats(currentStore._id),
-      InventoryService.getLowStockItems(),
-    ]);
-
-    const { transactions = {}, revenue = {}, inventory = {} } = systemStats;
-
-    setStats({
-      totalSales: revenue.today || 0,
-      totalTransactions: transactions.total || 0,
-      pendingTasks: transactions.pending || 0,
-      totalRevenue: revenue.total || 0,
-      monthRevenue: revenue.thisMonth || 0,
-      lowStockItems:
-        inventory.lowStockCount || lowStock?.length || 0,
-      recentTransactions: [],
-      users: systemStats.users || 0,
-      stores: 1,
-      products: systemStats.products || 0,
-    });
-  } catch (error) {
-    console.error("Failed to fetch stats:", error);
-  } finally {
-    setLoading(false);
-    setRefreshing(false);
-  }
-};
+  }, [currentStore?._id, user?.storeId]);
 
   useEffect(() => {
-    fetchStats();
-  }, [currentStore, storeVersion]);
+    loadDashboard();
+  }, [loadDashboard, storeVersion]);
 
-  const onRefresh = async () => {
+  const onRefresh = () => {
     setRefreshing(true);
-    await fetchStats();
+    loadDashboard();
   };
 
-  const StatCard = ({ title, value, icon: Icon, color, subtitle }) => (
-    <View style={styles.statCard}>
-      <View style={styles.statCardContent}>
-        <View>
-          <Text style={styles.statCardTitle}>{title}</Text>
-          <Text style={styles.statCardValue}>
-            {typeof value === "number" && value > 999
-              ? `${(value / 1000).toFixed(1)}K`
-              : value}
-          </Text>
-          {subtitle && <Text style={styles.statCardSubtitle}>{subtitle}</Text>}
-        </View>
-        <View style={[styles.statCardIcon, { backgroundColor: color }]}>
-          <Icon size={20} color={Colors.white} />
-        </View>
-      </View>
-    </View>
-  );
-
-  const QuickAction = ({ title, icon: Icon, onPress, color, badge }) => (
-    <TouchableOpacity style={styles.quickAction} onPress={onPress}>
-      <View style={[styles.quickActionIcon, { backgroundColor: color }]}>
-        <Icon size={24} color={Colors.white} />
-      </View>
-      <Text style={styles.quickActionTitle}>{title}</Text>
-      {badge && (
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>{badge}</Text>
-        </View>
-      )}
-    </TouchableOpacity>
-  );
-
-  const SectionHeader = ({ title, onPress, showViewAll = false }) => (
-    <View style={styles.sectionHeader}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      {showViewAll && (
-        <TouchableOpacity onPress={onPress}>
-          <Text style={styles.viewAllText}>View All</Text>
-        </TouchableOpacity>
-      )}
-    </View>
-  );
-
-  const getQuickActions = () => {
-    const actions = [];
-
-    if (isSalesRole || isWarehouseRole || isAdmin || isSuperAdmin) {
-      actions.push({
-        title: "Products",
-        icon: Package,
-        color: "#22C55E",
-        onPress: () => router.push("/(app)/(stacks)/products"),
-      });
-    }
-
-    if (isSalesRole || isFinanceRole || isWarehouseRole || isAdmin || isSuperAdmin) {
-      actions.push({
-        title: "Transaction",
-        icon: CreditCard,
-        color: "#8B5CF6",
-        onPress: () => router.push("/(app)/(stacks)/transactions"),
-        badge: stats.pendingTasks > 0 ? stats.pendingTasks : null,
-      });
-    }
-
-    if (isSalesRole || isFinanceRole || isWarehouseRole || isAdmin || isSuperAdmin) {
-      actions.push({
-        title: "Receipts",
-        icon: ReceiptText,
-        color: "#F59E0B",
-        onPress: () => router.push("/(app)/(stacks)/receipts"),
-        // badge: stats.lowStockItems > 0 ? stats.lowStockItems : null,
-      });
-    }
-
-    if (isAdmin || isSuperAdmin || can(Permissions.INVENTORY_READ)) {
-      actions.push({
-        title: "Inventory",
-        icon: Boxes,
-        color: "#1c6bda",
-        onPress: () => router.push("/(app)/(stacks)/inventory"),
-        badge: stats.lowStockItems > 0 ? stats.lowStockItems : null,
-      });
-    }
-
-    if (isSalesRole || isFinanceRole || isWarehouseRole || isAdmin || isSuperAdmin && can(Permissions.REPORT_GENERATE)) {
-      actions.push({
-        title: "Reports",
-        icon: BarChart3,
-        color: "#1493c9",
-        onPress: () => router.push("/(app)/(stacks)/reports"),
-      });
-    }
-
-    if (isSuperAdmin) {
-      actions.push({
-        title: "Staff",
-        icon: Users,
-        color: "#a46d98",
-        onPress: () => router.push("/(admin)/staff"),
-      });
-    }
-
-    if (isSuperAdmin) {
-      actions.push({
-        title: "Stores",
-        icon: Store,
-        color: "#59713d",
-        onPress: () => router.push("/(admin)/stores"),
-      });
-    }
-
-    if (isSuperAdmin) {
-      actions.push({
-        title: "Admin",
-        icon: ShieldUser,
-        color: "#f73c3cbd",
-        onPress: () => router.push("/(admin)"),
-      });
-    }
-
-
-    return actions;
+  const greeting = () => {
+    const h = new Date().getHours();
+    if (h < 12) return 'Good morning';
+    if (h < 18) return 'Good afternoon';
+    return 'Good evening';
   };
 
-  if (loading && !refreshing) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={Colors.primary} />
-      </View>
-    );
+  const quickActions = [];
+  if (isSalesRole || isWarehouseRole || isAdmin || isSuperAdmin) {
+    quickActions.push({
+      title: 'Products',
+      icon: Package,
+      color: colors.success,
+      bg: colors.successSoft,
+      onPress: () => router.push('/(app)/(stacks)/products'),
+    });
+  }
+  if (isSalesRole || isFinanceRole || isWarehouseRole || isAdmin || isSuperAdmin) {
+    quickActions.push({
+      title: 'Transactions',
+      icon: CreditCard,
+      color: colors.primary,
+      bg: colors.primarySoft,
+      badge: stats.pendingTasks > 0 ? stats.pendingTasks : null,
+      onPress: () => router.push('/(app)/(stacks)/transactions'),
+    });
+    quickActions.push({
+      title: 'Receipts',
+      icon: ReceiptText,
+      color: colors.warningDark,
+      bg: colors.warningSoft,
+      onPress: () => router.push('/(app)/(stacks)/receipts'),
+    });
+  }
+  if (isAdmin || isSuperAdmin || can(Permissions.INVENTORY_READ)) {
+    quickActions.push({
+      title: 'Inventory',
+      icon: Boxes,
+      color: colors.info,
+      bg: colors.infoSoft,
+      badge: stats.lowStockItems > 0 ? stats.lowStockItems : null,
+      onPress: () => router.push('/(app)/(stacks)/inventory'),
+    });
+  }
+  if (isFinanceRole || isAdmin || isSuperAdmin || can(Permissions.PAYMENT_PROCESS)) {
+    quickActions.push({
+      title: 'Expenses',
+      icon: Wallet,
+      color: colors.errorDark,
+      bg: colors.errorSoft,
+      onPress: () => router.push('/(app)/(stacks)/expenses'),
+    });
+  }
+  if (isSalesRole || isFinanceRole || isWarehouseRole || isAdmin || isSuperAdmin) {
+    quickActions.push({
+      title: 'Reports',
+      icon: BarChart3,
+      color: '#0EA5E9',
+      bg: '#E0F2FE',
+      onPress: () => router.push('/(app)/(stacks)/reports'),
+    });
+  }
+  if (isSuperAdmin) {
+    quickActions.push({
+      title: 'Staff',
+      icon: Users,
+      color: '#9333EA',
+      bg: '#F3E8FF',
+      onPress: () => router.push('/(admin)/staff'),
+    });
+    quickActions.push({
+      title: 'Stores',
+      icon: Store,
+      color: '#059669',
+      bg: '#D1FAE5',
+      onPress: () => router.push('/(admin)/stores'),
+    });
+    quickActions.push({
+      title: 'Admin',
+      icon: Shield,
+      color: colors.error,
+      bg: colors.errorSoft,
+      onPress: () => router.push('/(admin)'),
+    });
   }
 
-  const quickActions = getQuickActions();
-
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-        }
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.welcomeContainer}>
-          <View>
-            {/* <Text style={styles.welcomeTitle}>Welcome back, 👋</Text> */}
-            <Text style={styles.welcomeName}>
-              {user?.firstName} {user?.lastName}
-            </Text>
-            {currentStore && (
-              <View style={styles.storeBadge}>
-                <Store size={14} color={Colors.primary} />
-                <Text style={styles.storeBadgeText}>{currentStore.name}</Text>
+    <ScrollView
+      style={styles.root}
+      contentContainerStyle={styles.content}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Header Greeting */}
+      <View style={styles.heroRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.greeting}>
+            {greeting()}, {user?.firstName || 'there'}
+          </Text>
+          <View style={styles.metaRow}>
+            {activeBusiness?.name && (
+              <Text style={styles.businessName} numberOfLines={1}>
+                {activeBusiness.name}
+              </Text>
+            )}
+            {currentStore?.name && (
+              <View style={styles.storePill}>
+                <Store size={12} color={colors.primary} />
+                <Text style={styles.storePillText} numberOfLines={1}>
+                  {currentStore.name}
+                </Text>
               </View>
             )}
-            <View style={styles.roleBadge}>
-              <Text style={styles.roleBadgeText}>
-                {user?.role?.replace(/_/g, " ")}
-              </Text>
-            </View>
-          </View>
-
-
-        </View>
-
-        <View style={styles.statsGrid}>
-          <View style={styles.statsRow}>
-            <StatCard
-              title="Today's Sales"
-              value={formatCurrency(stats?.totalSales ?? 0)}
-              icon={DollarSign}
-              color={Colors.primary}
-            />
-            <StatCard
-              title="Transactions"
-              value={stats.totalTransactions}
-              icon={ShoppingBag}
-              color={Colors.success}
-            />
-          </View>
-          <View style={styles.statsRow}>
-            <StatCard
-              title="This Month Revenue"
-              value={formatCurrency(stats?.monthRevenue ?? 0)}
-              icon={TrendingUp}
-              color="#8B5CF6"
-            />
-            <StatCard
-              title="Pending Tasks"
-              value={stats.pendingTasks}
-              icon={AlertCircle}
-              color={Colors.warning}
-              subtitle={
-                stats.lowStockItems > 0
-                  ? `${stats.lowStockItems} low stock`
-                  : undefined
-              }
-            />
           </View>
         </View>
+        {unreadCount > 0 && (
+          <TouchableOpacity
+            style={styles.alertPill}
+            onPress={() => router.push('/(app)/(stacks)/notifications')}
+          >
+            <Bell size={14} color={colors.primary} />
+            <Text style={styles.alertPillText}>{unreadCount}</Text>
+          </TouchableOpacity>
+        )}
+      </View>
 
-        <SectionHeader title="Quick Actions" />
-        <View style={styles.quickActionsGrid}>
-          {quickActions.map((action, index) => (
-            <QuickAction
-              key={index}
-              title={action.title}
-              icon={action.icon}
-              color={action.color}
+      {/* Upgrade Banner for Free Plan */}
+      {plan?.code === 'FREE' && (
+        <TouchableOpacity
+          style={styles.upgradeBanner}
+          onPress={() => router.push('/(app)/(stacks)/subscription/plans')}
+          activeOpacity={0.85}
+        >
+          <View style={styles.upgradeIcon}>
+            <TrendingUp size={18} color={colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.upgradeTitle}>Upgrade to Pro</Text>
+            <Text style={styles.upgradeSubtitle}>
+              Unlock multi-store, custom fields, and advanced analytics
+            </Text>
+          </View>
+          <ArrowRight size={18} color={colors.primary} />
+        </TouchableOpacity>
+      )}
+
+      {error && (
+        <Card style={styles.errorCard}>
+          <Text style={styles.errorText}>{error}</Text>
+        </Card>
+      )}
+
+      {/* KPI Grid */}
+      {loading && !refreshing ? (
+        <View style={styles.grid}>
+          <SkeletonCard rows={1} style={styles.kpiSkeleton} />
+          <SkeletonCard rows={1} style={styles.kpiSkeleton} />
+          <SkeletonCard rows={1} style={styles.kpiSkeleton} />
+          <SkeletonCard rows={1} style={styles.kpiSkeleton} />
+        </View>
+      ) : (
+        <View style={styles.grid}>
+          <KpiCard
+            label="Today's Sales"
+            value={format(stats.todaySales)}
+            icon={<DollarSign size={18} color={colors.primary} />}
+            iconBg={colors.primarySoft}
+          />
+          <KpiCard
+            label="Transactions"
+            value={stats.totalTransactions.toLocaleString()}
+            icon={<ShoppingBag size={18} color={colors.success} />}
+            iconBg={colors.successSoft}
+          />
+          <KpiCard
+            label="Month Revenue"
+            value={format(stats.monthRevenue)}
+            icon={<TrendingUp size={18} color={colors.info} />}
+            iconBg={colors.infoSoft}
+          />
+          <KpiCard
+            label="Low Stock"
+            value={stats.lowStockItems.toLocaleString()}
+            subtitle={stats.pendingTasks > 0 ? `${stats.pendingTasks} pending` : null}
+            icon={<AlertTriangle size={18} color={colors.warningDark} />}
+            iconBg={colors.warningSoft}
+          />
+        </View>
+      )}
+
+      {/* Quick Actions */}
+      <Text style={styles.sectionTitle}>Quick Actions</Text>
+      <View style={styles.actionsGrid}>
+        {quickActions.map((action) => {
+          const IconComp = action.icon;
+          return (
+            <TouchableOpacity
+              key={action.title}
+              style={styles.actionTile}
               onPress={action.onPress}
-              badge={action.badge}
-            />
-          ))}
-        </View>
+              activeOpacity={0.75}
+            >
+              <View style={[styles.actionIconWrap, { backgroundColor: action.bg }]}>
+                <IconComp size={20} color={action.color} />
+              </View>
+              <Text style={styles.actionLabel} numberOfLines={1}>
+                {action.title}
+              </Text>
+              {action.badge != null && (
+                <View style={styles.actionBadge}>
+                  <Text style={styles.actionBadgeText}>{action.badge}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          );
+        })}
+      </View>
 
-        {(isSuperAdmin || isAdmin) && (
-          <View style={styles.adminStats}>
-            <SectionHeader title="Store Overview" />
-            <View style={styles.adminStatsGrid}>
-              <View style={styles.adminStatItem}>
-                <Users size={20} color={Colors.primary} />
-                <Text style={styles.adminStatValue}>{stats.users}</Text>
-                <Text style={styles.adminStatLabel}>Users</Text>
-              </View>
-              <View style={styles.adminStatItem}>
-                <Package size={20} color={Colors.primary} />
-                <Text style={styles.adminStatValue}>{stats.products}</Text>
-                <Text style={styles.adminStatLabel}>Products</Text>
-              </View>
-              <View style={styles.adminStatItem}>
-                <ShoppingBag size={20} color={Colors.primary} />
-                <Text style={styles.adminStatValue}>
-                  {stats.totalTransactions}
+      {/* Recent Transactions */}
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Recent Transactions</Text>
+        <TouchableOpacity onPress={() => router.push('/(app)/(stacks)/transactions')}>
+          <Text style={styles.viewAll}>View all</Text>
+        </TouchableOpacity>
+      </View>
+
+      {recentTransactions.length === 0 ? (
+        <Card style={styles.emptyCard}>
+          <Text style={styles.emptyText}>No recent transactions for this store.</Text>
+        </Card>
+      ) : (
+        <Card padded={false} style={styles.recentCard}>
+          {recentTransactions.map((tx, idx) => (
+            <TouchableOpacity
+              key={tx._id}
+              style={[
+                styles.txRow,
+                idx === recentTransactions.length - 1 && { borderBottomWidth: 0 },
+              ]}
+              onPress={() =>
+                router.push({
+                  pathname: '/(app)/(modals)/transaction-detail',
+                  params: { id: tx._id },
+                })
+              }
+              activeOpacity={0.7}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={styles.txNumber}>{tx.transactionNumber}</Text>
+                <Text style={styles.txDate}>
+                  {formatDate(tx.createdAt)} · {tx.items?.length || 0} items
                 </Text>
-                <Text style={styles.adminStatLabel}>Transactions</Text>
               </View>
+              <View style={styles.txRight}>
+                <Text style={styles.txAmount}>{format(tx.totalAmount || 0)}</Text>
+                <StatusBadge status={tx.status} size="sm" />
+              </View>
+              <ChevronRight size={16} color={colors.gray[400]} style={{ marginLeft: 6 }} />
+            </TouchableOpacity>
+          ))}
+        </Card>
+      )}
+
+      {/* Plan Usage */}
+      {plan && (
+        <Card style={styles.usageCard}>
+          <View style={styles.usageHeader}>
+            <Text style={styles.usageTitle}>Plan Usage</Text>
+            <View style={styles.planPill}>
+              <Text style={styles.planPillText}>{plan.code}</Text>
             </View>
           </View>
-         )} 
+          {['stores', 'products', 'staff'].map((key) => {
+            const cur = usage?.[key]?.current ?? usage?.[key] ?? 0;
+            const lim = plan.limits?.[key] ?? 0;
+            const unlimited = lim === -1;
+            const pct = unlimited ? 0 : lim > 0 ? Math.min(100, (cur / lim) * 100) : 0;
+            return (
+              <View key={key} style={styles.usageRow}>
+                <View style={styles.usageLabelRow}>
+                  <Text style={styles.usageLabel}>{key}</Text>
+                  <Text style={styles.usageValue}>
+                    {cur} / {unlimited ? '∞' : lim}
+                  </Text>
+                </View>
+                {!unlimited && (
+                  <View style={styles.usageTrack}>
+                    <View
+                      style={[
+                        styles.usageFill,
+                        pct >= 100 && { backgroundColor: colors.error },
+                        pct >= 80 && pct < 100 && { backgroundColor: colors.warning },
+                        { width: `${pct}%` },
+                      ]}
+                    />
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </Card>
+      )}
+    </ScrollView>
+  );
+}
 
-        <Text style={styles.versionText}>
-          Version 1.0.0 • Store Management System
-        </Text>
-      </ScrollView>
-    </SafeAreaView>
+function KpiCard({ label, value, subtitle, icon, iconBg }) {
+  return (
+    <View style={[styles.kpiCard, shadows.sm]}>
+      <View style={[styles.kpiIcon, { backgroundColor: iconBg }]}>{icon}</View>
+      <Text style={styles.kpiValue} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Text>
+      <Text style={styles.kpiLabel}>{label}</Text>
+      {subtitle && <Text style={styles.kpiSub}>{subtitle}</Text>}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.gray50 },
-  scrollView: { flex: 1 },
-  scrollContent: {
-    paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing["2xl"],
+  root: { flex: 1, backgroundColor: colors.background },
+  content: { padding: spacing[4], paddingBottom: spacing[10] },
+  heroRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: spacing[4],
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: Colors.gray50,
+  greeting: {
+    fontSize: typography.size.xl,
+    fontWeight: typography.weight.bold,
+    color: colors.gray[900],
   },
-  welcomeContainer: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    paddingVertical: Spacing.md,
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing[2],
+    marginTop: spacing[1],
   },
-  welcomeTitle: {
-    fontSize: Typography["2xl"],
-    fontWeight: "bold",
-    color: Colors.gray900,
+  businessName: {
+    fontSize: typography.size.sm,
+    color: colors.gray[500],
+    fontWeight: typography.weight.medium,
   },
-  welcomeName: { fontSize: Typography.xl, color: Colors.gray700 },
-  roleBadge: {
-    backgroundColor: Colors.primary + "20",
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.sm,
-    alignSelf: "flex-start",
-    marginTop: Spacing.xs,
+  storePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: spacing[2],
+    paddingVertical: 3,
+    borderRadius: radius.full,
+    gap: 4,
   },
-  roleBadgeText: {
-    color: Colors.primary,
-    fontSize: Typography.xs,
-    fontWeight: "500",
-    textTransform: "capitalize",
+  storePillText: {
+    fontSize: typography.size.xs,
+    color: colors.primaryDark,
+    fontWeight: typography.weight.semibold,
   },
-  logoutButton: {
-    padding: Spacing.sm,
-    backgroundColor: Colors.error + "10",
-    borderRadius: BorderRadius.full,
+  alertPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: spacing[3],
+    paddingVertical: spacing[1],
+    borderRadius: radius.full,
+    gap: 4,
   },
-  statsGrid: { marginBottom: Spacing.md },
-  statsRow: { flexDirection: "row", marginBottom: Spacing.sm },
-  statCard: {
-    flex: 1,
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
-    marginHorizontal: Spacing.xs,
-    padding: Spacing.md,
-    ...Shadows.sm,
+  alertPillText: {
+    fontSize: typography.size.xs,
+    fontWeight: typography.weight.bold,
+    color: colors.primaryDark,
   },
-  statCardContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+  upgradeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primarySoft,
+    borderRadius: radius.lg,
+    padding: spacing[4],
+    marginBottom: spacing[4],
+    borderWidth: 1,
+    borderColor: colors.primary + '30',
   },
-  statCardTitle: { color: Colors.gray500, fontSize: Typography.xs },
-  statCardValue: {
-    fontSize: Typography.lg,
-    fontWeight: "bold",
-    color: Colors.gray900,
-    marginTop: Spacing.xs,
+  upgradeIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.full,
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: spacing[3],
   },
-  statCardSubtitle: {
-    fontSize: Typography.xs,
-    color: Colors.primary,
-    marginTop: Spacing.xs,
+  upgradeTitle: {
+    fontSize: typography.size.base,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
   },
-  statCardIcon: { padding: Spacing.sm, borderRadius: BorderRadius.full },
+  upgradeSubtitle: {
+    fontSize: typography.size.xs,
+    color: colors.gray[600],
+    marginTop: 2,
+  },
+  errorCard: {
+    backgroundColor: colors.errorSoft,
+    marginBottom: spacing[4],
+  },
+  errorText: {
+    color: colors.errorDark,
+    fontSize: typography.size.sm,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    marginBottom: spacing[4],
+  },
+  kpiSkeleton: {
+    width: '48.5%',
+    marginBottom: spacing[3],
+  },
+  kpiCard: {
+    width: '48.5%',
+    backgroundColor: colors.white,
+    borderRadius: radius.lg,
+    padding: spacing[4],
+    marginBottom: spacing[3],
+  },
+  kpiIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing[3],
+  },
+  kpiValue: {
+    fontSize: typography.size.xl,
+    fontWeight: typography.weight.bold,
+    color: colors.gray[900],
+  },
+  kpiLabel: {
+    fontSize: typography.size.xs,
+    color: colors.gray[500],
+    marginTop: 2,
+  },
+  kpiSub: {
+    fontSize: typography.size.xs,
+    color: colors.warningDark,
+    fontWeight: typography.weight.medium,
+    marginTop: 2,
+  },
   sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: Spacing.md,
-    marginBottom: Spacing.md,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing[2],
   },
   sectionTitle: {
-    fontSize: Typography.lg,
-    fontWeight: "600",
-    color: Colors.gray900,
+    fontSize: typography.size.md,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
+    marginBottom: spacing[3],
   },
-  viewAllText: { color: Colors.primary, fontSize: Typography.sm },
-  quickActionsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    marginBottom: Spacing.md,
+  viewAll: {
+    fontSize: typography.size.sm,
+    color: colors.primary,
+    fontWeight: typography.weight.medium,
+    marginBottom: spacing[3],
   },
-  quickAction: {
-    width: "23%",
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-    alignItems: "center",
-    marginBottom: Spacing.sm,
-    ...Shadows.sm,
-    position: "relative",
+  actionsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing[2],
+    marginBottom: spacing[5],
   },
-  quickActionIcon: {
-    padding: Spacing.md,
-    borderRadius: BorderRadius.full,
-    marginBottom: Spacing.sm,
+  actionTile: {
+    width: '31.5%',
+    backgroundColor: colors.white,
+    borderRadius: radius.lg,
+    padding: spacing[3],
+    alignItems: 'center',
+    position: 'relative',
+    ...shadows.sm,
   },
-  quickActionTitle: {
-    fontSize: Typography.xs,
-    fontWeight: "500",
-    color: Colors.gray700,
-    textAlign: "center",
+  actionIconWrap: {
+    width: 42,
+    height: 42,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing[2],
   },
-  badge: {
-    position: "absolute",
-    top: -4,
-    right: -4,
-    backgroundColor: Colors.error,
-    borderRadius: BorderRadius.full,
-    paddingHorizontal: 6,
+  actionLabel: {
+    fontSize: typography.size.xs,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[800],
+  },
+  actionBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: colors.error,
+    borderRadius: radius.full,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionBadgeText: {
+    color: colors.white,
+    fontSize: 10,
+    fontWeight: typography.weight.bold,
+  },
+  recentCard: {
+    marginBottom: spacing[5],
+  },
+  txRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: spacing[4],
+    borderBottomWidth: 1,
+    borderBottomColor: colors.gray[100],
+  },
+  txNumber: {
+    fontSize: typography.size.sm,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
+  },
+  txDate: {
+    fontSize: typography.size.xs,
+    color: colors.gray[500],
+    marginTop: 2,
+  },
+  txRight: {
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  txAmount: {
+    fontSize: typography.size.sm,
+    fontWeight: typography.weight.bold,
+    color: colors.gray[900],
+  },
+  emptyCard: {
+    marginBottom: spacing[5],
+    alignItems: 'center',
+  },
+  emptyText: {
+    fontSize: typography.size.sm,
+    color: colors.gray[500],
+  },
+  usageCard: {
+    marginBottom: spacing[4],
+  },
+  usageHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing[3],
+  },
+  usageTitle: {
+    fontSize: typography.size.md,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
+  },
+  planPill: {
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: spacing[2],
     paddingVertical: 2,
-    minWidth: 20,
-    alignItems: "center",
+    borderRadius: radius.sm,
   },
-  badgeText: { color: Colors.white, fontSize: 10, fontWeight: "bold" },
-  adminStats: { marginBottom: Spacing.md },
-  adminStatsGrid: {
-    flexDirection: "row",
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-    ...Shadows.sm,
+  planPillText: {
+    fontSize: typography.size.xs,
+    fontWeight: typography.weight.bold,
+    color: colors.primaryDark,
   },
-  adminStatItem: { flex: 1, alignItems: "center" },
-  adminStatValue: {
-    fontSize: Typography.lg,
-    fontWeight: "bold",
-    color: Colors.gray900,
-    marginTop: Spacing.xs,
+  usageRow: {
+    marginBottom: spacing[3],
   },
-  adminStatLabel: { fontSize: Typography.xs, color: Colors.gray500 },
-  versionText: {
-    textAlign: "center",
-    fontSize: Typography.xs,
-    color: Colors.gray400,
-    marginTop: Spacing["2xl"],
-    paddingVertical: Spacing.md,
+  usageLabelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: spacing[1],
   },
-  storeBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.primary + "10",
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
-    borderRadius: BorderRadius.sm,
-    marginTop: Spacing.xs,
-    alignSelf: "flex-start",
+  usageLabel: {
+    fontSize: typography.size.sm,
+    color: colors.gray[600],
+    textTransform: 'capitalize',
   },
-  storeBadgeText: {
-    fontSize: Typography.xs,
-    color: Colors.primary,
-    fontWeight: "500",
-    marginLeft: 4,
+  usageValue: {
+    fontSize: typography.size.sm,
+    fontWeight: typography.weight.medium,
+    color: colors.gray[900],
+  },
+  usageTrack: {
+    height: 6,
+    backgroundColor: colors.gray[100],
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  usageFill: {
+    height: '100%',
+    backgroundColor: colors.primary,
+    borderRadius: 3,
   },
 });

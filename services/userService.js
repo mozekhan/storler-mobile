@@ -41,6 +41,21 @@ class UserService {
     const response = await api.delete(ENDPOINTS.USERS.DELETE(id));
     return response.data;
   }
+
+  async switchStore(storeId) {
+    const response = await api.post('/users/switch-store', { storeId });
+    return response.data.data;
+  }
+
+  async getUserStores() {
+    const response = await api.get('/users/stores');
+    return response.data.data;
+  }
+
+  async getCurrentUserWithStore() {
+    const response = await api.get('/users/me');
+    return response.data.data;
+  }
 }
 
 export default new UserService();

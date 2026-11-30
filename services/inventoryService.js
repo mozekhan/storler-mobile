@@ -1,97 +1,3 @@
-
-// import api from './api';
-// import ENDPOINTS from '../constants/apiEndpoints';
-
-// class InventoryService {
-//   /**
-//    * Get inventory with filters
-//    * Supports: page, limit, lowStock, outOfStock, search, category, sortBy, sortOrder
-//    */
-//   async getInventory(params = {}) {
-//     const response = await api.get(ENDPOINTS.INVENTORY.LIST, { params });
-//     return response.data.data;
-//   }
-
-//   /**
-//    * Adjust stock for a product
-//    * @param {string} productId - Product ID
-//    * @param {number} quantity - Positive to add, negative to remove
-//    * @param {string} reason - Reason for adjustment
-//    */
-//   async adjustStock(productId, quantity, reason) {
-//     const response = await api.post(ENDPOINTS.INVENTORY.ADJUST, {
-//       productId,
-//       quantity,
-//       reason,
-//     });
-//     return response.data.data;
-//   }
-
-//   /**
-//    * Bulk adjust stock for multiple products
-//    * @param {Array} adjustments - Array of { productId, quantity, reason }
-//    */
-//   async bulkAdjustStock(adjustments) {
-//     const response = await api.post(ENDPOINTS.INVENTORY.BULK_ADJUST, { adjustments });
-//     return response.data.data;
-//   }
-
-//   /**
-//    * Get low stock items for current store
-//    */
-//   async getLowStockItems() {
-//     const response = await api.get(ENDPOINTS.INVENTORY.LOW_STOCK);
-//     return response.data.data;
-//   }
-
-//   /**
-//    * Get inventory summary for current store
-//    */
-//   async getInventorySummary() {
-//     const response = await api.get(ENDPOINTS.INVENTORY.SUMMARY);
-//     return response.data.data;
-//   }
-
-//   /**
-//    * Get inventory by product ID
-//    * @param {string} productId - Product ID
-//    */
-//   async getInventoryByProduct(productId) {
-//     const response = await api.get(ENDPOINTS.INVENTORY.BY_PRODUCT(productId));
-//     return response.data.data;
-//   }
-// }
-
-// export default new InventoryService();
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // services/inventoryService.js
 import api from './api';
 import ENDPOINTS from '../constants/apiEndpoints';
@@ -103,7 +9,7 @@ class InventoryService {
    * Supports: page, limit, lowStock, outOfStock, search, category, sortBy, sortOrder, storeId
    */
   async getInventory(params = {}) {
-    const user = await AuthService.getCurrentUser();
+    const user = await AuthService.getCachedUser();
     const queryParams = { ...params };
 
     // Super Admin must provide storeId
@@ -131,7 +37,7 @@ class InventoryService {
    * @param {string} storeId - Store ID (required for Super Admin)
    */
   async adjustStock(productId, quantity, reason, storeId = null) {
-    const user = await AuthService.getCurrentUser();
+    const user = await AuthService.getCachedUser();
     const payload = {
       productId,
       quantity,
@@ -160,7 +66,7 @@ class InventoryService {
    * @param {string} storeId - Store ID (required for Super Admin)
    */
   async bulkAdjustStock(adjustments, storeId = null) {
-    const user = await AuthService.getCurrentUser();
+    const user = await AuthService.getCachedUser();
     const payload = { adjustments };
 
     // Super Admin must provide storeId
@@ -183,7 +89,7 @@ class InventoryService {
    * @param {string} storeId - Store ID (required for Super Admin)
    */
   async getLowStockItems(storeId = null) {
-    const user = await AuthService.getCurrentUser();
+    const user = await AuthService.getCachedUser();
     const params = {};
 
     // Super Admin must provide storeId (optional - returns all stores if not provided)
@@ -202,7 +108,7 @@ class InventoryService {
    * @param {string} storeId - Store ID (required for Super Admin)
    */
   async getInventorySummary(storeId = null) {
-    const user = await AuthService.getCurrentUser();
+    const user = await AuthService.getCachedUser();
     const params = {};
 
     // Super Admin must provide storeId
@@ -226,7 +132,7 @@ class InventoryService {
    * @param {string} storeId - Store ID (required for Super Admin)
    */
   async getInventoryByProduct(productId, storeId = null) {
-    const user = await AuthService.getCurrentUser();
+    const user = await AuthService.getCachedUser();
     const params = {};
 
     // Super Admin must provide storeId

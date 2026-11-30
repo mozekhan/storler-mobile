@@ -14,6 +14,8 @@ export default function TransactionsLayout() {
           title: "Transactions",
         }}
       />
+      <Stack.Screen name="new" options={{ headerShown: false }} />
+      
       <Stack.Screen
         name="[id]"
         options={{

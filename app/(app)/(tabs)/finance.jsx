@@ -1,3818 +1,717 @@
-// // app/(app)/(tabs)/finance.jsx
-// import React, { useState, useEffect } from "react";
-// import {
-//   View,
-//   Text,
-//   ScrollView,
-//   TouchableOpacity,
-//   Alert,
-//   ActivityIndicator,
-//   TextInput,
-//   Modal,
-//   StyleSheet,
-//   RefreshControl,
-//   FlatList,
-// } from "react-native";
-// import { SafeAreaView } from "react-native-safe-area-context";
-// import { useRouter, useLocalSearchParams } from "expo-router";
-// import TransactionService from "../../../services/transactionService";
-// import PaymentService from "../../../services/paymentService";
-// import { useAuth } from "../../../hooks/useAuth";
-// import {
-//   CreditCard,
-//   CheckCircle,
-//   XCircle,
-//   Clock,
-//   DollarSign,
-//   Scan,
-//   RefreshCw,
-//   QrCode,
-//   Printer,
-//   ChevronDown,
-//   ChevronUp,
-// } from "lucide-react-native";
-// import {
-//   Colors,
-//   Spacing,
-//   Typography,
-//   BorderRadius,
-//   Shadows,
-// } from "../../../constants/theme";
-// import { formatCurrency } from "../../../utils/formatters";
-
-// // Custom Alert Modal Component
-// const CustomAlertModal = ({ visible, title, message, buttons, onClose }) => {
-//   return (
-//     <Modal visible={visible} transparent={true} animationType="fade">
-//       <View style={styles.alertOverlay}>
-//         <View style={styles.alertContainer}>
-//           <View style={styles.alertHeader}>
-//             <Text style={styles.alertTitle}>{title}</Text>
-//             <TouchableOpacity onPress={onClose} style={styles.alertCloseButton}>
-//               <XCircle size={20} color={Colors.gray400} />
-//             </TouchableOpacity>
-//           </View>
-//           <View style={styles.alertBody}>
-//             <Text style={styles.alertMessage}>{message}</Text>
-//           </View>
-//           <View style={styles.alertFooter}>
-//             {buttons && buttons.map((btn, index) => (
-//               <TouchableOpacity
-//                 key={index}
-//                 style={[
-//                   styles.alertButton,
-//                   btn.style === 'cancel' ? styles.alertCancelButton : styles.alertPrimaryButton,
-//                   index > 0 && styles.alertButtonMargin
-//                 ]}
-//                 onPress={() => {
-//                   if (btn.onPress) btn.onPress();
-//                   onClose();
-//                 }}
-//               >
-//                 <Text style={btn.style === 'cancel' ? styles.alertCancelText : styles.alertPrimaryText}>
-//                   {btn.text}
-//                 </Text>
-//               </TouchableOpacity>
-//             ))}
-//           </View>
-//         </View>
-//       </View>
-//     </Modal>
-//   );
-// };
-
-// export default function Finance() {
-//   const router = useRouter();
-//   const params = useLocalSearchParams();
-//   const { user, currentStore, storeVersion } = useAuth();
-//   const [loading, setLoading] = useState(false);
-//   const [refreshing, setRefreshing] = useState(false);
-//   const [pendingPayments, setPendingPayments] = useState([]);
-//   const [selectedTransaction, setSelectedTransaction] = useState(null);
-//   const [paymentModal, setPaymentModal] = useState(false);
-//   const [paymentMethod, setPaymentMethod] = useState("CASH");
-//   const [amountPaid, setAmountPaid] = useState("");
-//   const [history, setHistory] = useState([]);
-//   const [paymentReference, setPaymentReference] = useState("");
-//   const [paymentDetails, setPaymentDetails] = useState({});
-//   const [transactionDetailModal, setTransactionDetailModal] = useState(false);
-//   const [scannedTransaction, setScannedTransaction] = useState(null);
-//   const [qrData, setQrData] = useState(null);
-//   const [dropdownVisible, setDropdownVisible] = useState(false);
-//   const [statsLoading, setStatsLoading] = useState(false);
-
-//   // Alert Modal State
-//   const [alertModal, setAlertModal] = useState({
-//     visible: false,
-//     title: "",
-//     message: "",
-//     buttons: [],
-//     onClose: null,
-//   });
-
-//   const showAlert = (title, message, buttons = [{ text: "OK" }]) => {
-//     return new Promise((resolve) => {
-//       const wrappedButtons = buttons.map(btn => ({
-//         ...btn,
-//         onPress: () => {
-//           if (btn.onPress) btn.onPress();
-//           resolve();
-//         }
-//       }));
-//       setAlertModal({
-//         visible: true,
-//         title,
-//         message,
-//         buttons: wrappedButtons,
-//         onClose: resolve,
-//       });
-//     });
-//   };
-
-//   const closeAlert = () => {
-//     setAlertModal(prev => ({ ...prev, visible: false }));
-//     if (alertModal.onClose) alertModal.onClose();
-//   };
-
-//   const paymentMethods = [
-//     { id: "CASH", label: "Cash", icon: "💵" },
-//     { id: "CARD", label: "Card", icon: "💳" },
-//     { id: "TRANSFER", label: "Bank Transfer", icon: "🏦" },
-//     { id: "MOBILE_MONEY", label: "Mobile Money", icon: "📱" },
-//     { id: "CREDIT", label: "Credit", icon: "💳" },
-//   ];
-
-//   useEffect(() => {
-//     fetchPendingPayments();
-//     fetchPaymentStats();
-//     fetchPaymentHistory();
-
-//     if (params.transactionId && params.mode === "pay") {
-//       handleQRScanResult(params);
-//     }
-//   }, [currentStore, storeVersion]);
-
-//   const fetchPendingPayments = async () => {
-//     setLoading(true);
-//     try {
-//       const result = await TransactionService.getTransactions({
-//         status: "SALES_QR",
-//         limit: 20,
-//       });
-//       setPendingPayments(result.transactions || []);
-//     } catch (error) {
-//       console.error("Failed to fetch pending payments:", error);
-//     } finally {
-//       setLoading(false);
-//       setRefreshing(false);
-//     }
-//   };
-
-//   const fetchPaymentStats = async () => {
-//     setStatsLoading(true);
-//     try {
-//       const storeId = currentStore?._id || user?.storeId;
-//       if (!storeId) {
-//         console.warn("No storeId available for payment stats");
-//         return;
-//       }
-//       const result = await PaymentService.getPaymentStats({ storeId });
-//       console.log("Payment stats received:", result);
-//       if (result.byMethod && result.byMethod.length > 0) {
-//         setHistory(result.byMethod);
-//       } else {
-//         setHistory([]);
-//       }
-//     } catch (error) {
-//       console.error("Failed to fetch payment stats:", error);
-//     } finally {
-//       setStatsLoading(false);
-//     }
-//   };
-
-//   const fetchPaymentHistory = async () => {
-//     try {
-//       const storeId = currentStore?._id || user?.storeId;
-//       if (!storeId) return;
-//       const result = await PaymentService.getPaymentSummary({
-//         storeId,
-//         limit: 10,
-//         status: "COMPLETED",
-//       });
-//       console.log("Payment history:", result);
-//     } catch (error) {
-//       console.error("Failed to fetch payment history:", error);
-//     }
-//   };
-
-//   const onRefresh = async () => {
-//     setRefreshing(true);
-//     await Promise.all([
-//       fetchPendingPayments(),
-//       fetchPaymentStats(),
-//       fetchPaymentHistory(),
-//     ]);
-//   };
-
-//   const handleQRScanResult = async (params) => {
-//     try {
-//       const result = await TransactionService.scanSalesQR(params.qrData);
-//       if (result && result.isValid) {
-//         setScannedTransaction(result.transaction);
-//         setQrData(params.qrData);
-//         setSelectedTransaction(result.transaction);
-//         setAmountPaid(result.transaction.totalAmount?.toString() || "");
-//         setPaymentModal(true);
-
-//         await showAlert(
-//           "QR Scanned",
-//           `Transaction: ${result.transaction.transactionNumber}\nTotal: $${result.transaction.totalAmount?.toFixed(2)}\nItems: ${result.transaction.items?.length || 0}`,
-//           [{ text: "OK" }]
-//         );
-//       }
-//     } catch (error) {
-//       await showAlert("Error", "Failed to scan QR code");
-//     }
-//   };
-
-//   const processPayment = async () => {
-//     if (!selectedTransaction || !amountPaid) {
-//       await showAlert("Error", "Please enter amount paid");
-//       return;
-//     }
-
-//     const amount = parseFloat(amountPaid);
-//     if (amount < selectedTransaction.totalAmount) {
-//       await showAlert("Error", "Amount paid is less than total");
-//       return;
-//     }
-
-//     setLoading(true);
-//     try {
-//       const result = await TransactionService.processPayment(
-//         selectedTransaction._id,
-//         paymentMethod,
-//         amount,
-//         paymentReference || undefined,
-//         paymentDetails,
-//       );
-
-//       await showAlert(
-//         "Payment Successful",
-//         `Payment of ${formatCurrency(amount)} processed successfully.\n` +
-//           `Change: ${formatCurrency(result.change || 0)}\n` +
-//           `Transaction: ${result.transaction.transactionNumber}`,
-//         [
-//           {
-//             text: "View Receipt",
-//             onPress: () => {
-//               setPaymentModal(false);
-//               setSelectedTransaction(null);
-//               setAmountPaid("");
-//               setPaymentReference("");
-//               setPaymentDetails({});
-//               setDropdownVisible(false);
-
-//               const paymentQR = result.paymentQR || result.transaction?.paymentQR;
-//               if (paymentQR) {
-//                 router.push({
-//                   pathname: "/(app)/(modals)/receipt-preview",
-//                   params: {
-//                     transactionId: selectedTransaction._id,
-//                     qrData: paymentQR,
-//                     qrType: "PAYMENT",
-//                     mode: "payment",
-//                   },
-//                 });
-//               } else {
-//                 console.warn("No paymentQR returned, cannot open receipt preview", result);
-//               }
-//             },
-//           },
-//           {
-//             text: "Done",
-//             onPress: () => {
-//               setPaymentModal(false);
-//               setSelectedTransaction(null);
-//               setAmountPaid("");
-//               setPaymentReference("");
-//               setPaymentDetails({});
-//               setScannedTransaction(null);
-//               setQrData(null);
-//               onRefresh();
-//             },
-//           },
-//         ]
-//       );
-//     } catch (error) {
-//       await showAlert(
-//         "Error",
-//         error.response?.data?.message || "Failed to process payment"
-//       );
-//     } finally {
-//       setLoading(false);
-//     }
-//   };
-
-//   const getPaymentMethodIcon = (method) => {
-//     const icons = {
-//       CASH: "💵",
-//       CARD: "💳",
-//       TRANSFER: "🏦",
-//       MOBILE_MONEY: "📱",
-//       CREDIT: "💳",
-//     };
-//     return icons[method] || "💰";
-//   };
-
-//   const getSelectedMethodLabel = () => {
-//     const method = paymentMethods.find((m) => m.id === paymentMethod);
-//     return method ? `${method.icon} ${method.label}` : "Select Payment Method";
-//   };
-
-//   const PaymentItem = ({ transaction }) => (
-//     <TouchableOpacity
-//       style={styles.paymentItem}
-//       onPress={() => {
-//         setSelectedTransaction(transaction);
-//         setPaymentModal(true);
-//         setAmountPaid(transaction.totalAmount?.toString() || "");
-//         setPaymentReference("");
-//         setPaymentDetails({});
-//       }}
-//     >
-//       <View style={styles.paymentItemRow}>
-//         <View style={styles.paymentItemInfo}>
-//           <Text style={styles.paymentItemNumber}>
-//             {transaction.transactionNumber}
-//           </Text>
-//           <Text style={styles.paymentItemAttendant}>
-//             {transaction.salesAttendantId?.firstName}{" "}
-//             {transaction.salesAttendantId?.lastName}
-//           </Text>
-//           <Text style={styles.paymentItemCount}>
-//             {transaction.items?.length || 0} items
-//           </Text>
-//           {transaction.salesQR && (
-//             <Text style={styles.paymentItemQR}>✅ QR Ready</Text>
-//           )}
-//         </View>
-//         <View style={styles.paymentItemRight}>
-//           <Text style={styles.paymentItemAmount}>
-//             {formatCurrency(transaction.totalAmount)}
-//           </Text>
-//           <View style={styles.pendingBadge}>
-//             <Clock size={14} color={Colors.warning} />
-//             <Text style={styles.pendingBadgeText}>Pending Payment</Text>
-//           </View>
-//         </View>
-//       </View>
-//     </TouchableOpacity>
-//   );
-
-//   return (
-//     <SafeAreaView style={styles.container}>
-//       <ScrollView
-//         style={styles.scrollView}
-//         contentContainerStyle={styles.scrollContent}
-//         refreshControl={
-//           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-//         }
-//       >
-//         <View style={styles.header}>
-//           <Text style={styles.headerTitle}>Finance</Text>
-//           <Text style={styles.headerSubtitle}>
-//             Process payments and view history
-//           </Text>
-//         </View>
-
-//         <View style={styles.quickActions}>
-//           <TouchableOpacity
-//             style={[styles.quickAction, styles.scanAction]}
-//             onPress={() => router.push("/(app)/(tabs)/scan")}
-//           >
-//             <Scan size={20} color={Colors.white} />
-//             <Text style={styles.scanActionText}>Scan QR</Text>
-//           </TouchableOpacity>
-//           <TouchableOpacity
-//             style={[styles.quickAction, styles.historyAction]}
-//             onPress={onRefresh}
-//           >
-//             <RefreshCw size={20} color={Colors.gray700} />
-//             <Text style={styles.historyActionText}>Refresh</Text>
-//           </TouchableOpacity>
-//         </View>
-
-//         <View style={styles.section}>
-//           <Text style={styles.sectionTitle}>
-//             Pending Payments ({pendingPayments.length})
-//           </Text>
-//           {loading ? (
-//             <View style={styles.loadingContainer}>
-//               <ActivityIndicator size="large" color={Colors.primary} />
-//             </View>
-//           ) : pendingPayments.length === 0 ? (
-//             <View style={styles.emptyContainer}>
-//               <CheckCircle size={48} color={Colors.success} />
-//               <Text style={styles.emptyText}>No pending payments</Text>
-//             </View>
-//           ) : (
-//             pendingPayments.map((transaction, index) => (
-//               <PaymentItem key={index} transaction={transaction} />
-//             ))
-//           )}
-//         </View>
-
-//         <View style={styles.section}>
-//           <Text style={styles.sectionTitle}>Payment Method Summary</Text>
-//           {statsLoading ? (
-//             <View style={styles.loadingContainer}>
-//               <ActivityIndicator size="small" color={Colors.primary} />
-//             </View>
-//           ) : history.length === 0 ? (
-//             <View style={styles.emptyContainer}>
-//               <CreditCard size={48} color={Colors.gray300} />
-//               <Text style={styles.emptyText}>No payment data available</Text>
-//               <Text style={styles.emptySubtext}>
-//                 Complete a payment to see statistics here
-//               </Text>
-//             </View>
-//           ) : (
-//             history.map((item, index) => (
-//               <View key={index} style={styles.historyItem}>
-//                 <View style={styles.historyItemRow}>
-//                   <View style={styles.historyItemInfo}>
-//                     <Text style={styles.historyItemMethod}>
-//                       {getPaymentMethodIcon(item._id)} {item._id || "Unknown"}
-//                     </Text>
-//                     <Text style={styles.historyItemCount}>
-//                       {item.count} transactions
-//                     </Text>
-//                     <Text style={styles.historyItemAverage}>
-//                       Avg: {formatCurrency(item.averageAmount || 0)}
-//                     </Text>
-//                   </View>
-//                   <Text style={styles.historyItemAmount}>
-//                     {formatCurrency(item.totalAmount || 0)}
-//                   </Text>
-//                 </View>
-//               </View>
-//             ))
-//           )}
-//         </View>
-//       </ScrollView>
-
-//       {/* Payment Modal */}
-//       <Modal visible={paymentModal} animationType="slide" transparent={true}>
-//         <View style={styles.modalOverlay}>
-//           <View style={styles.modalContent}>
-//             <View style={styles.modalHeader}>
-//               <Text style={styles.modalTitle}>Process Payment</Text>
-//               <TouchableOpacity
-//                 onPress={() => {
-//                   setPaymentModal(false);
-//                   setSelectedTransaction(null);
-//                   setAmountPaid("");
-//                   setPaymentReference("");
-//                   setPaymentDetails({});
-//                   setScannedTransaction(null);
-//                   setQrData(null);
-//                   setDropdownVisible(false);
-//                 }}
-//               >
-//                 <XCircle size={24} color={Colors.gray500} />
-//               </TouchableOpacity>
-//             </View>
-
-//             {selectedTransaction && (
-//               <>
-//                 <View style={styles.modalTransaction}>
-//                   <Text style={styles.modalTransactionLabel}>Transaction</Text>
-//                   <Text style={styles.modalTransactionNumber}>
-//                     {selectedTransaction.transactionNumber}
-//                   </Text>
-//                   <Text style={styles.modalTransactionLabel}>Total Amount</Text>
-//                   <Text style={styles.modalTransactionAmount}>
-//                     {formatCurrency(selectedTransaction.totalAmount)}
-//                   </Text>
-//                   <Text style={styles.modalTransactionLabel}>Items</Text>
-//                   <Text style={styles.modalTransactionNumber}>
-//                     {selectedTransaction.items?.length || 0} items
-//                   </Text>
-//                 </View>
-
-//                 <View style={styles.modalItemListContainer}>
-//                   <Text style={styles.modalItemListTitle}>
-//                     Items ({selectedTransaction.items?.length || 0})
-//                   </Text>
-//                   <ScrollView
-//                     style={styles.modalItemList}
-//                     showsVerticalScrollIndicator={true}
-//                     nestedScrollEnabled={true}
-//                   >
-//                     {selectedTransaction.items?.map((item, index) => (
-//                       <View key={index} style={styles.modalItem}>
-//                         <View style={styles.modalItemLeft}>
-//                           <Text style={styles.modalItemName} numberOfLines={2}>
-//                             {item.name ||
-//                               item.productId?.name ||
-//                               "Unknown Item"}
-//                           </Text>
-//                           <Text style={styles.modalItemDetail}>
-//                             Qty: {item.quantity} ×{" "}
-//                             {formatCurrency(item.unitPrice || 0)}
-//                           </Text>
-//                           {item.productId?.sku && (
-//                             <Text style={styles.modalItemSku}>
-//                               SKU: {item.productId.sku}
-//                             </Text>
-//                           )}
-//                         </View>
-//                         <Text style={styles.modalItemTotal}>
-//                           {formatCurrency(
-//                             (item.unitPrice || 0) * (item.quantity || 0),
-//                           )}
-//                         </Text>
-//                       </View>
-//                     ))}
-//                   </ScrollView>
-//                 </View>
-
-//                 {/* Payment Method Dropdown */}
-//                 <View style={styles.modalMethodContainer}>
-//                   <Text style={styles.modalMethodLabel}>Payment Method</Text>
-//                   <TouchableOpacity
-//                     style={styles.dropdownButton}
-//                     onPress={() => setDropdownVisible(!dropdownVisible)}
-//                     activeOpacity={0.7}
-//                   >
-//                     <Text style={styles.dropdownButtonText}>
-//                       {getSelectedMethodLabel()}
-//                     </Text>
-//                     {dropdownVisible ? (
-//                       <ChevronUp size={20} color={Colors.gray500} />
-//                     ) : (
-//                       <ChevronDown size={20} color={Colors.gray500} />
-//                     )}
-//                   </TouchableOpacity>
-
-//                   {dropdownVisible && (
-//                     <View style={styles.dropdownList}>
-//                       {paymentMethods.map((method) => (
-//                         <TouchableOpacity
-//                           key={method.id}
-//                           style={[
-//                             styles.dropdownItem,
-//                             paymentMethod === method.id &&
-//                               styles.dropdownItemActive,
-//                           ]}
-//                           onPress={() => {
-//                             setPaymentMethod(method.id);
-//                             setDropdownVisible(false);
-//                           }}
-//                         >
-//                           <Text style={styles.dropdownItemIcon}>
-//                             {method.icon}
-//                           </Text>
-//                           <Text
-//                             style={[
-//                               styles.dropdownItemText,
-//                               paymentMethod === method.id &&
-//                                 styles.dropdownItemTextActive,
-//                             ]}
-//                           >
-//                             {method.label}
-//                           </Text>
-//                           {paymentMethod === method.id && (
-//                             <CheckCircle size={16} color={Colors.primary} />
-//                           )}
-//                         </TouchableOpacity>
-//                       ))}
-//                     </View>
-//                   )}
-//                 </View>
-
-//                 <View style={styles.modalAmountContainer}>
-//                   <Text style={styles.modalAmountLabel}>Amount Received</Text>
-//                   <View style={styles.modalAmountInputContainer}>
-//                     <Text
-//                       style={{
-//                         fontSize: 18,
-//                         color: Colors.gray500,
-//                         fontWeight: "bold",
-//                       }}
-//                     >
-//                       ₦
-//                     </Text>
-//                     <TextInput
-//                       style={styles.modalAmountInput}
-//                       placeholder="0.00"
-//                       keyboardType="decimal-pad"
-//                       value={amountPaid}
-//                       onChangeText={setAmountPaid}
-//                       placeholderTextColor={Colors.gray400}
-//                     />
-//                   </View>
-//                   {amountPaid && selectedTransaction && (
-//                     <Text style={styles.changeText}>
-//                       Change:{" "}
-//                       {formatCurrency(
-//                         parseFloat(amountPaid) -
-//                           selectedTransaction.totalAmount,
-//                       )}
-//                     </Text>
-//                   )}
-//                 </View>
-
-//                 <View style={styles.modalReferenceContainer}>
-//                   <Text style={styles.modalReferenceLabel}>
-//                     Reference (Optional)
-//                   </Text>
-//                   <TextInput
-//                     style={styles.modalReferenceInput}
-//                     placeholder="Enter reference number"
-//                     value={paymentReference}
-//                     onChangeText={setPaymentReference}
-//                     placeholderTextColor={Colors.gray400}
-//                   />
-//                 </View>
-
-//                 <View style={styles.modalButtons}>
-//                   <TouchableOpacity
-//                     style={[styles.modalButton, styles.modalCancelButton]}
-//                     onPress={() => {
-//                       setPaymentModal(false);
-//                       setSelectedTransaction(null);
-//                       setAmountPaid("");
-//                       setPaymentReference("");
-//                       setPaymentDetails({});
-//                       setDropdownVisible(false);
-//                     }}
-//                   >
-//                     <Text style={styles.modalCancelText}>Cancel</Text>
-//                   </TouchableOpacity>
-//                   <TouchableOpacity
-//                     style={[
-//                       styles.modalButton,
-//                       styles.modalProcessButton,
-//                       loading && styles.buttonDisabled,
-//                     ]}
-//                     onPress={processPayment}
-//                     disabled={loading}
-//                   >
-//                     {loading ? (
-//                       <ActivityIndicator color={Colors.white} size="small" />
-//                     ) : (
-//                       <Text style={styles.modalProcessText}>
-//                         Process Payment
-//                       </Text>
-//                     )}
-//                   </TouchableOpacity>
-//                 </View>
-//               </>
-//             )}
-//           </View>
-//         </View>
-//       </Modal>
-
-//       {/* Custom Alert Modal */}
-//       <CustomAlertModal
-//         visible={alertModal.visible}
-//         title={alertModal.title}
-//         message={alertModal.message}
-//         buttons={alertModal.buttons}
-//         onClose={closeAlert}
-//       />
-//     </SafeAreaView>
-//   );
-// }
-
-// const styles = StyleSheet.create({
-//   container: { flex: 1, backgroundColor: Colors.gray50 },
-//   scrollView: { flex: 1 },
-//   scrollContent: {
-//     paddingHorizontal: Spacing.md,
-//     paddingBottom: Spacing["3xl"],
-//   },
-//   header: { paddingVertical: Spacing.md },
-//   headerTitle: {
-//     fontSize: Typography["2xl"],
-//     fontWeight: "bold",
-//     color: Colors.gray900,
-//   },
-//   headerSubtitle: { fontSize: Typography.sm, color: Colors.gray500 },
-//   quickActions: { flexDirection: "row", marginBottom: Spacing.md },
-//   quickAction: {
-//     flex: 1,
-//     paddingVertical: Spacing.md,
-//     borderRadius: BorderRadius.lg,
-//     flexDirection: "row",
-//     alignItems: "center",
-//     justifyContent: "center",
-//   },
-//   scanAction: { backgroundColor: Colors.primary, marginRight: Spacing.sm },
-//   scanActionText: {
-//     color: Colors.white,
-//     fontWeight: "600",
-//     marginLeft: Spacing.sm,
-//   },
-//   historyAction: { backgroundColor: Colors.gray200, marginLeft: Spacing.sm },
-//   historyActionText: {
-//     color: Colors.gray700,
-//     fontWeight: "600",
-//     marginLeft: Spacing.sm,
-//   },
-//   section: { marginBottom: Spacing.md },
-//   sectionTitle: {
-//     fontSize: Typography.lg,
-//     fontWeight: "600",
-//     color: Colors.gray900,
-//     marginBottom: Spacing.md,
-//   },
-//   loadingContainer: { paddingVertical: Spacing["3xl"], alignItems: "center" },
-//   emptyContainer: {
-//     backgroundColor: Colors.white,
-//     borderRadius: BorderRadius.lg,
-//     padding: Spacing["3xl"],
-//     alignItems: "center",
-//     ...Shadows.sm,
-//   },
-//   emptyText: { color: Colors.gray500, marginTop: Spacing.sm },
-//   emptySubtext: {
-//     fontSize: Typography.xs,
-//     color: Colors.gray400,
-//     marginTop: Spacing.xs,
-//     textAlign: "center",
-//   },
-//   paymentItem: {
-//     backgroundColor: Colors.white,
-//     borderRadius: BorderRadius.lg,
-//     padding: Spacing.md,
-//     marginBottom: Spacing.md,
-//     ...Shadows.sm,
-//   },
-//   paymentItemRow: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//   },
-//   paymentItemInfo: { flex: 1 },
-//   paymentItemNumber: {
-//     fontSize: Typography.md,
-//     fontWeight: "500",
-//     color: Colors.gray900,
-//   },
-//   paymentItemAttendant: { fontSize: Typography.sm, color: Colors.gray500 },
-//   paymentItemCount: { fontSize: Typography.sm, color: Colors.gray500 },
-//   paymentItemQR: {
-//     fontSize: Typography.xs,
-//     color: Colors.success,
-//     fontWeight: "500",
-//   },
-//   paymentItemRight: { alignItems: "flex-end" },
-//   paymentItemAmount: {
-//     fontSize: Typography.lg,
-//     fontWeight: "bold",
-//     color: Colors.primary,
-//   },
-//   pendingBadge: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     marginTop: Spacing.xs,
-//   },
-//   pendingBadgeText: {
-//     fontSize: Typography.xs,
-//     color: Colors.gray500,
-//     marginLeft: Spacing.xs,
-//   },
-//   historyItem: {
-//     backgroundColor: Colors.white,
-//     borderRadius: BorderRadius.lg,
-//     padding: Spacing.md,
-//     marginBottom: Spacing.sm,
-//     ...Shadows.sm,
-//   },
-//   historyItemRow: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//   },
-//   historyItemInfo: { flex: 1 },
-//   historyItemMethod: {
-//     fontSize: Typography.sm,
-//     fontWeight: "500",
-//     color: Colors.gray900,
-//   },
-//   historyItemCount: { fontSize: Typography.xs, color: Colors.gray500 },
-//   historyItemAmount: {
-//     fontSize: Typography.sm,
-//     fontWeight: "bold",
-//     color: Colors.gray900,
-//   },
-//   historyItemAverage: {
-//     fontSize: Typography.xs,
-//     color: Colors.gray400,
-//     marginTop: 2,
-//   },
-//   modalOverlay: {
-//     flex: 1,
-//     backgroundColor: "rgba(0,0,0,0.5)",
-//     justifyContent: "flex-end",
-//   },
-//   modalContent: {
-//     backgroundColor: Colors.white,
-//     padding: Spacing["2xl"],
-//     height: "100%",
-//   },
-//   modalHeader: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//     marginBottom: Spacing.md,
-//   },
-//   modalTitle: {
-//     fontSize: Typography.xl,
-//     fontWeight: "bold",
-//     color: Colors.gray900,
-//   },
-//   modalTransaction: {
-//     backgroundColor: Colors.gray100,
-//     borderRadius: BorderRadius.lg,
-//     padding: Spacing.md,
-//     marginBottom: Spacing.md,
-//   },
-//   modalTransactionLabel: { fontSize: Typography.sm, color: Colors.gray500 },
-//   modalTransactionNumber: {
-//     fontSize: Typography.lg,
-//     fontWeight: "bold",
-//     color: Colors.gray900,
-//   },
-//   modalTransactionAmount: {
-//     fontSize: Typography["2xl"],
-//     fontWeight: "bold",
-//     color: Colors.primary,
-//     marginTop: Spacing.xs,
-//   },
-//   modalItemListContainer: {
-//     flex: 1,
-//     minHeight: 150,
-//     maxHeight: 300,
-//     marginBottom: Spacing.xs,
-//     backgroundColor: Colors.gray50,
-//     borderRadius: BorderRadius.sm,
-//     padding: Spacing.sm,
-//   },
-//   modalItemListTitle: {
-//     fontSize: Typography.sm,
-//     fontWeight: "600",
-//     color: Colors.gray700,
-//     marginBottom: Spacing.sm,
-//     paddingHorizontal: Spacing.xs,
-//   },
-//   modalItemList: {
-//     flex: 1,
-//   },
-//   modalItem: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//     paddingVertical: Spacing.sm,
-//     paddingHorizontal: Spacing.xs,
-//     borderBottomWidth: 1,
-//     borderBottomColor: Colors.gray200,
-//     backgroundColor: Colors.white,
-//     borderRadius: BorderRadius.sm,
-//     marginBottom: 2,
-//   },
-//   modalItemLeft: {
-//     flex: 1,
-//     marginRight: Spacing.sm,
-//   },
-//   modalItemName: {
-//     fontSize: Typography.sm,
-//     fontWeight: "500",
-//     color: Colors.gray900,
-//     flex: 1,
-//   },
-//   modalItemDetail: {
-//     fontSize: Typography.xs,
-//     color: Colors.gray500,
-//     marginTop: 2,
-//   },
-//   modalItemSku: {
-//     fontSize: Typography.xs,
-//     color: Colors.gray400,
-//     marginTop: 1,
-//   },
-//   modalItemTotal: {
-//     fontSize: Typography.sm,
-//     fontWeight: "600",
-//     color: Colors.primary,
-//     minWidth: 70,
-//     textAlign: "right",
-//   },
-//   modalMethodContainer: {
-//     marginBottom: Spacing.md,
-//     zIndex: 1000,
-//   },
-//   modalMethodLabel: {
-//     fontSize: Typography.sm,
-//     fontWeight: "500",
-//     color: Colors.gray700,
-//     marginBottom: Spacing.sm,
-//   },
-//   dropdownButton: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//     backgroundColor: Colors.gray100,
-//     borderRadius: BorderRadius.lg,
-//     paddingHorizontal: Spacing.md,
-//     paddingVertical: Spacing.md,
-//     borderWidth: 1,
-//     borderColor: Colors.gray200,
-//   },
-//   dropdownButtonText: {
-//     fontSize: Typography.md,
-//     color: Colors.gray900,
-//     fontWeight: "500",
-//   },
-//   dropdownList: {
-//     marginTop: 4,
-//     backgroundColor: Colors.white,
-//     borderRadius: BorderRadius.lg,
-//     borderWidth: 1,
-//     borderColor: Colors.gray200,
-//     ...Shadows.md,
-//     maxHeight: 200,
-//     overflow: "hidden",
-//   },
-//   dropdownItem: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     paddingVertical: Spacing.md,
-//     paddingHorizontal: Spacing.md,
-//     borderBottomWidth: 1,
-//     borderBottomColor: Colors.gray100,
-//   },
-//   dropdownItemActive: {
-//     backgroundColor: Colors.primary + "10",
-//   },
-//   dropdownItemIcon: {
-//     fontSize: Typography.md,
-//     marginRight: Spacing.sm,
-//     width: 24,
-//   },
-//   dropdownItemText: {
-//     flex: 1,
-//     fontSize: Typography.md,
-//     color: Colors.gray900,
-//     fontWeight: "500",
-//   },
-//   dropdownItemTextActive: {
-//     color: Colors.primary,
-//   },
-//   modalAmountContainer: { marginBottom: Spacing.sm },
-//   modalAmountLabel: {
-//     fontSize: Typography.sm,
-//     fontWeight: "500",
-//     color: Colors.gray700,
-//     marginBottom: Spacing.sm,
-//   },
-//   modalAmountInputContainer: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     backgroundColor: Colors.gray100,
-//     borderRadius: BorderRadius.lg,
-//     paddingHorizontal: Spacing.md,
-//   },
-//   modalAmountInput: {
-//     flex: 1,
-//     paddingVertical: Spacing.md,
-//     paddingHorizontal: Spacing.sm,
-//     fontSize: Typography.md,
-//   },
-//   changeText: {
-//     fontSize: Typography.sm,
-//     color: Colors.gray500,
-//     marginTop: Spacing.sm,
-//   },
-//   modalReferenceContainer: { marginBottom: Spacing.md },
-//   modalReferenceLabel: {
-//     fontSize: Typography.sm,
-//     fontWeight: "500",
-//     color: Colors.gray700,
-//     marginBottom: Spacing.sm,
-//   },
-//   modalReferenceInput: {
-//     borderWidth: 1,
-//     borderColor: Colors.gray300,
-//     borderRadius: BorderRadius.lg,
-//     paddingHorizontal: Spacing.md,
-//     paddingVertical: Spacing.sm,
-//     fontSize: Typography.md,
-//   },
-//   modalButtons: { flexDirection: "row", gap: Spacing.sm },
-//   modalButton: {
-//     flex: 1,
-//     paddingVertical: Spacing.md,
-//     borderRadius: BorderRadius.lg,
-//     alignItems: "center",
-//     justifyContent: "center",
-//     marginBottom: Spacing.md,
-//   },
-//   modalCancelButton: { backgroundColor: Colors.gray200 },
-//   modalCancelText: { fontWeight: "600", color: Colors.gray700 },
-//   modalProcessButton: { backgroundColor: Colors.primary },
-//   modalProcessText: { fontWeight: "600", color: Colors.white },
-//   buttonDisabled: { opacity: 0.7 },
-
-//   // Alert Modal Styles
-//   alertOverlay: {
-//     flex: 1,
-//     backgroundColor: "rgba(0,0,0,0.5)",
-//     justifyContent: "center",
-//     alignItems: "center",
-//     padding: Spacing["2xl"],
-//   },
-//   alertContainer: {
-//     backgroundColor: Colors.white,
-//     borderRadius: BorderRadius["2xl"],
-//     width: "100%",
-//     maxWidth: 380,
-//     ...Shadows.lg,
-//     overflow: "hidden",
-//   },
-//   alertHeader: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//     padding: Spacing.lg,
-//     borderBottomWidth: 1,
-//     borderBottomColor: Colors.gray100,
-//   },
-//   alertTitle: {
-//     fontSize: Typography.lg,
-//     fontWeight: "bold",
-//     color: Colors.gray900,
-//     flex: 1,
-//   },
-//   alertCloseButton: {
-//     padding: Spacing.xs,
-//   },
-//   alertBody: {
-//     padding: Spacing.lg,
-//     paddingVertical: Spacing["2xl"],
-//   },
-//   alertMessage: {
-//     fontSize: Typography.md,
-//     color: Colors.gray700,
-//     lineHeight: 24,
-//     textAlign: "center",
-//   },
-//   alertFooter: {
-//     flexDirection: "row",
-//     padding: Spacing.md,
-//     borderTopWidth: 1,
-//     borderTopColor: Colors.gray100,
-//     justifyContent: "flex-end",
-//   },
-//   alertButton: {
-//     paddingVertical: Spacing.sm,
-//     paddingHorizontal: Spacing["2xl"],
-//     borderRadius: BorderRadius.lg,
-//     minWidth: 80,
-//     alignItems: "center",
-//   },
-//   alertButtonMargin: {
-//     marginLeft: Spacing.sm,
-//   },
-//   alertPrimaryButton: {
-//     backgroundColor: Colors.primary,
-//   },
-//   alertCancelButton: {
-//     backgroundColor: Colors.gray200,
-//   },
-//   alertPrimaryText: {
-//     color: Colors.white,
-//     fontWeight: "600",
-//     fontSize: Typography.sm,
-//   },
-//   alertCancelText: {
-//     color: Colors.gray700,
-//     fontWeight: "600",
-//     fontSize: Typography.sm,
-//   },
-// });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// // app/(app)/(tabs)/finance.jsx
-// import React, { useState, useEffect } from "react";
-// import {
-//   View,
-//   Text,
-//   ScrollView,
-//   TouchableOpacity,
-//   Alert,
-//   ActivityIndicator,
-//   TextInput,
-//   Modal,
-//   StyleSheet,
-//   RefreshControl,
-//   FlatList,
-// } from "react-native";
-// import { SafeAreaView } from "react-native-safe-area-context";
-// import { useRouter, useLocalSearchParams } from "expo-router";
-// import TransactionService from "../../../services/transactionService";
-// import PaymentService from "../../../services/paymentService";
-// import StoreService from "../../../services/storeService";
-// import AuthService from "../../../services/authService";
-// import {
-//   CreditCard,
-//   CheckCircle,
-//   XCircle,
-//   Clock,
-//   DollarSign,
-//   Scan,
-//   RefreshCw,
-//   QrCode,
-//   Printer,
-//   ChevronDown,
-//   ChevronUp,
-//   Store,
-// } from "lucide-react-native";
-// import {
-//   Colors,
-//   Spacing,
-//   Typography,
-//   BorderRadius,
-//   Shadows,
-// } from "../../../constants/theme";
-// import { formatCurrency } from "../../../utils/formatters";
-
-// // Custom Alert Modal Component
-// const CustomAlertModal = ({ visible, title, message, buttons, onClose }) => {
-//   return (
-//     <Modal visible={visible} transparent={true} animationType="fade">
-//       <View style={styles.alertOverlay}>
-//         <View style={styles.alertContainer}>
-//           <View style={styles.alertHeader}>
-//             <Text style={styles.alertTitle}>{title}</Text>
-//             <TouchableOpacity onPress={onClose} style={styles.alertCloseButton}>
-//               <XCircle size={20} color={Colors.gray400} />
-//             </TouchableOpacity>
-//           </View>
-//           <View style={styles.alertBody}>
-//             <Text style={styles.alertMessage}>{message}</Text>
-//           </View>
-//           <View style={styles.alertFooter}>
-//             {buttons && buttons.map((btn, index) => (
-//               <TouchableOpacity
-//                 key={index}
-//                 style={[
-//                   styles.alertButton,
-//                   btn.style === 'cancel' ? styles.alertCancelButton : styles.alertPrimaryButton,
-//                   index > 0 && styles.alertButtonMargin
-//                 ]}
-//                 onPress={() => {
-//                   if (btn.onPress) btn.onPress();
-//                   onClose();
-//                 }}
-//               >
-//                 <Text style={btn.style === 'cancel' ? styles.alertCancelText : styles.alertPrimaryText}>
-//                   {btn.text}
-//                 </Text>
-//               </TouchableOpacity>
-//             ))}
-//           </View>
-//         </View>
-//       </View>
-//     </Modal>
-//   );
-// };
-
-// export default function Finance() {
-//   const router = useRouter();
-//   const params = useLocalSearchParams();
-//   const [loading, setLoading] = useState(false);
-//   const [refreshing, setRefreshing] = useState(false);
-//   const [pendingPayments, setPendingPayments] = useState([]);
-//   const [selectedTransaction, setSelectedTransaction] = useState(null);
-//   const [paymentModal, setPaymentModal] = useState(false);
-//   const [paymentMethod, setPaymentMethod] = useState("CASH");
-//   const [amountPaid, setAmountPaid] = useState("");
-//   const [history, setHistory] = useState([]);
-//   const [paymentReference, setPaymentReference] = useState("");
-//   const [paymentDetails, setPaymentDetails] = useState({});
-//   const [transactionDetailModal, setTransactionDetailModal] = useState(false);
-//   const [scannedTransaction, setScannedTransaction] = useState(null);
-//   const [qrData, setQrData] = useState(null);
-//   const [dropdownVisible, setDropdownVisible] = useState(false);
-//   const [statsLoading, setStatsLoading] = useState(false);
-
-//   // Store selection state
-//   const [user, setUser] = useState(null);
-//   const [stores, setStores] = useState([]);
-//   const [selectedStoreId, setSelectedStoreId] = useState(null);
-//   const [showStoreDropdown, setShowStoreDropdown] = useState(false);
-
-//   const isSuperAdmin = user?.role === 'SUPER_ADMIN';
-
-//   // Alert Modal State
-//   const [alertModal, setAlertModal] = useState({
-//     visible: false,
-//     title: "",
-//     message: "",
-//     buttons: [],
-//     onClose: null,
-//   });
-
-//   const showAlert = (title, message, buttons = [{ text: "OK" }]) => {
-//     return new Promise((resolve) => {
-//       const wrappedButtons = buttons.map(btn => ({
-//         ...btn,
-//         onPress: () => {
-//           if (btn.onPress) btn.onPress();
-//           resolve();
-//         }
-//       }));
-//       setAlertModal({
-//         visible: true,
-//         title,
-//         message,
-//         buttons: wrappedButtons,
-//         onClose: resolve,
-//       });
-//     });
-//   };
-
-//   const closeAlert = () => {
-//     setAlertModal(prev => ({ ...prev, visible: false }));
-//     if (alertModal.onClose) alertModal.onClose();
-//   };
-
-//   const getStoreName = (storeId) => {
-//     const store = stores.find((s) => s.value === storeId);
-//     return store ? store.label : 'Select a store...';
-//   };
-
-//   // Load user and stores
-//   const loadUserAndStores = async () => {
-//     try {
-//       const currentUser = await AuthService.getCurrentUser();
-//       setUser(currentUser);
-
-//       if (currentUser.role === 'SUPER_ADMIN') {
-//         const storesData = await StoreService.getStoreOptions();
-//         setStores(storesData);
-        
-//         const currentStoreId = currentUser.currentStoreId?._id || currentUser.currentStoreId;
-//         if (currentStoreId) {
-//           setSelectedStoreId(currentStoreId);
-//         } else if (storesData.length === 1) {
-//           setSelectedStoreId(storesData[0].value);
-//         }
-//       } else {
-//         const storeId = currentUser.storeId?._id || currentUser.storeId;
-//         setSelectedStoreId(storeId);
-//       }
-//     } catch (error) {
-//       console.error('Failed to load user/stores:', error);
-//     }
-//   };
-
-//   const paymentMethods = [
-//     { id: "CASH", label: "Cash", icon: "💵" },
-//     { id: "CARD", label: "Card", icon: "💳" },
-//     { id: "TRANSFER", label: "Bank Transfer", icon: "🏦" },
-//     { id: "MOBILE_MONEY", label: "Mobile Money", icon: "📱" },
-//     { id: "CREDIT", label: "Credit", icon: "💳" },
-//   ];
-
-//   useEffect(() => {
-//     loadUserAndStores();
-//   }, []);
-
-//   useEffect(() => {
-//     if (user) {
-//       fetchPendingPayments();
-//       fetchPaymentStats();
-//       fetchPaymentHistory();
-//     }
-//   }, [selectedStoreId, user]);
-
-//   useEffect(() => {
-//     if (params.transactionId && params.mode === "pay") {
-//       handleQRScanResult(params);
-//     }
-//   }, [params]);
-
-//   const fetchPendingPayments = async () => {
-//     setLoading(true);
-//     try {
-//       const params = {
-//         status: "SALES_QR",
-//         limit: 20,
-//       };
-      
-//       // Super Admin can filter by store
-//       if (isSuperAdmin && selectedStoreId) {
-//         params.storeId = selectedStoreId;
-//       }
-
-//       const result = await TransactionService.getTransactions(params);
-//       setPendingPayments(result.transactions || []);
-//     } catch (error) {
-//       console.error("Failed to fetch pending payments:", error);
-//     } finally {
-//       setLoading(false);
-//       setRefreshing(false);
-//     }
-//   };
-
-//   const fetchPaymentStats = async () => {
-//     setStatsLoading(true);
-//     try {
-//       let storeId = selectedStoreId;
-      
-//       // For Super Admin, use selected store
-//       if (isSuperAdmin) {
-//         if (!storeId) {
-//           console.warn("No store selected for Super Admin");
-//           setHistory([]);
-//           return;
-//         }
-//       } else {
-//         storeId = user?.storeId?._id || user?.storeId;
-//       }
-
-//       if (!storeId) {
-//         console.warn("No storeId available for payment stats");
-//         return;
-//       }
-
-//       const result = await PaymentService.getPaymentStats({ storeId });
-//       if (result.byMethod && result.byMethod.length > 0) {
-//         setHistory(result.byMethod);
-//       } else {
-//         setHistory([]);
-//       }
-//     } catch (error) {
-//       console.error("Failed to fetch payment stats:", error);
-//       setHistory([]);
-//     } finally {
-//       setStatsLoading(false);
-//     }
-//   };
-
-//   const fetchPaymentHistory = async () => {
-//     try {
-//       let storeId = selectedStoreId;
-      
-//       if (isSuperAdmin) {
-//         if (!storeId) return;
-//       } else {
-//         storeId = user?.storeId?._id || user?.storeId;
-//       }
-
-//       if (!storeId) return;
-
-//       const result = await PaymentService.getPaymentSummary({
-//         storeId,
-//         limit: 10,
-//         status: "COMPLETED",
-//       });
-//       console.log("Payment history:", result);
-//     } catch (error) {
-//       console.error("Failed to fetch payment history:", error);
-//     }
-//   };
-
-//   const onRefresh = async () => {
-//     setRefreshing(true);
-//     await Promise.all([
-//       fetchPendingPayments(),
-//       fetchPaymentStats(),
-//       fetchPaymentHistory(),
-//     ]);
-//   };
-
-//   const handleQRScanResult = async (params) => {
-//     try {
-//       const result = await TransactionService.scanSalesQR(params.qrData);
-//       if (result && result.isValid) {
-//         setScannedTransaction(result.transaction);
-//         setQrData(params.qrData);
-//         setSelectedTransaction(result.transaction);
-//         setAmountPaid(result.transaction.totalAmount?.toString() || "");
-//         setPaymentModal(true);
-
-//         await showAlert(
-//           "QR Scanned",
-//           `Transaction: ${result.transaction.transactionNumber}\nTotal: ${formatCurrency(result.transaction.totalAmount || 0)}\nItems: ${result.transaction.items?.length || 0}`,
-//           [{ text: "OK" }]
-//         );
-//       }
-//     } catch (error) {
-//       await showAlert("Error", error.message || "Failed to scan QR code");
-//     }
-//   };
-
-//   const processPayment = async () => {
-//     if (!selectedTransaction || !amountPaid) {
-//       await showAlert("Error", "Please enter amount paid");
-//       return;
-//     }
-
-//     const amount = parseFloat(amountPaid);
-//     if (amount < selectedTransaction.totalAmount) {
-//       await showAlert("Error", "Amount paid is less than total");
-//       return;
-//     }
-
-//     setLoading(true);
-//     try {
-//       const result = await TransactionService.processPayment(
-//         selectedTransaction._id,
-//         paymentMethod,
-//         amount,
-//         paymentReference || undefined,
-//         paymentDetails,
-//       );
-
-//       await showAlert(
-//         "Payment Successful",
-//         `Payment of ${formatCurrency(amount)} processed successfully.\n` +
-//           `Change: ${formatCurrency(result.change || 0)}\n` +
-//           `Transaction: ${result.transaction.transactionNumber}`,
-//         [
-//           {
-//             text: "View Receipt",
-//             onPress: () => {
-//               setPaymentModal(false);
-//               setSelectedTransaction(null);
-//               setAmountPaid("");
-//               setPaymentReference("");
-//               setPaymentDetails({});
-//               setDropdownVisible(false);
-
-//               const paymentQR = result.paymentQR || result.transaction?.paymentQR;
-//               if (paymentQR) {
-//                 router.push({
-//                   pathname: "/(app)/(modals)/receipt-preview",
-//                   params: {
-//                     transactionId: selectedTransaction._id,
-//                     qrData: paymentQR,
-//                     qrType: "PAYMENT",
-//                     mode: "payment",
-//                   },
-//                 });
-//               } else {
-//                 console.warn("No paymentQR returned, cannot open receipt preview", result);
-//               }
-//             },
-//           },
-//           {
-//             text: "Done",
-//             onPress: () => {
-//               setPaymentModal(false);
-//               setSelectedTransaction(null);
-//               setAmountPaid("");
-//               setPaymentReference("");
-//               setPaymentDetails({});
-//               setScannedTransaction(null);
-//               setQrData(null);
-//               onRefresh();
-//             },
-//           },
-//         ]
-//       );
-//     } catch (error) {
-//       await showAlert(
-//         "Error",
-//         error.response?.data?.message || error.message || "Failed to process payment"
-//       );
-//     } finally {
-//       setLoading(false);
-//     }
-//   };
-
-//   const getPaymentMethodIcon = (method) => {
-//     const icons = {
-//       CASH: "💵",
-//       CARD: "💳",
-//       TRANSFER: "🏦",
-//       MOBILE_MONEY: "📱",
-//       CREDIT: "💳",
-//     };
-//     return icons[method] || "💰";
-//   };
-
-//   const getSelectedMethodLabel = () => {
-//     const method = paymentMethods.find((m) => m.id === paymentMethod);
-//     return method ? `${method.icon} ${method.label}` : "Select Payment Method";
-//   };
-
-//   const PaymentItem = ({ transaction }) => (
-//     <TouchableOpacity
-//       style={styles.paymentItem}
-//       onPress={() => {
-//         setSelectedTransaction(transaction);
-//         setPaymentModal(true);
-//         setAmountPaid(transaction.totalAmount?.toString() || "");
-//         setPaymentReference("");
-//         setPaymentDetails({});
-//       }}
-//     >
-//       <View style={styles.paymentItemRow}>
-//         <View style={styles.paymentItemInfo}>
-//           <Text style={styles.paymentItemNumber}>
-//             {transaction.transactionNumber}
-//           </Text>
-//           <Text style={styles.paymentItemAttendant}>
-//             {transaction.salesAttendantId?.firstName}{" "}
-//             {transaction.salesAttendantId?.lastName}
-//           </Text>
-//           <Text style={styles.paymentItemCount}>
-//             {transaction.items?.length || 0} items
-//           </Text>
-//           {transaction.salesQR && (
-//             <Text style={styles.paymentItemQR}>✅ QR Ready</Text>
-//           )}
-//         </View>
-//         <View style={styles.paymentItemRight}>
-//           <Text style={styles.paymentItemAmount}>
-//             {formatCurrency(transaction.totalAmount)}
-//           </Text>
-//           <View style={styles.pendingBadge}>
-//             <Clock size={14} color={Colors.warning} />
-//             <Text style={styles.pendingBadgeText}>Pending Payment</Text>
-//           </View>
-//         </View>
-//       </View>
-//     </TouchableOpacity>
-//   );
-
-//   if (!user) {
-//     return (
-//       <View style={styles.loadingContainer}>
-//         <ActivityIndicator size="large" color={Colors.primary} />
-//       </View>
-//     );
-//   }
-
-//   return (
-//     <SafeAreaView style={styles.container}>
-//       <ScrollView
-//         style={styles.scrollView}
-//         contentContainerStyle={styles.scrollContent}
-//         refreshControl={
-//           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-//         }
-//       >
-//         <View style={styles.header}>
-//           <Text style={styles.headerTitle}>Finance</Text>
-//           <Text style={styles.headerSubtitle}>
-//             Process payments and view history
-//           </Text>
-//         </View>
-
-//         {/* Store Selector - Super Admin Only */}
-//         {isSuperAdmin && (
-//           <View style={styles.storeSelectorContainer}>
-//             <View style={styles.storeSelectorRow}>
-//               <Store size={16} color={Colors.primary} />
-//               <Text style={styles.storeSelectorLabel}>Store:</Text>
-//               <TouchableOpacity
-//                 style={styles.storeSelector}
-//                 onPress={() => setShowStoreDropdown(!showStoreDropdown)}
-//                 disabled={stores.length === 0}
-//               >
-//                 <Text style={styles.storeSelectorText}>
-//                   {selectedStoreId ? getStoreName(selectedStoreId) : 'Select a store...'}
-//                 </Text>
-//                 <ChevronDown size={16} color={Colors.gray500} />
-//               </TouchableOpacity>
-//             </View>
-//             {showStoreDropdown && (
-//               <View style={styles.storeDropdown}>
-//                 {stores.map((store) => (
-//                   <TouchableOpacity
-//                     key={store.value}
-//                     style={[
-//                       styles.storeDropdownItem,
-//                       selectedStoreId === store.value && styles.storeDropdownItemActive,
-//                     ]}
-//                     onPress={() => {
-//                       setSelectedStoreId(store.value);
-//                       setShowStoreDropdown(false);
-//                       onRefresh();
-//                     }}
-//                   >
-//                     <Text style={[
-//                       styles.storeDropdownText,
-//                       selectedStoreId === store.value && styles.storeDropdownTextActive,
-//                     ]}>
-//                       {store.label}
-//                     </Text>
-//                     {selectedStoreId === store.value && (
-//                       <CheckCircle size={16} color={Colors.primary} />
-//                     )}
-//                   </TouchableOpacity>
-//                 ))}
-//               </View>
-//             )}
-//             {!selectedStoreId && (
-//               <Text style={styles.warningText}>⚠️ Please select a store</Text>
-//             )}
-//           </View>
-//         )}
-
-//         <View style={styles.quickActions}>
-//           <TouchableOpacity
-//             style={[styles.quickAction, styles.scanAction]}
-//             onPress={() => router.push("/(app)/(tabs)/scan")}
-//           >
-//             <Scan size={20} color={Colors.white} />
-//             <Text style={styles.scanActionText}>Scan QR</Text>
-//           </TouchableOpacity>
-//           <TouchableOpacity
-//             style={[styles.quickAction, styles.historyAction]}
-//             onPress={onRefresh}
-//           >
-//             <RefreshCw size={20} color={Colors.gray700} />
-//             <Text style={styles.historyActionText}>Refresh</Text>
-//           </TouchableOpacity>
-//         </View>
-
-//         <View style={styles.section}>
-//           <Text style={styles.sectionTitle}>
-//             Pending Payments ({pendingPayments.length})
-//           </Text>
-//           {loading ? (
-//             <View style={styles.loadingContainer}>
-//               <ActivityIndicator size="large" color={Colors.primary} />
-//             </View>
-//           ) : pendingPayments.length === 0 ? (
-//             <View style={styles.emptyContainer}>
-//               <CheckCircle size={48} color={Colors.success} />
-//               <Text style={styles.emptyText}>No pending payments</Text>
-//             </View>
-//           ) : (
-//             pendingPayments.map((transaction, index) => (
-//               <PaymentItem key={index} transaction={transaction} />
-//             ))
-//           )}
-//         </View>
-
-//         <View style={styles.section}>
-//           <Text style={styles.sectionTitle}>Payment Method Summary</Text>
-//           {statsLoading ? (
-//             <View style={styles.loadingContainer}>
-//               <ActivityIndicator size="small" color={Colors.primary} />
-//             </View>
-//           ) : history.length === 0 ? (
-//             <View style={styles.emptyContainer}>
-//               <CreditCard size={48} color={Colors.gray300} />
-//               <Text style={styles.emptyText}>No payment data available</Text>
-//               <Text style={styles.emptySubtext}>
-//                 Complete a payment to see statistics here
-//               </Text>
-//             </View>
-//           ) : (
-//             history.map((item, index) => (
-//               <View key={index} style={styles.historyItem}>
-//                 <View style={styles.historyItemRow}>
-//                   <View style={styles.historyItemInfo}>
-//                     <Text style={styles.historyItemMethod}>
-//                       {getPaymentMethodIcon(item._id)} {item._id || "Unknown"}
-//                     </Text>
-//                     <Text style={styles.historyItemCount}>
-//                       {item.count} transactions
-//                     </Text>
-//                     <Text style={styles.historyItemAverage}>
-//                       Avg: {formatCurrency(item.averageAmount || 0)}
-//                     </Text>
-//                   </View>
-//                   <Text style={styles.historyItemAmount}>
-//                     {formatCurrency(item.totalAmount || 0)}
-//                   </Text>
-//                 </View>
-//               </View>
-//             ))
-//           )}
-//         </View>
-//       </ScrollView>
-
-//       {/* Payment Modal */}
-//       <Modal visible={paymentModal} animationType="slide" transparent={true}>
-//         <View style={styles.modalOverlay}>
-//           <View style={styles.modalContent}>
-//             <View style={styles.modalHeader}>
-//               <Text style={styles.modalTitle}>Process Payment</Text>
-//               <TouchableOpacity
-//                 onPress={() => {
-//                   setPaymentModal(false);
-//                   setSelectedTransaction(null);
-//                   setAmountPaid("");
-//                   setPaymentReference("");
-//                   setPaymentDetails({});
-//                   setScannedTransaction(null);
-//                   setQrData(null);
-//                   setDropdownVisible(false);
-//                 }}
-//               >
-//                 <XCircle size={24} color={Colors.gray500} />
-//               </TouchableOpacity>
-//             </View>
-
-//             {selectedTransaction && (
-//               <>
-//                 <View style={styles.modalTransaction}>
-//                   <Text style={styles.modalTransactionLabel}>Transaction</Text>
-//                   <Text style={styles.modalTransactionNumber}>
-//                     {selectedTransaction.transactionNumber}
-//                   </Text>
-//                   <Text style={styles.modalTransactionLabel}>Total Amount</Text>
-//                   <Text style={styles.modalTransactionAmount}>
-//                     {formatCurrency(selectedTransaction.totalAmount)}
-//                   </Text>
-//                   <Text style={styles.modalTransactionLabel}>Items</Text>
-//                   <Text style={styles.modalTransactionNumber}>
-//                     {selectedTransaction.items?.length || 0} items
-//                   </Text>
-//                 </View>
-
-//                 <View style={styles.modalItemListContainer}>
-//                   <Text style={styles.modalItemListTitle}>
-//                     Items ({selectedTransaction.items?.length || 0})
-//                   </Text>
-//                   <ScrollView
-//                     style={styles.modalItemList}
-//                     showsVerticalScrollIndicator={true}
-//                     nestedScrollEnabled={true}
-//                   >
-//                     {selectedTransaction.items?.map((item, index) => (
-//                       <View key={index} style={styles.modalItem}>
-//                         <View style={styles.modalItemLeft}>
-//                           <Text style={styles.modalItemName} numberOfLines={2}>
-//                             {item.name ||
-//                               item.productId?.name ||
-//                               "Unknown Item"}
-//                           </Text>
-//                           <Text style={styles.modalItemDetail}>
-//                             Qty: {item.quantity} ×{" "}
-//                             {formatCurrency(item.unitPrice || 0)}
-//                           </Text>
-//                           {item.productId?.sku && (
-//                             <Text style={styles.modalItemSku}>
-//                               SKU: {item.productId.sku}
-//                             </Text>
-//                           )}
-//                         </View>
-//                         <Text style={styles.modalItemTotal}>
-//                           {formatCurrency(
-//                             (item.unitPrice || 0) * (item.quantity || 0),
-//                           )}
-//                         </Text>
-//                       </View>
-//                     ))}
-//                   </ScrollView>
-//                 </View>
-
-//                 {/* Payment Method Dropdown */}
-//                 <View style={styles.modalMethodContainer}>
-//                   <Text style={styles.modalMethodLabel}>Payment Method</Text>
-//                   <TouchableOpacity
-//                     style={styles.dropdownButton}
-//                     onPress={() => setDropdownVisible(!dropdownVisible)}
-//                     activeOpacity={0.7}
-//                   >
-//                     <Text style={styles.dropdownButtonText}>
-//                       {getSelectedMethodLabel()}
-//                     </Text>
-//                     {dropdownVisible ? (
-//                       <ChevronUp size={20} color={Colors.gray500} />
-//                     ) : (
-//                       <ChevronDown size={20} color={Colors.gray500} />
-//                     )}
-//                   </TouchableOpacity>
-
-//                   {dropdownVisible && (
-//                     <View style={styles.dropdownList}>
-//                       {paymentMethods.map((method) => (
-//                         <TouchableOpacity
-//                           key={method.id}
-//                           style={[
-//                             styles.dropdownItem,
-//                             paymentMethod === method.id &&
-//                               styles.dropdownItemActive,
-//                           ]}
-//                           onPress={() => {
-//                             setPaymentMethod(method.id);
-//                             setDropdownVisible(false);
-//                           }}
-//                         >
-//                           <Text style={styles.dropdownItemIcon}>
-//                             {method.icon}
-//                           </Text>
-//                           <Text
-//                             style={[
-//                               styles.dropdownItemText,
-//                               paymentMethod === method.id &&
-//                                 styles.dropdownItemTextActive,
-//                             ]}
-//                           >
-//                             {method.label}
-//                           </Text>
-//                           {paymentMethod === method.id && (
-//                             <CheckCircle size={16} color={Colors.primary} />
-//                           )}
-//                         </TouchableOpacity>
-//                       ))}
-//                     </View>
-//                   )}
-//                 </View>
-
-//                 <View style={styles.modalAmountContainer}>
-//                   <Text style={styles.modalAmountLabel}>Amount Received</Text>
-//                   <View style={styles.modalAmountInputContainer}>
-//                     <Text
-//                       style={{
-//                         fontSize: 18,
-//                         color: Colors.gray500,
-//                         fontWeight: "bold",
-//                       }}
-//                     >
-//                       ₦
-//                     </Text>
-//                     <TextInput
-//                       style={styles.modalAmountInput}
-//                       placeholder="0.00"
-//                       keyboardType="decimal-pad"
-//                       value={amountPaid}
-//                       onChangeText={setAmountPaid}
-//                       placeholderTextColor={Colors.gray400}
-//                     />
-//                   </View>
-//                   {amountPaid && selectedTransaction && (
-//                     <Text style={styles.changeText}>
-//                       Change:{" "}
-//                       {formatCurrency(
-//                         parseFloat(amountPaid) -
-//                           selectedTransaction.totalAmount,
-//                       )}
-//                     </Text>
-//                   )}
-//                 </View>
-
-//                 <View style={styles.modalReferenceContainer}>
-//                   <Text style={styles.modalReferenceLabel}>
-//                     Reference (Optional)
-//                   </Text>
-//                   <TextInput
-//                     style={styles.modalReferenceInput}
-//                     placeholder="Enter reference number"
-//                     value={paymentReference}
-//                     onChangeText={setPaymentReference}
-//                     placeholderTextColor={Colors.gray400}
-//                   />
-//                 </View>
-
-//                 <View style={styles.modalButtons}>
-//                   <TouchableOpacity
-//                     style={[styles.modalButton, styles.modalCancelButton]}
-//                     onPress={() => {
-//                       setPaymentModal(false);
-//                       setSelectedTransaction(null);
-//                       setAmountPaid("");
-//                       setPaymentReference("");
-//                       setPaymentDetails({});
-//                       setDropdownVisible(false);
-//                     }}
-//                   >
-//                     <Text style={styles.modalCancelText}>Cancel</Text>
-//                   </TouchableOpacity>
-//                   <TouchableOpacity
-//                     style={[
-//                       styles.modalButton,
-//                       styles.modalProcessButton,
-//                       loading && styles.buttonDisabled,
-//                     ]}
-//                     onPress={processPayment}
-//                     disabled={loading}
-//                   >
-//                     {loading ? (
-//                       <ActivityIndicator color={Colors.white} size="small" />
-//                     ) : (
-//                       <Text style={styles.modalProcessText}>
-//                         Process Payment
-//                       </Text>
-//                     )}
-//                   </TouchableOpacity>
-//                 </View>
-//               </>
-//             )}
-//           </View>
-//         </View>
-//       </Modal>
-
-//       {/* Custom Alert Modal */}
-//       <CustomAlertModal
-//         visible={alertModal.visible}
-//         title={alertModal.title}
-//         message={alertModal.message}
-//         buttons={alertModal.buttons}
-//         onClose={closeAlert}
-//       />
-//     </SafeAreaView>
-//   );
-// }
-
-// const styles = StyleSheet.create({
-//   container: { flex: 1, backgroundColor: Colors.gray50 },
-//   scrollView: { flex: 1 },
-//   scrollContent: {
-//     paddingHorizontal: Spacing.md,
-//     paddingBottom: Spacing["3xl"],
-//   },
-//   loadingContainer: { 
-//     flex: 1, 
-//     justifyContent: "center", 
-//     alignItems: "center",
-//     paddingVertical: Spacing["3xl"],
-//   },
-//   header: { paddingVertical: Spacing.md },
-//   headerTitle: {
-//     fontSize: Typography["2xl"],
-//     fontWeight: "bold",
-//     color: Colors.gray900,
-//   },
-//   headerSubtitle: { fontSize: Typography.sm, color: Colors.gray500 },
-
-//   // Store Selector
-//   storeSelectorContainer: {
-//     backgroundColor: Colors.white,
-//     padding: Spacing.sm,
-//     borderRadius: BorderRadius.lg,
-//     marginBottom: Spacing.md,
-//     ...Shadows.sm,
-//   },
-//   storeSelectorRow: {
-//     flexDirection: 'row',
-//     alignItems: 'center',
-//   },
-//   storeSelectorLabel: {
-//     fontSize: Typography.sm,
-//     color: Colors.gray700,
-//     marginLeft: Spacing.sm,
-//     fontWeight: '500',
-//   },
-//   storeSelector: {
-//     flex: 1,
-//     flexDirection: 'row',
-//     alignItems: 'center',
-//     justifyContent: 'space-between',
-//     padding: Spacing.sm,
-//     backgroundColor: Colors.gray100,
-//     borderRadius: BorderRadius.sm,
-//     marginLeft: Spacing.sm,
-//   },
-//   storeSelectorText: {
-//     fontSize: Typography.sm,
-//     color: Colors.gray900,
-//     flex: 1,
-//   },
-//   storeDropdown: {
-//     backgroundColor: Colors.white,
-//     borderRadius: BorderRadius.lg,
-//     borderWidth: 1,
-//     borderColor: Colors.gray200,
-//     marginTop: Spacing.xs,
-//     ...Shadows.md,
-//     maxHeight: 200,
-//   },
-//   storeDropdownItem: {
-//     flexDirection: 'row',
-//     alignItems: 'center',
-//     justifyContent: 'space-between',
-//     padding: Spacing.md,
-//     borderBottomWidth: 1,
-//     borderBottomColor: Colors.gray100,
-//   },
-//   storeDropdownItemActive: {
-//     backgroundColor: Colors.primary + '10',
-//   },
-//   storeDropdownText: {
-//     fontSize: Typography.md,
-//     color: Colors.gray900,
-//     flex: 1,
-//   },
-//   storeDropdownTextActive: {
-//     color: Colors.primary,
-//     fontWeight: '500',
-//   },
-//   warningText: {
-//     color: Colors.error,
-//     fontSize: Typography.xs,
-//     marginTop: Spacing.xs,
-//   },
-
-//   quickActions: { flexDirection: "row", marginBottom: Spacing.md },
-//   quickAction: {
-//     flex: 1,
-//     paddingVertical: Spacing.md,
-//     borderRadius: BorderRadius.lg,
-//     flexDirection: "row",
-//     alignItems: "center",
-//     justifyContent: "center",
-//   },
-//   scanAction: { backgroundColor: Colors.primary, marginRight: Spacing.sm },
-//   scanActionText: {
-//     color: Colors.white,
-//     fontWeight: "600",
-//     marginLeft: Spacing.sm,
-//   },
-//   historyAction: { backgroundColor: Colors.gray200, marginLeft: Spacing.sm },
-//   historyActionText: {
-//     color: Colors.gray700,
-//     fontWeight: "600",
-//     marginLeft: Spacing.sm,
-//   },
-//   section: { marginBottom: Spacing.md },
-//   sectionTitle: {
-//     fontSize: Typography.lg,
-//     fontWeight: "600",
-//     color: Colors.gray900,
-//     marginBottom: Spacing.md,
-//   },
-//   emptyContainer: {
-//     backgroundColor: Colors.white,
-//     borderRadius: BorderRadius.lg,
-//     padding: Spacing["3xl"],
-//     alignItems: "center",
-//     ...Shadows.sm,
-//   },
-//   emptyText: { color: Colors.gray500, marginTop: Spacing.sm },
-//   emptySubtext: {
-//     fontSize: Typography.xs,
-//     color: Colors.gray400,
-//     marginTop: Spacing.xs,
-//     textAlign: "center",
-//   },
-//   paymentItem: {
-//     backgroundColor: Colors.white,
-//     borderRadius: BorderRadius.lg,
-//     padding: Spacing.md,
-//     marginBottom: Spacing.md,
-//     ...Shadows.sm,
-//   },
-//   paymentItemRow: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//   },
-//   paymentItemInfo: { flex: 1 },
-//   paymentItemNumber: {
-//     fontSize: Typography.md,
-//     fontWeight: "500",
-//     color: Colors.gray900,
-//   },
-//   paymentItemAttendant: { fontSize: Typography.sm, color: Colors.gray500 },
-//   paymentItemCount: { fontSize: Typography.sm, color: Colors.gray500 },
-//   paymentItemQR: {
-//     fontSize: Typography.xs,
-//     color: Colors.success,
-//     fontWeight: "500",
-//   },
-//   paymentItemRight: { alignItems: "flex-end" },
-//   paymentItemAmount: {
-//     fontSize: Typography.lg,
-//     fontWeight: "bold",
-//     color: Colors.primary,
-//   },
-//   pendingBadge: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     marginTop: Spacing.xs,
-//   },
-//   pendingBadgeText: {
-//     fontSize: Typography.xs,
-//     color: Colors.gray500,
-//     marginLeft: Spacing.xs,
-//   },
-//   historyItem: {
-//     backgroundColor: Colors.white,
-//     borderRadius: BorderRadius.lg,
-//     padding: Spacing.md,
-//     marginBottom: Spacing.sm,
-//     ...Shadows.sm,
-//   },
-//   historyItemRow: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//   },
-//   historyItemInfo: { flex: 1 },
-//   historyItemMethod: {
-//     fontSize: Typography.sm,
-//     fontWeight: "500",
-//     color: Colors.gray900,
-//   },
-//   historyItemCount: { fontSize: Typography.xs, color: Colors.gray500 },
-//   historyItemAmount: {
-//     fontSize: Typography.sm,
-//     fontWeight: "bold",
-//     color: Colors.gray900,
-//   },
-//   historyItemAverage: {
-//     fontSize: Typography.xs,
-//     color: Colors.gray400,
-//     marginTop: 2,
-//   },
-//   modalOverlay: {
-//     flex: 1,
-//     backgroundColor: "rgba(0,0,0,0.5)",
-//     justifyContent: "flex-end",
-//   },
-//   modalContent: {
-//     backgroundColor: Colors.white,
-//     padding: Spacing["2xl"],
-//     height: "100%",
-//   },
-//   modalHeader: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//     marginBottom: Spacing.md,
-//   },
-//   modalTitle: {
-//     fontSize: Typography.xl,
-//     fontWeight: "bold",
-//     color: Colors.gray900,
-//   },
-//   modalTransaction: {
-//     backgroundColor: Colors.gray100,
-//     borderRadius: BorderRadius.lg,
-//     padding: Spacing.md,
-//     marginBottom: Spacing.md,
-//   },
-//   modalTransactionLabel: { fontSize: Typography.sm, color: Colors.gray500 },
-//   modalTransactionNumber: {
-//     fontSize: Typography.lg,
-//     fontWeight: "bold",
-//     color: Colors.gray900,
-//   },
-//   modalTransactionAmount: {
-//     fontSize: Typography["2xl"],
-//     fontWeight: "bold",
-//     color: Colors.primary,
-//     marginTop: Spacing.xs,
-//   },
-//   modalItemListContainer: {
-//     flex: 1,
-//     minHeight: 150,
-//     maxHeight: 300,
-//     marginBottom: Spacing.xs,
-//     backgroundColor: Colors.gray50,
-//     borderRadius: BorderRadius.sm,
-//     padding: Spacing.sm,
-//   },
-//   modalItemListTitle: {
-//     fontSize: Typography.sm,
-//     fontWeight: "600",
-//     color: Colors.gray700,
-//     marginBottom: Spacing.sm,
-//     paddingHorizontal: Spacing.xs,
-//   },
-//   modalItemList: {
-//     flex: 1,
-//   },
-//   modalItem: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//     paddingVertical: Spacing.sm,
-//     paddingHorizontal: Spacing.xs,
-//     borderBottomWidth: 1,
-//     borderBottomColor: Colors.gray200,
-//     backgroundColor: Colors.white,
-//     borderRadius: BorderRadius.sm,
-//     marginBottom: 2,
-//   },
-//   modalItemLeft: {
-//     flex: 1,
-//     marginRight: Spacing.sm,
-//   },
-//   modalItemName: {
-//     fontSize: Typography.sm,
-//     fontWeight: "500",
-//     color: Colors.gray900,
-//     flex: 1,
-//   },
-//   modalItemDetail: {
-//     fontSize: Typography.xs,
-//     color: Colors.gray500,
-//     marginTop: 2,
-//   },
-//   modalItemSku: {
-//     fontSize: Typography.xs,
-//     color: Colors.gray400,
-//     marginTop: 1,
-//   },
-//   modalItemTotal: {
-//     fontSize: Typography.sm,
-//     fontWeight: "600",
-//     color: Colors.primary,
-//     minWidth: 70,
-//     textAlign: "right",
-//   },
-//   modalMethodContainer: {
-//     marginBottom: Spacing.md,
-//     zIndex: 1000,
-//   },
-//   modalMethodLabel: {
-//     fontSize: Typography.sm,
-//     fontWeight: "500",
-//     color: Colors.gray700,
-//     marginBottom: Spacing.sm,
-//   },
-//   dropdownButton: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//     backgroundColor: Colors.gray100,
-//     borderRadius: BorderRadius.lg,
-//     paddingHorizontal: Spacing.md,
-//     paddingVertical: Spacing.md,
-//     borderWidth: 1,
-//     borderColor: Colors.gray200,
-//   },
-//   dropdownButtonText: {
-//     fontSize: Typography.md,
-//     color: Colors.gray900,
-//     fontWeight: "500",
-//   },
-//   dropdownList: {
-//     marginTop: 4,
-//     backgroundColor: Colors.white,
-//     borderRadius: BorderRadius.lg,
-//     borderWidth: 1,
-//     borderColor: Colors.gray200,
-//     ...Shadows.md,
-//     maxHeight: 200,
-//     overflow: "hidden",
-//   },
-//   dropdownItem: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     paddingVertical: Spacing.md,
-//     paddingHorizontal: Spacing.md,
-//     borderBottomWidth: 1,
-//     borderBottomColor: Colors.gray100,
-//   },
-//   dropdownItemActive: {
-//     backgroundColor: Colors.primary + "10",
-//   },
-//   dropdownItemIcon: {
-//     fontSize: Typography.md,
-//     marginRight: Spacing.sm,
-//     width: 24,
-//   },
-//   dropdownItemText: {
-//     flex: 1,
-//     fontSize: Typography.md,
-//     color: Colors.gray900,
-//     fontWeight: "500",
-//   },
-//   dropdownItemTextActive: {
-//     color: Colors.primary,
-//   },
-//   modalAmountContainer: { marginBottom: Spacing.sm },
-//   modalAmountLabel: {
-//     fontSize: Typography.sm,
-//     fontWeight: "500",
-//     color: Colors.gray700,
-//     marginBottom: Spacing.sm,
-//   },
-//   modalAmountInputContainer: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     backgroundColor: Colors.gray100,
-//     borderRadius: BorderRadius.lg,
-//     paddingHorizontal: Spacing.md,
-//   },
-//   modalAmountInput: {
-//     flex: 1,
-//     paddingVertical: Spacing.md,
-//     paddingHorizontal: Spacing.sm,
-//     fontSize: Typography.md,
-//   },
-//   changeText: {
-//     fontSize: Typography.sm,
-//     color: Colors.gray500,
-//     marginTop: Spacing.sm,
-//   },
-//   modalReferenceContainer: { marginBottom: Spacing.md },
-//   modalReferenceLabel: {
-//     fontSize: Typography.sm,
-//     fontWeight: "500",
-//     color: Colors.gray700,
-//     marginBottom: Spacing.sm,
-//   },
-//   modalReferenceInput: {
-//     borderWidth: 1,
-//     borderColor: Colors.gray300,
-//     borderRadius: BorderRadius.lg,
-//     paddingHorizontal: Spacing.md,
-//     paddingVertical: Spacing.sm,
-//     fontSize: Typography.md,
-//   },
-//   modalButtons: { flexDirection: "row", gap: Spacing.sm },
-//   modalButton: {
-//     flex: 1,
-//     paddingVertical: Spacing.md,
-//     borderRadius: BorderRadius.lg,
-//     alignItems: "center",
-//     justifyContent: "center",
-//     marginBottom: Spacing.md,
-//   },
-//   modalCancelButton: { backgroundColor: Colors.gray200 },
-//   modalCancelText: { fontWeight: "600", color: Colors.gray700 },
-//   modalProcessButton: { backgroundColor: Colors.primary },
-//   modalProcessText: { fontWeight: "600", color: Colors.white },
-//   buttonDisabled: { opacity: 0.7 },
-
-//   // Alert Modal Styles
-//   alertOverlay: {
-//     flex: 1,
-//     backgroundColor: "rgba(0,0,0,0.5)",
-//     justifyContent: "center",
-//     alignItems: "center",
-//     padding: Spacing["2xl"],
-//   },
-//   alertContainer: {
-//     backgroundColor: Colors.white,
-//     borderRadius: BorderRadius["2xl"],
-//     width: "100%",
-//     maxWidth: 380,
-//     ...Shadows.lg,
-//     overflow: "hidden",
-//   },
-//   alertHeader: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//     padding: Spacing.lg,
-//     borderBottomWidth: 1,
-//     borderBottomColor: Colors.gray100,
-//   },
-//   alertTitle: {
-//     fontSize: Typography.lg,
-//     fontWeight: "bold",
-//     color: Colors.gray900,
-//     flex: 1,
-//   },
-//   alertCloseButton: {
-//     padding: Spacing.xs,
-//   },
-//   alertBody: {
-//     padding: Spacing.lg,
-//     paddingVertical: Spacing["2xl"],
-//   },
-//   alertMessage: {
-//     fontSize: Typography.md,
-//     color: Colors.gray700,
-//     lineHeight: 24,
-//     textAlign: "center",
-//   },
-//   alertFooter: {
-//     flexDirection: "row",
-//     padding: Spacing.md,
-//     borderTopWidth: 1,
-//     borderTopColor: Colors.gray100,
-//     justifyContent: "flex-end",
-//   },
-//   alertButton: {
-//     paddingVertical: Spacing.sm,
-//     paddingHorizontal: Spacing["2xl"],
-//     borderRadius: BorderRadius.lg,
-//     minWidth: 80,
-//     alignItems: "center",
-//   },
-//   alertButtonMargin: {
-//     marginLeft: Spacing.sm,
-//   },
-//   alertPrimaryButton: {
-//     backgroundColor: Colors.primary,
-//   },
-//   alertCancelButton: {
-//     backgroundColor: Colors.gray200,
-//   },
-//   alertPrimaryText: {
-//     color: Colors.white,
-//     fontWeight: "600",
-//     fontSize: Typography.sm,
-//   },
-//   alertCancelText: {
-//     color: Colors.gray700,
-//     fontWeight: "600",
-//     fontSize: Typography.sm,
-//   },
-// });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// app/(app)/(tabs)/finance.jsx
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
-  Alert,
   ActivityIndicator,
   TextInput,
   Modal,
   StyleSheet,
   RefreshControl,
-  FlatList,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter, useLocalSearchParams } from "expo-router";
-import TransactionService from "../../../services/transactionService";
-import PaymentService from "../../../services/paymentService";
-import StoreService from "../../../services/storeService";
-import AuthService from "../../../services/authService";
+} from 'react-native';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import {
   CreditCard,
-  CheckCircle,
-  XCircle,
+  CheckCircle2,
   Clock,
-  DollarSign,
   Scan,
   RefreshCw,
-  QrCode,
-  Printer,
-  ChevronDown,
-  ChevronUp,
+  X,
   Store,
-} from "lucide-react-native";
-import {
-  Colors,
-  Spacing,
-  Typography,
-  BorderRadius,
-  Shadows,
-} from "../../../constants/theme";
-import { formatCurrency } from "../../../utils/formatters";
+  ChevronDown,
+  Wallet,
+} from 'lucide-react-native';
+import TransactionService from '../../../services/transactionService';
+import PaymentService from '../../../services/paymentService';
+import StoreService from '../../../services/storeService';
+import AuthService from '../../../services/authService';
+import { useAuth } from '../../../hooks/useAuth';
+import { useCurrency } from '../../../hooks/useCurrency';
+import { colors, spacing, typography, radius, shadows } from '../../../constants/tokens';
+import Button from '../../../components/ui/Button';
+import Card from '../../../components/ui/Card';
+import EmptyState from '../../../components/ui/EmptyState';
+import ConfirmModal from '../../../components/ui/ConfirmModal';
 
-// Custom Alert Modal Component
-const CustomAlertModal = ({ visible, title, message, buttons, onClose }) => {
-  return (
-    <Modal visible={visible} transparent={true} animationType="fade">
-      <View style={styles.alertOverlay}>
-        <View style={styles.alertContainer}>
-          <View style={styles.alertHeader}>
-            <Text style={styles.alertTitle}>{title}</Text>
-            <TouchableOpacity onPress={onClose} style={styles.alertCloseButton}>
-              <XCircle size={20} color={Colors.gray400} />
-            </TouchableOpacity>
-          </View>
-          <View style={styles.alertBody}>
-            <Text style={styles.alertMessage}>{message}</Text>
-          </View>
-          <View style={styles.alertFooter}>
-            {buttons && buttons.map((btn, index) => (
-              <TouchableOpacity
-                key={index}
-                style={[
-                  styles.alertButton,
-                  btn.style === 'cancel' ? styles.alertCancelButton : styles.alertPrimaryButton,
-                  index > 0 && styles.alertButtonMargin
-                ]}
-                onPress={() => {
-                  if (btn.onPress) btn.onPress();
-                  onClose();
-                }}
-              >
-                <Text style={btn.style === 'cancel' ? styles.alertCancelText : styles.alertPrimaryText}>
-                  {btn.text}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
-};
+const PAYMENT_METHODS = [
+  { id: 'CASH', label: 'Cash' },
+  { id: 'CARD', label: 'Card' },
+  { id: 'TRANSFER', label: 'Transfer' },
+  { id: 'MOBILE_MONEY', label: 'Mobile Money' },
+  { id: 'CREDIT', label: 'Credit' },
+];
 
-export default function Finance() {
+export default function FinanceScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const [loading, setLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [pendingPayments, setPendingPayments] = useState([]);
-  const [selectedTransaction, setSelectedTransaction] = useState(null);
-  const [paymentModal, setPaymentModal] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState("CASH");
-  const [amountPaid, setAmountPaid] = useState("");
-  const [history, setHistory] = useState([]);
-  const [paymentReference, setPaymentReference] = useState("");
-  const [paymentDetails, setPaymentDetails] = useState({});
-  const [transactionDetailModal, setTransactionDetailModal] = useState(false);
-  const [scannedTransaction, setScannedTransaction] = useState(null);
-  const [qrData, setQrData] = useState(null);
-  // Guards against re-processing the same scanned QR. useLocalSearchParams()
-  // returns a NEW object on every render even when the values are
-  // identical, so using the whole `params` object as an effect dependency
-  // (as this screen used to) re-fires the handler on every re-render the
-  // handler itself causes via setState - an infinite loop bounded only by
-  // round-trip latency. This ref makes the effect idempotent regardless of
-  // how often it re-fires.
-  const processedQrDataRef = useRef(null);
-  const [dropdownVisible, setDropdownVisible] = useState(false);
-  const [statsLoading, setStatsLoading] = useState(false);
+  const { currentStore, storeVersion } = useAuth();
+  const { format } = useCurrency();
 
-  // Store selection state
   const [user, setUser] = useState(null);
   const [stores, setStores] = useState([]);
-  const [selectedStoreId, setSelectedStoreId] = useState(null);
+  const [selectedStoreId, setSelectedStoreId] = useState(currentStore?._id || null);
   const [showStoreDropdown, setShowStoreDropdown] = useState(false);
+
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [processing, setProcessing] = useState(false);
+
+  const [pendingPayments, setPendingPayments] = useState([]);
+  const [methodSummary, setMethodSummary] = useState([]);
+
+  const [paymentModal, setPaymentModal] = useState(false);
+  const [selectedTransaction, setSelectedTransaction] = useState(null);
+  const [paymentMethod, setPaymentMethod] = useState('CASH');
+  const [amountPaid, setAmountPaid] = useState('');
+  const [paymentReference, setPaymentReference] = useState('');
+
+  const processedQrDataRef = useRef(null);
+
+  const [alertModal, setAlertModal] = useState({
+    visible: false,
+    title: '',
+    message: '',
+    tone: 'info',
+    buttons: [{ text: 'OK' }],
+  });
 
   const isSuperAdmin = user?.role === 'SUPER_ADMIN';
 
-  // Alert Modal State
-  const [alertModal, setAlertModal] = useState({
-    visible: false,
-    title: "",
-    message: "",
-    buttons: [],
-    onClose: null,
-  });
-
-  const showAlert = (title, message, buttons = [{ text: "OK" }]) => {
-    return new Promise((resolve) => {
-      const wrappedButtons = buttons.map(btn => ({
-        ...btn,
-        onPress: () => {
-          if (btn.onPress) btn.onPress();
-          resolve();
-        }
-      }));
-      setAlertModal({
-        visible: true,
-        title,
-        message,
-        buttons: wrappedButtons,
-        onClose: resolve,
-      });
-    });
+  const showAlert = (title, message, buttons = [{ text: 'OK' }], tone = 'info') => {
+    setAlertModal({ visible: true, title, message, tone, buttons });
   };
 
-  const closeAlert = () => {
-    setAlertModal(prev => ({ ...prev, visible: false }));
-    if (alertModal.onClose) alertModal.onClose();
-  };
+  const closeAlert = () => setAlertModal((prev) => ({ ...prev, visible: false }));
 
-  const getStoreName = (storeId) => {
-    const store = stores.find((s) => s.value === storeId);
-    return store ? store.label : 'Select a store...';
-  };
-
-  // Load user and stores
-  const loadUserAndStores = async () => {
+  const loadUserAndStores = useCallback(async () => {
     try {
-      const currentUser = await AuthService.getCurrentUser();
+      const currentUser = await AuthService.getCachedUser();
       setUser(currentUser);
-
-      if (currentUser.role === 'SUPER_ADMIN') {
+      if (currentUser?.role === 'SUPER_ADMIN') {
         const storesData = await StoreService.getStoreOptions();
-        setStores(storesData);
-        
-        const currentStoreId = currentUser.currentStoreId?._id || currentUser.currentStoreId;
-        if (currentStoreId) {
-          setSelectedStoreId(currentStoreId);
-        } else if (storesData.length === 1) {
-          setSelectedStoreId(storesData[0].value);
-        }
+        setStores(storesData || []);
+        const sid =
+          currentStore?._id ||
+          currentUser.currentStoreId?._id ||
+          currentUser.currentStoreId ||
+          storesData?.[0]?.value ||
+          null;
+        setSelectedStoreId(sid);
       } else {
-        const storeId = currentUser.storeId?._id || currentUser.storeId;
-        setSelectedStoreId(storeId);
+        setSelectedStoreId(
+          currentStore?._id || currentUser?.storeId?._id || currentUser?.storeId || null,
+        );
       }
-    } catch (error) {
-      console.error('Failed to load user/stores:', error);
+    } catch (err) {
+      console.error('Failed to load user/stores:', err);
     }
-  };
+  }, [currentStore?._id]);
 
-  const paymentMethods = [
-    { id: "CASH", label: "Cash", icon: "💵" },
-    { id: "CARD", label: "Card", icon: "💳" },
-    { id: "TRANSFER", label: "Bank Transfer", icon: "🏦" },
-    { id: "MOBILE_MONEY", label: "Mobile Money", icon: "📱" },
-    { id: "CREDIT", label: "Credit", icon: "💳" },
-  ];
+  const fetchData = useCallback(async () => {
+    if (!user) return;
+    setLoading(true);
+    setStatsLoading(true);
+    try {
+      const txParams = {
+        status: 'SALES_QR',
+        limit: 20,
+        ...(isSuperAdmin && selectedStoreId ? { storeId: selectedStoreId } : {}),
+      };
+      const [txRes, statsRes] = await Promise.allSettled([
+        TransactionService.getTransactions(txParams),
+        selectedStoreId ? PaymentService.getPaymentStats({ storeId: selectedStoreId }) : Promise.resolve({ byMethod: [] }),
+      ]);
+      if (txRes.status === 'fulfilled') {
+        setPendingPayments(txRes.value?.transactions || []);
+      }
+      if (statsRes.status === 'fulfilled') {
+        setMethodSummary(statsRes.value?.byMethod || []);
+      }
+    } catch (err) {
+      console.error('Finance fetch error:', err);
+    } finally {
+      setLoading(false);
+      setStatsLoading(false);
+      setRefreshing(false);
+    }
+  }, [user, isSuperAdmin, selectedStoreId]);
 
   useEffect(() => {
     loadUserAndStores();
-  }, []);
+  }, [loadUserAndStores, storeVersion]);
 
   useEffect(() => {
-    if (user) {
-      fetchPendingPayments();
-      fetchPaymentStats();
-      fetchPaymentHistory();
-    }
-  }, [selectedStoreId, user]);
+    fetchData();
+  }, [fetchData]);
 
   useEffect(() => {
     if (
       params.transactionId &&
-      params.mode === "pay" &&
+      params.mode === 'pay' &&
       params.qrData &&
       processedQrDataRef.current !== params.qrData
     ) {
       processedQrDataRef.current = params.qrData;
-      handleQRScanResult(params);
+      handleQRScanResult(params.qrData);
     }
-    // FIX: depend on the specific primitive fields we actually use, not
-    // the whole `params` object - useLocalSearchParams() returns a new
-    // object reference every render, which previously made this effect
-    // re-fire on every render (see processedQrDataRef comment above).
   }, [params.transactionId, params.mode, params.qrData]);
 
-  const fetchPendingPayments = async () => {
-    setLoading(true);
+  const handleQRScanResult = async (qrData) => {
     try {
-      const params = {
-        status: "SALES_QR",
-        limit: 20,
-      };
-      
-      // Super Admin can filter by store
-      if (isSuperAdmin && selectedStoreId) {
-        params.storeId = selectedStoreId;
+      const result = await TransactionService.scanSalesQR(qrData);
+      if (result?.isValid && result.transaction) {
+        openPaymentModal(result.transaction);
       }
-
-      const result = await TransactionService.getTransactions(params);
-      setPendingPayments(result.transactions || []);
-    } catch (error) {
-      console.error("Failed to fetch pending payments:", error);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+    } catch (err) {
+      showAlert(
+        'Scan Error',
+        err.response?.data?.message || err.message || 'Failed to validate Sales QR',
+        [{ text: 'OK' }],
+        'error',
+      );
     }
   };
 
-  const fetchPaymentStats = async () => {
-    setStatsLoading(true);
-    try {
-      let storeId = selectedStoreId;
-      
-      // For Super Admin, use selected store
-      if (isSuperAdmin) {
-        if (!storeId) {
-          console.warn("No store selected for Super Admin");
-          setHistory([]);
-          return;
-        }
-      } else {
-        storeId = user?.storeId?._id || user?.storeId;
-      }
-
-      if (!storeId) {
-        console.warn("No storeId available for payment stats");
-        return;
-      }
-
-      const result = await PaymentService.getPaymentStats({ storeId });
-      if (result.byMethod && result.byMethod.length > 0) {
-        setHistory(result.byMethod);
-      } else {
-        setHistory([]);
-      }
-    } catch (error) {
-      console.error("Failed to fetch payment stats:", error);
-      setHistory([]);
-    } finally {
-      setStatsLoading(false);
-    }
-  };
-
-  const fetchPaymentHistory = async () => {
-    try {
-      let storeId = selectedStoreId;
-      
-      if (isSuperAdmin) {
-        if (!storeId) return;
-      } else {
-        storeId = user?.storeId?._id || user?.storeId;
-      }
-
-      if (!storeId) return;
-
-      const result = await PaymentService.getPaymentSummary({
-        storeId,
-        limit: 10,
-        status: "COMPLETED",
-      });
-      console.log("Payment history:", result);
-    } catch (error) {
-      console.error("Failed to fetch payment history:", error);
-    }
-  };
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await Promise.all([
-      fetchPendingPayments(),
-      fetchPaymentStats(),
-      fetchPaymentHistory(),
-    ]);
-  };
-
-  const handleQRScanResult = async (params) => {
-    try {
-      const result = await TransactionService.scanSalesQR(params.qrData);
-      if (result && result.isValid) {
-        setScannedTransaction(result.transaction);
-        setQrData(params.qrData);
-        setSelectedTransaction(result.transaction);
-        setAmountPaid(result.transaction.totalAmount?.toString() || "");
-        setPaymentModal(true);
-
-        await showAlert(
-          "QR Scanned",
-          `Transaction: ${result.transaction.transactionNumber}\nTotal: ${formatCurrency(result.transaction.totalAmount || 0)}\nItems: ${result.transaction.items?.length || 0}`,
-          [{ text: "OK" }]
-        );
-      }
-    } catch (error) {
-      await showAlert("Error", error.message || "Failed to scan QR code");
-    }
+  const openPaymentModal = (tx) => {
+    setSelectedTransaction(tx);
+    setAmountPaid(String(tx.totalAmount ?? ''));
+    setPaymentReference('');
+    setPaymentMethod('CASH');
+    setPaymentModal(true);
   };
 
   const processPayment = async () => {
     if (!selectedTransaction || !amountPaid) {
-      await showAlert("Error", "Please enter amount paid");
+      showAlert('Missing Amount', 'Please enter the amount received.', [{ text: 'OK' }], 'warning');
       return;
     }
-
     const amount = parseFloat(amountPaid);
-    if (amount < selectedTransaction.totalAmount) {
-      await showAlert("Error", "Amount paid is less than total");
+    if (Number.isNaN(amount) || amount < (selectedTransaction.totalAmount || 0)) {
+      showAlert('Insufficient Amount', 'Amount received is less than the transaction total.', [{ text: 'OK' }], 'warning');
       return;
     }
 
-    setLoading(true);
+    setProcessing(true);
     try {
       const result = await TransactionService.processPayment(
         selectedTransaction._id,
         paymentMethod,
         amount,
-        paymentReference || undefined,
-        paymentDetails,
+        paymentReference.trim() || undefined,
+        {},
       );
+      setPaymentModal(false);
+      const paymentQR = result.paymentQR || result.transaction?.paymentQR;
+      const txId = selectedTransaction._id;
+      setSelectedTransaction(null);
+      fetchData();
 
-      await showAlert(
-        "Payment Successful",
-        `Payment of ${formatCurrency(amount)} processed successfully.\n` +
-          `Change: ${formatCurrency(result.change || 0)}\n` +
-          `Transaction: ${result.transaction.transactionNumber}`,
+      showAlert(
+        'Payment Processed',
+        `Paid: ${format(amount)}\nChange: ${format(result.change || 0)}\nTransaction: ${result.transaction?.transactionNumber || ''}`,
         [
-          {
-            text: "View Receipt",
-            onPress: () => {
-              setPaymentModal(false);
-              setSelectedTransaction(null);
-              setAmountPaid("");
-              setPaymentReference("");
-              setPaymentDetails({});
-              setDropdownVisible(false);
-
-              const paymentQR = result.paymentQR || result.transaction?.paymentQR;
-              if (paymentQR) {
-                router.push({
-                  pathname: "/(app)/(modals)/receipt-preview",
-                  params: {
-                    transactionId: selectedTransaction._id,
-                    qrData: paymentQR,
-                    qrType: "PAYMENT",
-                    mode: "payment",
-                  },
-                });
-              } else {
-                console.warn("No paymentQR returned, cannot open receipt preview", result);
-              }
-            },
-          },
-          {
-            text: "Done",
-            onPress: () => {
-              setPaymentModal(false);
-              setSelectedTransaction(null);
-              setAmountPaid("");
-              setPaymentReference("");
-              setPaymentDetails({});
-              setScannedTransaction(null);
-              setQrData(null);
-              onRefresh();
-            },
-          },
-        ]
+          { text: 'Done', style: 'cancel' },
+          ...(paymentQR
+            ? [
+                {
+                  text: 'View Receipt',
+                  onPress: () =>
+                    router.push({
+                      pathname: '/(app)/(modals)/receipt-preview',
+                      params: {
+                        transactionId: txId,
+                        qrData: paymentQR,
+                        qrType: 'PAYMENT',
+                        mode: 'payment',
+                      },
+                    }),
+                },
+              ]
+            : []),
+        ],
+        'success',
       );
-    } catch (error) {
-      await showAlert(
-        "Error",
-        error.response?.data?.message || error.message || "Failed to process payment"
+    } catch (err) {
+      showAlert(
+        'Payment Failed',
+        err.response?.data?.message || err.message || 'Failed to process payment',
+        [{ text: 'OK' }],
+        'error',
       );
     } finally {
-      setLoading(false);
+      setProcessing(false);
     }
   };
 
-  const getPaymentMethodIcon = (method) => {
-    const icons = {
-      CASH: "💵",
-      CARD: "💳",
-      TRANSFER: "🏦",
-      MOBILE_MONEY: "📱",
-      CREDIT: "💳",
-    };
-    return icons[method] || "💰";
-  };
-
-  const getSelectedMethodLabel = () => {
-    const method = paymentMethods.find((m) => m.id === paymentMethod);
-    return method ? `${method.icon} ${method.label}` : "Select Payment Method";
-  };
-
-  const PaymentItem = ({ transaction }) => (
-    <TouchableOpacity
-      style={styles.paymentItem}
-      onPress={() => {
-        setSelectedTransaction(transaction);
-        setPaymentModal(true);
-        setAmountPaid(transaction.totalAmount?.toString() || "");
-        setPaymentReference("");
-        setPaymentDetails({});
-      }}
-    >
-      <View style={styles.paymentItemRow}>
-        <View style={styles.paymentItemInfo}>
-          <Text style={styles.paymentItemNumber}>
-            {transaction.transactionNumber}
-          </Text>
-          <Text style={styles.paymentItemAttendant}>
-            {transaction.salesAttendantId?.firstName}{" "}
-            {transaction.salesAttendantId?.lastName}
-          </Text>
-          <Text style={styles.paymentItemCount}>
-            {transaction.items?.length || 0} items
-          </Text>
-          {transaction.salesQR && (
-            <Text style={styles.paymentItemQR}>✅ QR Ready</Text>
-          )}
-        </View>
-        <View style={styles.paymentItemRight}>
-          <Text style={styles.paymentItemAmount}>
-            {formatCurrency(transaction.totalAmount)}
-          </Text>
-          <View style={styles.pendingBadge}>
-            <Clock size={14} color={Colors.warning} />
-            <Text style={styles.pendingBadgeText}>Pending Payment</Text>
-          </View>
-        </View>
-      </View>
-    </TouchableOpacity>
-  );
-
-  if (!user) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={Colors.primary} />
-      </View>
-    );
-  }
+  const selectedStoreLabel =
+    stores.find((s) => s.value === selectedStoreId)?.label || 'Select store...';
+  const changeAmount =
+    selectedTransaction && amountPaid
+      ? (parseFloat(amountPaid) || 0) - (selectedTransaction.totalAmount || 0)
+      : 0;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.root}>
       <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-        }
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchData(); }} />}
+        showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Finance</Text>
-          <Text style={styles.headerSubtitle}>
-            Process payments and view history
-          </Text>
+        <View style={styles.headerRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>Finance & Cashier</Text>
+            <Text style={styles.subtitle}>Process pending sales and view payment totals</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.refreshBtn}
+            onPress={() => { setRefreshing(true); fetchData(); }}
+          >
+            <RefreshCw size={18} color={colors.gray[700]} />
+          </TouchableOpacity>
         </View>
 
-        {/* Store Selector - Super Admin Only */}
-        {isSuperAdmin && (
-          <View style={styles.storeSelectorContainer}>
-            <View style={styles.storeSelectorRow}>
-              <Store size={16} color={Colors.primary} />
-              <Text style={styles.storeSelectorLabel}>Store:</Text>
-              <TouchableOpacity
-                style={styles.storeSelector}
-                onPress={() => setShowStoreDropdown(!showStoreDropdown)}
-                disabled={stores.length === 0}
-              >
-                <Text style={styles.storeSelectorText}>
-                  {selectedStoreId ? getStoreName(selectedStoreId) : 'Select a store...'}
-                </Text>
-                <ChevronDown size={16} color={Colors.gray500} />
-              </TouchableOpacity>
-            </View>
-            {showStoreDropdown && (
-              <View style={styles.storeDropdown}>
-                {stores.map((store) => (
-                  <TouchableOpacity
-                    key={store.value}
-                    style={[
-                      styles.storeDropdownItem,
-                      selectedStoreId === store.value && styles.storeDropdownItemActive,
-                    ]}
-                    onPress={() => {
-                      setSelectedStoreId(store.value);
-                      setShowStoreDropdown(false);
-                      onRefresh();
-                    }}
-                  >
-                    <Text style={[
-                      styles.storeDropdownText,
-                      selectedStoreId === store.value && styles.storeDropdownTextActive,
-                    ]}>
-                      {store.label}
-                    </Text>
-                    {selectedStoreId === store.value && (
-                      <CheckCircle size={16} color={Colors.primary} />
-                    )}
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
-            {!selectedStoreId && (
-              <Text style={styles.warningText}>⚠️ Please select a store</Text>
-            )}
-          </View>
+        {isSuperAdmin && stores.length > 0 && (
+          <TouchableOpacity
+            style={styles.storeBar}
+            onPress={() => setShowStoreDropdown(true)}
+          >
+            <Store size={16} color={colors.primary} />
+            <Text style={styles.storeBarText} numberOfLines={1}>
+              {selectedStoreLabel}
+            </Text>
+            <ChevronDown size={16} color={colors.gray[500]} />
+          </TouchableOpacity>
         )}
 
-        <View style={styles.quickActions}>
-          <TouchableOpacity
-            style={[styles.quickAction, styles.scanAction]}
-            onPress={() => router.push("/(app)/(tabs)/scan")}
+        <View style={styles.actionsRow}>
+          <Button
+            variant="primary"
+            style={{ flex: 1 }}
+            onPress={() => router.push('/(app)/(tabs)/scan')}
+            icon={<Scan size={18} color={colors.white} />}
           >
-            <Scan size={20} color={Colors.white} />
-            <Text style={styles.scanActionText}>Scan QR</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.quickAction, styles.historyAction]}
-            onPress={onRefresh}
+            Scan Sales QR
+          </Button>
+          <Button
+            variant="secondary"
+            style={{ flex: 1 }}
+            onPress={() => router.push('/(app)/(stacks)/payments')}
+            icon={<CreditCard size={18} color={colors.gray[800]} />}
           >
-            <RefreshCw size={20} color={Colors.gray700} />
-            <Text style={styles.historyActionText}>Refresh</Text>
-          </TouchableOpacity>
+            All Payments
+          </Button>
+          <Button
+            variant="outline"
+            onPress={() => router.push('/(app)/(stacks)/expenses')}
+            icon={<Wallet size={18} color={colors.primary} />}
+          >
+            Expenses
+          </Button>
         </View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            Pending Payments ({pendingPayments.length})
-          </Text>
-          {loading ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={Colors.primary} />
-            </View>
-          ) : pendingPayments.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <CheckCircle size={48} color={Colors.success} />
-              <Text style={styles.emptyText}>No pending payments</Text>
-            </View>
-          ) : (
-            pendingPayments.map((transaction, index) => (
-              <PaymentItem key={index} transaction={transaction} />
-            ))
-          )}
-        </View>
+        <Text style={styles.sectionTitle}>
+          Pending Payments ({pendingPayments.length})
+        </Text>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Payment Method Summary</Text>
-          {statsLoading ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator size="small" color={Colors.primary} />
-            </View>
-          ) : history.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <CreditCard size={48} color={Colors.gray300} />
-              <Text style={styles.emptyText}>No payment data available</Text>
-              <Text style={styles.emptySubtext}>
-                Complete a payment to see statistics here
-              </Text>
-            </View>
-          ) : (
-            history.map((item, index) => (
-              <View key={index} style={styles.historyItem}>
-                <View style={styles.historyItemRow}>
-                  <View style={styles.historyItemInfo}>
-                    <Text style={styles.historyItemMethod}>
-                      {getPaymentMethodIcon(item._id)} {item._id || "Unknown"}
-                    </Text>
-                    <Text style={styles.historyItemCount}>
-                      {item.count} transactions
-                    </Text>
-                    <Text style={styles.historyItemAverage}>
-                      Avg: {formatCurrency(item.averageAmount || 0)}
-                    </Text>
-                  </View>
-                  <Text style={styles.historyItemAmount}>
-                    {formatCurrency(item.totalAmount || 0)}
+        {loading && !refreshing ? (
+          <View style={styles.centerPad}>
+            <ActivityIndicator size="large" color={colors.primary} />
+          </View>
+        ) : pendingPayments.length === 0 ? (
+          <Card style={styles.emptyCard}>
+            <EmptyState
+              icon={<CheckCircle2 size={36} color={colors.success} />}
+              title="All caught up"
+              description="No pending sales awaiting payment right now."
+            />
+          </Card>
+        ) : (
+          pendingPayments.map((tx) => (
+            <Card key={tx._id} onPress={() => openPaymentModal(tx)} style={styles.txCard}>
+              <View style={styles.txRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.txNum}>{tx.transactionNumber}</Text>
+                  <Text style={styles.txMeta}>
+                    {tx.salesAttendantId?.firstName} {tx.salesAttendantId?.lastName} ·{' '}
+                    {tx.items?.length || 0} items
                   </Text>
                 </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={styles.txAmount}>{format(tx.totalAmount || 0)}</Text>
+                  <View style={styles.pendingPill}>
+                    <Clock size={12} color={colors.warningDark} />
+                    <Text style={styles.pendingText}>Awaiting Payment</Text>
+                  </View>
+                </View>
               </View>
-            ))
-          )}
-        </View>
+            </Card>
+          ))
+        )}
+
+        <Text style={[styles.sectionTitle, { marginTop: spacing[4] }]}>
+          Payment Method Summary
+        </Text>
+        {statsLoading ? (
+          <ActivityIndicator size="small" color={colors.primary} />
+        ) : methodSummary.length === 0 ? (
+          <Card style={styles.emptyCard}>
+            <Text style={styles.emptySimple}>No completed payments recorded yet.</Text>
+          </Card>
+        ) : (
+          <Card padded={false}>
+            {methodSummary.map((item, idx) => (
+              <View
+                key={item._id || idx}
+                style={[
+                  styles.methodRow,
+                  idx === methodSummary.length - 1 && { borderBottomWidth: 0 },
+                ]}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.methodName}>{item._id || 'Unknown'}</Text>
+                  <Text style={styles.methodCount}>{item.count} transactions</Text>
+                </View>
+                <Text style={styles.methodTotal}>{format(item.totalAmount || 0)}</Text>
+              </View>
+            ))}
+          </Card>
+        )}
       </ScrollView>
 
-      {/* Payment Modal */}
-      <Modal visible={paymentModal} animationType="slide" transparent={true}>
+      {/* Process Payment Modal */}
+      <Modal
+        visible={paymentModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setPaymentModal(false)}
+      >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Process Payment</Text>
-              <TouchableOpacity
-                onPress={() => {
-                  setPaymentModal(false);
-                  setSelectedTransaction(null);
-                  setAmountPaid("");
-                  setPaymentReference("");
-                  setPaymentDetails({});
-                  setScannedTransaction(null);
-                  setQrData(null);
-                  setDropdownVisible(false);
-                }}
-              >
-                <XCircle size={24} color={Colors.gray500} />
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Process Payment</Text>
+              <TouchableOpacity onPress={() => setPaymentModal(false)}>
+                <X size={22} color={colors.gray[500]} />
               </TouchableOpacity>
             </View>
 
             {selectedTransaction && (
-              <>
-                <View style={styles.modalTransaction}>
-                  <Text style={styles.modalTransactionLabel}>Transaction</Text>
-                  <Text style={styles.modalTransactionNumber}>
+              <ScrollView contentContainerStyle={styles.sheetBody}>
+                <View style={styles.amountHero}>
+                  <Text style={styles.amountHeroLabel}>
                     {selectedTransaction.transactionNumber}
                   </Text>
-                  <Text style={styles.modalTransactionLabel}>Total Amount</Text>
-                  <Text style={styles.modalTransactionAmount}>
-                    {formatCurrency(selectedTransaction.totalAmount)}
-                  </Text>
-                  <Text style={styles.modalTransactionLabel}>Items</Text>
-                  <Text style={styles.modalTransactionNumber}>
-                    {selectedTransaction.items?.length || 0} items
+                  <Text style={styles.amountHeroValue}>
+                    {format(selectedTransaction.totalAmount || 0)}
                   </Text>
                 </View>
 
-                <View style={styles.modalItemListContainer}>
-                  <Text style={styles.modalItemListTitle}>
-                    Items ({selectedTransaction.items?.length || 0})
-                  </Text>
-                  <ScrollView
-                    style={styles.modalItemList}
-                    showsVerticalScrollIndicator={true}
-                    nestedScrollEnabled={true}
-                  >
-                    {selectedTransaction.items?.map((item, index) => (
-                      <View key={index} style={styles.modalItem}>
-                        <View style={styles.modalItemLeft}>
-                          <Text style={styles.modalItemName} numberOfLines={2}>
-                            {item.name ||
-                              item.productId?.name ||
-                              "Unknown Item"}
-                          </Text>
-                          <Text style={styles.modalItemDetail}>
-                            Qty: {item.quantity} ×{" "}
-                            {formatCurrency(item.unitPrice || 0)}
-                          </Text>
-                          {item.productId?.sku && (
-                            <Text style={styles.modalItemSku}>
-                              SKU: {item.productId.sku}
-                            </Text>
-                          )}
-                        </View>
-                        <Text style={styles.modalItemTotal}>
-                          {formatCurrency(
-                            (item.unitPrice || 0) * (item.quantity || 0),
-                          )}
-                        </Text>
-                      </View>
-                    ))}
-                  </ScrollView>
-                </View>
-
-                {/* Payment Method Dropdown */}
-                <View style={styles.modalMethodContainer}>
-                  <Text style={styles.modalMethodLabel}>Payment Method</Text>
-                  <TouchableOpacity
-                    style={styles.dropdownButton}
-                    onPress={() => setDropdownVisible(!dropdownVisible)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.dropdownButtonText}>
-                      {getSelectedMethodLabel()}
-                    </Text>
-                    {dropdownVisible ? (
-                      <ChevronUp size={20} color={Colors.gray500} />
-                    ) : (
-                      <ChevronDown size={20} color={Colors.gray500} />
-                    )}
-                  </TouchableOpacity>
-
-                  {dropdownVisible && (
-                    <View style={styles.dropdownList}>
-                      {paymentMethods.map((method) => (
-                        <TouchableOpacity
-                          key={method.id}
-                          style={[
-                            styles.dropdownItem,
-                            paymentMethod === method.id &&
-                              styles.dropdownItemActive,
-                          ]}
-                          onPress={() => {
-                            setPaymentMethod(method.id);
-                            setDropdownVisible(false);
-                          }}
-                        >
-                          <Text style={styles.dropdownItemIcon}>
-                            {method.icon}
-                          </Text>
-                          <Text
-                            style={[
-                              styles.dropdownItemText,
-                              paymentMethod === method.id &&
-                                styles.dropdownItemTextActive,
-                            ]}
-                          >
-                            {method.label}
-                          </Text>
-                          {paymentMethod === method.id && (
-                            <CheckCircle size={16} color={Colors.primary} />
-                          )}
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  )}
-                </View>
-
-                <View style={styles.modalAmountContainer}>
-                  <Text style={styles.modalAmountLabel}>Amount Received</Text>
-                  <View style={styles.modalAmountInputContainer}>
-                    <Text
-                      style={{
-                        fontSize: 18,
-                        color: Colors.gray500,
-                        fontWeight: "bold",
-                      }}
+                <Text style={styles.fieldLabel}>Payment Method</Text>
+                <View style={styles.methodChips}>
+                  {PAYMENT_METHODS.map((m) => (
+                    <TouchableOpacity
+                      key={m.id}
+                      style={[
+                        styles.methodChip,
+                        paymentMethod === m.id && styles.methodChipActive,
+                      ]}
+                      onPress={() => setPaymentMethod(m.id)}
                     >
-                      ₦
-                    </Text>
-                    <TextInput
-                      style={styles.modalAmountInput}
-                      placeholder="0.00"
-                      keyboardType="decimal-pad"
-                      value={amountPaid}
-                      onChangeText={setAmountPaid}
-                      placeholderTextColor={Colors.gray400}
-                    />
-                  </View>
-                  {amountPaid && selectedTransaction && (
-                    <Text style={styles.changeText}>
-                      Change:{" "}
-                      {formatCurrency(
-                        parseFloat(amountPaid) -
-                          selectedTransaction.totalAmount,
-                      )}
-                    </Text>
-                  )}
-                </View>
-
-                <View style={styles.modalReferenceContainer}>
-                  <Text style={styles.modalReferenceLabel}>
-                    Reference (Optional)
-                  </Text>
-                  <TextInput
-                    style={styles.modalReferenceInput}
-                    placeholder="Enter reference number"
-                    value={paymentReference}
-                    onChangeText={setPaymentReference}
-                    placeholderTextColor={Colors.gray400}
-                  />
-                </View>
-
-                <View style={styles.modalButtons}>
-                  <TouchableOpacity
-                    style={[styles.modalButton, styles.modalCancelButton]}
-                    onPress={() => {
-                      setPaymentModal(false);
-                      setSelectedTransaction(null);
-                      setAmountPaid("");
-                      setPaymentReference("");
-                      setPaymentDetails({});
-                      setDropdownVisible(false);
-                    }}
-                  >
-                    <Text style={styles.modalCancelText}>Cancel</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[
-                      styles.modalButton,
-                      styles.modalProcessButton,
-                      loading && styles.buttonDisabled,
-                    ]}
-                    onPress={processPayment}
-                    disabled={loading}
-                  >
-                    {loading ? (
-                      <ActivityIndicator color={Colors.white} size="small" />
-                    ) : (
-                      <Text style={styles.modalProcessText}>
-                        Process Payment
+                      <Text
+                        style={[
+                          styles.methodChipText,
+                          paymentMethod === m.id && styles.methodChipTextActive,
+                        ]}
+                      >
+                        {m.label}
                       </Text>
-                    )}
-                  </TouchableOpacity>
+                    </TouchableOpacity>
+                  ))}
                 </View>
-              </>
+
+                <Text style={styles.fieldLabel}>Amount Received</Text>
+                <TextInput
+                  style={styles.inputBox}
+                  keyboardType="decimal-pad"
+                  value={amountPaid}
+                  onChangeText={setAmountPaid}
+                  placeholder="0.00"
+                  placeholderTextColor={colors.gray[400]}
+                />
+                <Text
+                  style={[
+                    styles.changeText,
+                    { color: changeAmount < 0 ? colors.error : colors.successDark },
+                  ]}
+                >
+                  Change: {format(Math.max(0, changeAmount))}
+                </Text>
+
+                <Text style={styles.fieldLabel}>Reference (Optional)</Text>
+                <TextInput
+                  style={styles.inputBox}
+                  value={paymentReference}
+                  onChangeText={setPaymentReference}
+                  placeholder="Receipt or transfer reference"
+                  placeholderTextColor={colors.gray[400]}
+                />
+
+                <View style={styles.modalFooter}>
+                  <Button
+                    variant="secondary"
+                    style={{ flex: 1 }}
+                    onPress={() => setPaymentModal(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="primary"
+                    style={{ flex: 2 }}
+                    loading={processing}
+                    onPress={processPayment}
+                  >
+                    Confirm Payment
+                  </Button>
+                </View>
+              </ScrollView>
             )}
           </View>
         </View>
       </Modal>
 
-      {/* Custom Alert Modal */}
-      <CustomAlertModal
+      {/* Store Dropdown Modal */}
+      <Modal
+        visible={showStoreDropdown}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowStoreDropdown(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Select Store</Text>
+              <TouchableOpacity onPress={() => setShowStoreDropdown(false)}>
+                <X size={22} color={colors.gray[500]} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={styles.sheetBody}>
+              {stores.map((s) => (
+                <TouchableOpacity
+                  key={s.value}
+                  style={[
+                    styles.storeOption,
+                    s.value === selectedStoreId && styles.storeOptionActive,
+                  ]}
+                  onPress={() => {
+                    setSelectedStoreId(s.value);
+                    setShowStoreDropdown(false);
+                  }}
+                >
+                  <Text style={styles.storeOptionText}>{s.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <ConfirmModal
         visible={alertModal.visible}
         title={alertModal.title}
         message={alertModal.message}
+        tone={alertModal.tone}
         buttons={alertModal.buttons}
         onClose={closeAlert}
       />
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.gray50 },
-  scrollView: { flex: 1 },
-  scrollContent: {
-    paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing["3xl"],
-  },
-  loadingContainer: { 
-    flex: 1, 
-    justifyContent: "center", 
-    alignItems: "center",
-    paddingVertical: Spacing["3xl"],
-  },
-  header: { paddingVertical: Spacing.md },
-  headerTitle: {
-    fontSize: Typography["2xl"],
-    fontWeight: "bold",
-    color: Colors.gray900,
-  },
-  headerSubtitle: { fontSize: Typography.sm, color: Colors.gray500 },
-
-  // Store Selector
-  storeSelectorContainer: {
-    backgroundColor: Colors.white,
-    padding: Spacing.sm,
-    borderRadius: BorderRadius.lg,
-    marginBottom: Spacing.md,
-    ...Shadows.sm,
-  },
-  storeSelectorRow: {
+  root: { flex: 1, backgroundColor: colors.background },
+  content: { padding: spacing[4], paddingBottom: spacing[10] },
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginBottom: spacing[3],
   },
-  storeSelectorLabel: {
-    fontSize: Typography.sm,
-    color: Colors.gray700,
-    marginLeft: Spacing.sm,
-    fontWeight: '500',
+  title: {
+    fontSize: typography.size.xl,
+    fontWeight: typography.weight.bold,
+    color: colors.gray[900],
   },
-  storeSelector: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: Spacing.sm,
-    backgroundColor: Colors.gray100,
-    borderRadius: BorderRadius.sm,
-    marginLeft: Spacing.sm,
-  },
-  storeSelectorText: {
-    fontSize: Typography.sm,
-    color: Colors.gray900,
-    flex: 1,
-  },
-  storeDropdown: {
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
+  subtitle: { fontSize: typography.size.xs, color: colors.gray[500], marginTop: 2 },
+  refreshBtn: {
+    padding: spacing[2],
+    backgroundColor: colors.white,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: Colors.gray200,
-    marginTop: Spacing.xs,
-    ...Shadows.md,
-    maxHeight: 200,
+    borderColor: colors.border,
   },
-  storeDropdownItem: {
+  storeBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.gray100,
+    gap: spacing[2],
+    backgroundColor: colors.primarySoft,
+    padding: spacing[3],
+    borderRadius: radius.lg,
+    marginBottom: spacing[3],
   },
-  storeDropdownItemActive: {
-    backgroundColor: Colors.primary + '10',
-  },
-  storeDropdownText: {
-    fontSize: Typography.md,
-    color: Colors.gray900,
+  storeBarText: {
     flex: 1,
+    fontSize: typography.size.sm,
+    fontWeight: typography.weight.semibold,
+    color: colors.primaryDark,
   },
-  storeDropdownTextActive: {
-    color: Colors.primary,
-    fontWeight: '500',
+  actionsRow: {
+    flexDirection: 'row',
+    gap: spacing[2],
+    marginBottom: spacing[5],
   },
-  warningText: {
-    color: Colors.error,
-    fontSize: Typography.xs,
-    marginTop: Spacing.xs,
-  },
-
-  quickActions: { flexDirection: "row", marginBottom: Spacing.md },
-  quickAction: {
-    flex: 1,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.lg,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scanAction: { backgroundColor: Colors.primary, marginRight: Spacing.sm },
-  scanActionText: {
-    color: Colors.white,
-    fontWeight: "600",
-    marginLeft: Spacing.sm,
-  },
-  historyAction: { backgroundColor: Colors.gray200, marginLeft: Spacing.sm },
-  historyActionText: {
-    color: Colors.gray700,
-    fontWeight: "600",
-    marginLeft: Spacing.sm,
-  },
-  section: { marginBottom: Spacing.md },
   sectionTitle: {
-    fontSize: Typography.lg,
-    fontWeight: "600",
-    color: Colors.gray900,
-    marginBottom: Spacing.md,
+    fontSize: typography.size.md,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
+    marginBottom: spacing[3],
   },
-  emptyContainer: {
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing["3xl"],
-    alignItems: "center",
-    ...Shadows.sm,
+  centerPad: { paddingVertical: spacing[8], alignItems: 'center' },
+  emptyCard: { marginBottom: spacing[4], alignItems: 'center' },
+  emptySimple: { fontSize: typography.size.sm, color: colors.gray[500] },
+  txCard: { marginBottom: spacing[3] },
+  txRow: { flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
+  txNum: {
+    fontSize: typography.size.base,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
   },
-  emptyText: { color: Colors.gray500, marginTop: Spacing.sm },
-  emptySubtext: {
-    fontSize: Typography.xs,
-    color: Colors.gray400,
-    marginTop: Spacing.xs,
-    textAlign: "center",
+  txMeta: { fontSize: typography.size.xs, color: colors.gray[500], marginTop: 2 },
+  txAmount: {
+    fontSize: typography.size.md,
+    fontWeight: typography.weight.bold,
+    color: colors.primaryDark,
   },
-  paymentItem: {
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-    ...Shadows.sm,
+  pendingPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.warningSoft,
+    paddingHorizontal: spacing[2],
+    paddingVertical: 2,
+    borderRadius: radius.full,
+    marginTop: 4,
   },
-  paymentItemRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
+  pendingText: { fontSize: 11, color: colors.warningDark, fontWeight: typography.weight.medium },
+  methodRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: spacing[4],
+    borderBottomWidth: 1,
+    borderBottomColor: colors.gray[100],
   },
-  paymentItemInfo: { flex: 1 },
-  paymentItemNumber: {
-    fontSize: Typography.md,
-    fontWeight: "500",
-    color: Colors.gray900,
+  methodName: {
+    fontSize: typography.size.base,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
   },
-  paymentItemAttendant: { fontSize: Typography.sm, color: Colors.gray500 },
-  paymentItemCount: { fontSize: Typography.sm, color: Colors.gray500 },
-  paymentItemQR: {
-    fontSize: Typography.xs,
-    color: Colors.success,
-    fontWeight: "500",
-  },
-  paymentItemRight: { alignItems: "flex-end" },
-  paymentItemAmount: {
-    fontSize: Typography.lg,
-    fontWeight: "bold",
-    color: Colors.primary,
-  },
-  pendingBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: Spacing.xs,
-  },
-  pendingBadgeText: {
-    fontSize: Typography.xs,
-    color: Colors.gray500,
-    marginLeft: Spacing.xs,
-  },
-  historyItem: {
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-    marginBottom: Spacing.sm,
-    ...Shadows.sm,
-  },
-  historyItemRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  historyItemInfo: { flex: 1 },
-  historyItemMethod: {
-    fontSize: Typography.sm,
-    fontWeight: "500",
-    color: Colors.gray900,
-  },
-  historyItemCount: { fontSize: Typography.xs, color: Colors.gray500 },
-  historyItemAmount: {
-    fontSize: Typography.sm,
-    fontWeight: "bold",
-    color: Colors.gray900,
-  },
-  historyItemAverage: {
-    fontSize: Typography.xs,
-    color: Colors.gray400,
-    marginTop: 2,
+  methodCount: { fontSize: typography.size.xs, color: colors.gray[500], marginTop: 2 },
+  methodTotal: {
+    fontSize: typography.size.base,
+    fontWeight: typography.weight.bold,
+    color: colors.gray[900],
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "flex-end",
+    backgroundColor: colors.overlay,
+    justifyContent: 'flex-end',
   },
-  modalContent: {
-    backgroundColor: Colors.white,
-    padding: Spacing["2xl"],
-    height: "100%",
+  sheet: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    maxHeight: '85%',
   },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: Spacing.md,
-  },
-  modalTitle: {
-    fontSize: Typography.xl,
-    fontWeight: "bold",
-    color: Colors.gray900,
-  },
-  modalTransaction: {
-    backgroundColor: Colors.gray100,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-  },
-  modalTransactionLabel: { fontSize: Typography.sm, color: Colors.gray500 },
-  modalTransactionNumber: {
-    fontSize: Typography.lg,
-    fontWeight: "bold",
-    color: Colors.gray900,
-  },
-  modalTransactionAmount: {
-    fontSize: Typography["2xl"],
-    fontWeight: "bold",
-    color: Colors.primary,
-    marginTop: Spacing.xs,
-  },
-  modalItemListContainer: {
-    flex: 1,
-    minHeight: 150,
-    maxHeight: 300,
-    marginBottom: Spacing.xs,
-    backgroundColor: Colors.gray50,
-    borderRadius: BorderRadius.sm,
-    padding: Spacing.sm,
-  },
-  modalItemListTitle: {
-    fontSize: Typography.sm,
-    fontWeight: "600",
-    color: Colors.gray700,
-    marginBottom: Spacing.sm,
-    paddingHorizontal: Spacing.xs,
-  },
-  modalItemList: {
-    flex: 1,
-  },
-  modalItem: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.xs,
+  sheetHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: spacing[4],
     borderBottomWidth: 1,
-    borderBottomColor: Colors.gray200,
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.sm,
-    marginBottom: 2,
+    borderBottomColor: colors.border,
   },
-  modalItemLeft: {
-    flex: 1,
-    marginRight: Spacing.sm,
+  sheetTitle: {
+    fontSize: typography.size.lg,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
   },
-  modalItemName: {
-    fontSize: Typography.sm,
-    fontWeight: "500",
-    color: Colors.gray900,
-    flex: 1,
+  sheetBody: { padding: spacing[4], paddingBottom: spacing[8] },
+  amountHero: {
+    backgroundColor: colors.primarySoft,
+    borderRadius: radius.lg,
+    padding: spacing[4],
+    alignItems: 'center',
+    marginBottom: spacing[4],
   },
-  modalItemDetail: {
-    fontSize: Typography.xs,
-    color: Colors.gray500,
+  amountHeroLabel: { fontSize: typography.size.xs, color: colors.primaryDark },
+  amountHeroValue: {
+    fontSize: typography.size['2xl'],
+    fontWeight: typography.weight.bold,
+    color: colors.primaryDark,
     marginTop: 2,
   },
-  modalItemSku: {
-    fontSize: Typography.xs,
-    color: Colors.gray400,
-    marginTop: 1,
+  fieldLabel: {
+    fontSize: typography.size.sm,
+    fontWeight: typography.weight.medium,
+    color: colors.gray[700],
+    marginBottom: spacing[2],
+    marginTop: spacing[2],
   },
-  modalItemTotal: {
-    fontSize: Typography.sm,
-    fontWeight: "600",
-    color: Colors.primary,
-    minWidth: 70,
-    textAlign: "right",
+  methodChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing[2],
+    marginBottom: spacing[2],
   },
-  modalMethodContainer: {
-    marginBottom: Spacing.md,
-    zIndex: 1000,
-  },
-  modalMethodLabel: {
-    fontSize: Typography.sm,
-    fontWeight: "500",
-    color: Colors.gray700,
-    marginBottom: Spacing.sm,
-  },
-  dropdownButton: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    backgroundColor: Colors.gray100,
-    borderRadius: BorderRadius.lg,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
+  methodChip: {
+    paddingHorizontal: spacing[3],
+    paddingVertical: spacing[2],
+    borderRadius: radius.full,
+    backgroundColor: colors.gray[100],
     borderWidth: 1,
-    borderColor: Colors.gray200,
+    borderColor: colors.gray[200],
   },
-  dropdownButtonText: {
-    fontSize: Typography.md,
-    color: Colors.gray900,
-    fontWeight: "500",
+  methodChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
-  dropdownList: {
-    marginTop: 4,
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
+  methodChipText: { fontSize: typography.size.sm, color: colors.gray[700] },
+  methodChipTextActive: { color: colors.white, fontWeight: typography.weight.semibold },
+  inputBox: {
     borderWidth: 1,
-    borderColor: Colors.gray200,
-    ...Shadows.md,
-    maxHeight: 200,
-    overflow: "hidden",
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing[3],
+    minHeight: 46,
+    fontSize: typography.size.base,
+    color: colors.gray[900],
+    backgroundColor: colors.white,
   },
-  dropdownItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.gray100,
+  changeText: { fontSize: typography.size.sm, fontWeight: typography.weight.medium, marginTop: spacing[1] },
+  modalFooter: {
+    flexDirection: 'row',
+    gap: spacing[3],
+    marginTop: spacing[5],
   },
-  dropdownItemActive: {
-    backgroundColor: Colors.primary + "10",
-  },
-  dropdownItemIcon: {
-    fontSize: Typography.md,
-    marginRight: Spacing.sm,
-    width: 24,
-  },
-  dropdownItemText: {
-    flex: 1,
-    fontSize: Typography.md,
-    color: Colors.gray900,
-    fontWeight: "500",
-  },
-  dropdownItemTextActive: {
-    color: Colors.primary,
-  },
-  modalAmountContainer: { marginBottom: Spacing.sm },
-  modalAmountLabel: {
-    fontSize: Typography.sm,
-    fontWeight: "500",
-    color: Colors.gray700,
-    marginBottom: Spacing.sm,
-  },
-  modalAmountInputContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.gray100,
-    borderRadius: BorderRadius.lg,
-    paddingHorizontal: Spacing.md,
-  },
-  modalAmountInput: {
-    flex: 1,
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.sm,
-    fontSize: Typography.md,
-  },
-  changeText: {
-    fontSize: Typography.sm,
-    color: Colors.gray500,
-    marginTop: Spacing.sm,
-  },
-  modalReferenceContainer: { marginBottom: Spacing.md },
-  modalReferenceLabel: {
-    fontSize: Typography.sm,
-    fontWeight: "500",
-    color: Colors.gray700,
-    marginBottom: Spacing.sm,
-  },
-  modalReferenceInput: {
+  storeOption: {
+    padding: spacing[3],
+    borderRadius: radius.md,
+    marginBottom: spacing[2],
     borderWidth: 1,
-    borderColor: Colors.gray300,
-    borderRadius: BorderRadius.lg,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    fontSize: Typography.md,
+    borderColor: colors.gray[200],
   },
-  modalButtons: { flexDirection: "row", gap: Spacing.sm },
-  modalButton: {
-    flex: 1,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.lg,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: Spacing.md,
+  storeOptionActive: {
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.primary,
   },
-  modalCancelButton: { backgroundColor: Colors.gray200 },
-  modalCancelText: { fontWeight: "600", color: Colors.gray700 },
-  modalProcessButton: { backgroundColor: Colors.primary },
-  modalProcessText: { fontWeight: "600", color: Colors.white },
-  buttonDisabled: { opacity: 0.7 },
-
-  // Alert Modal Styles
-  alertOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: Spacing["2xl"],
-  },
-  alertContainer: {
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius["2xl"],
-    width: "100%",
-    maxWidth: 380,
-    ...Shadows.lg,
-    overflow: "hidden",
-  },
-  alertHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    padding: Spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.gray100,
-  },
-  alertTitle: {
-    fontSize: Typography.lg,
-    fontWeight: "bold",
-    color: Colors.gray900,
-    flex: 1,
-  },
-  alertCloseButton: {
-    padding: Spacing.xs,
-  },
-  alertBody: {
-    padding: Spacing.lg,
-    paddingVertical: Spacing["2xl"],
-  },
-  alertMessage: {
-    fontSize: Typography.md,
-    color: Colors.gray700,
-    lineHeight: 24,
-    textAlign: "center",
-  },
-  alertFooter: {
-    flexDirection: "row",
-    padding: Spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: Colors.gray100,
-    justifyContent: "flex-end",
-  },
-  alertButton: {
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing["2xl"],
-    borderRadius: BorderRadius.lg,
-    minWidth: 80,
-    alignItems: "center",
-  },
-  alertButtonMargin: {
-    marginLeft: Spacing.sm,
-  },
-  alertPrimaryButton: {
-    backgroundColor: Colors.primary,
-  },
-  alertCancelButton: {
-    backgroundColor: Colors.gray200,
-  },
-  alertPrimaryText: {
-    color: Colors.white,
-    fontWeight: "600",
-    fontSize: Typography.sm,
-  },
-  alertCancelText: {
-    color: Colors.gray700,
-    fontWeight: "600",
-    fontSize: Typography.sm,
-  },
+  storeOptionText: { fontSize: typography.size.base, color: colors.gray[900] },
 });
