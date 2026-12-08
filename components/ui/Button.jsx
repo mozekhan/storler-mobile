@@ -24,6 +24,7 @@ import {
  */
 export default function Button({
   children,
+  title,
   variant = 'primary',
   size = 'md',
   loading = false,
@@ -69,7 +70,7 @@ export default function Button({
               textStyle,
             ]}
           >
-            {children}
+            {children ?? title}
           </Text>
           {icon && iconPosition === 'right' && (
             <View style={[styles.iconRight, sizeStyles.iconGap]}>{icon}</View>
@@ -86,8 +87,10 @@ const VARIANTS = {
     text: { color: colors.white },
   },
   secondary: {
-    container: { backgroundColor: colors.gray[100] },
+    container: { backgroundColor: colors.gray[100], borderColor: colors.gray[300], borderWidth: 1,},
     text: { color: colors.gray[900] },
+    
+    
   },
   outline: {
     container: {

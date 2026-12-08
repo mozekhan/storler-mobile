@@ -1,3 +1,4 @@
+// components/print/BluetoothPrinterModal.jsx
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
@@ -10,32 +11,31 @@ import {
   Alert,
   RefreshControl,
   Switch,
-  ScrollView,
 } from 'react-native';
-import { 
-  Bluetooth, 
-  BluetoothOff, 
-  CheckCircle, 
-  XCircle, 
-  RefreshCw, 
+import {
+  Bluetooth,
+  BluetoothOff,
+  CheckCircle,
+  XCircle,
+  RefreshCw,
   Printer,
   Scan,
-  Settings,
   AlertTriangle,
   Bug,
 } from 'lucide-react-native';
-import { Colors, Spacing, Typography, BorderRadius, Shadows } from '../../constants/theme';
+import { Colors, Spacing, Typography, BorderRadius } from '../../constants/theme';
 import PrinterService from '../../services/printer/PrinterService';
 import { PRINTER_TYPES } from '../../services/printer/ReceiptFormatter';
 
-export default function BluetoothPrinterModal({ 
-  visible, 
-  onClose, 
+export default function BluetoothPrinterModal({
+  visible,
+  onClose,
   onPrintComplete,
   receiptData,
-  receiptType,
+  receiptType = 'SALES',
 }) {
   const [loading, setLoading] = useState(false);
+  const [connectingAddr, setConnectingAddr] = useState(null);
   const [devices, setDevices] = useState([]);
   const [isConnected, setIsConnected] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
@@ -45,397 +45,214 @@ export default function BluetoothPrinterModal({
   const [autoConnect, setAutoConnect] = useState(true);
   const [currentDevice, setCurrentDevice] = useState(null);
   const [detectedType, setDetectedType] = useState(PRINTER_TYPES.UNKNOWN);
+  const [statusError, setStatusError] = useState('');
   const [diagnosticResults, setDiagnosticResults] = useState(null);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
+
+  const applyConnectionStatus = useCallback((status) => {
+    setIsConnected(Boolean(status?.connected));
+    if (status?.connected && status?.device) {
+      setCurrentDevice(status.device);
+      const name = String(status.device.name || '').toUpperCase();
+      if (name.includes('DATECS') || name.includes('DPP') || name.includes('BT-SPP')) {
+        setDetectedType(PRINTER_TYPES.DATECS_DPP250);
+      } else {
+        setDetectedType(PRINTER_TYPES.GENERIC_ESCPOS);
+      }
+      setStatusError('');
+    } else {
+      setCurrentDevice(null);
+      setDetectedType(PRINTER_TYPES.UNKNOWN);
+    }
+  }, []);
+
+  useEffect(() => {
+    const unsub = PrinterService.addConnectionListener(applyConnectionStatus);
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, [applyConnectionStatus]);
+
+  const loadSettings = useCallback(async () => {
+    try {
+      const [size, auto] = await Promise.all([
+        PrinterService.getPaperSize(),
+        PrinterService.getAutoConnect(),
+      ]);
+      setPaperSize(size || '58mm');
+      setAutoConnect(auto !== undefined ? auto : true);
+    } catch {}
+  }, []);
+
+  const mergeDevices = useCallback((incoming) => {
+    if (!Array.isArray(incoming) || incoming.length === 0) return;
+    setDevices((prev) => {
+      const map = new Map();
+      for (const d of prev) {
+        if (d?.address) map.set(d.address, d);
+      }
+      for (const d of incoming) {
+        if (d?.address) {
+          const existing = map.get(d.address);
+          map.set(d.address, existing ? { ...existing, ...d } : d);
+        }
+      }
+      return Array.from(map.values());
+    });
+  }, []);
+
+  const loadPairedDevices = useCallback(async () => {
+    try {
+      const pairedDevices = await PrinterService.getPairedDevices();
+      setDevices(pairedDevices || []);
+      const lastErr = PrinterService.getLastError();
+      setStatusError(lastErr || '');
+    } catch (error) {
+      setStatusError(error?.message || 'Failed to load paired devices');
+    }
+  }, []);
+
+  const initializeBluetooth = useCallback(async () => {
+    setLoading(true);
+    setStatusError('');
+    try {
+      const initialized = await PrinterService.initialize();
+      const lastErr = PrinterService.getLastError();
+      if (lastErr) setStatusError(lastErr);
+      if (initialized) {
+        await loadPairedDevices();
+        applyConnectionStatus(PrinterService.getConnectionStatus());
+      }
+    } catch (error) {
+      setStatusError(error?.message || 'Failed to initialize Bluetooth');
+    } finally {
+      setLoading(false);
+    }
+  }, [loadPairedDevices, applyConnectionStatus]);
 
   useEffect(() => {
     if (visible) {
       initializeBluetooth();
       loadSettings();
     }
-  }, [visible]);
-
-  const loadSettings = async () => {
-    try {
-      const size = await PrinterService.getPaperSize();
-      const auto = await PrinterService.getAutoConnect();
-      setPaperSize(size || '58mm');
-      setAutoConnect(auto !== undefined ? auto : true);
-    } catch (error) {
-      console.error('Failed to load settings:', error);
-    }
-  };
-
-  const initializeBluetooth = async () => {
-    setLoading(true);
-    try {
-      const initialized = await PrinterService.initialize();
-      if (initialized) {
-        await loadPairedDevices();
-        updateConnectionStatus();
-      }
-    } catch (error) {
-      console.error('Init error:', error);
-      Alert.alert('Bluetooth Error', 'Failed to initialize Bluetooth');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const loadPairedDevices = async () => {
-    try {
-      const pairedDevices = await PrinterService.getPairedDevices();
-      setDevices(pairedDevices);
-    } catch (error) {
-      console.error('Failed to load paired devices:', error);
-    }
-  };
+  }, [visible, initializeBluetooth, loadSettings]);
 
   const scanForDevices = async () => {
+    if (scanning) return;
     setScanning(true);
+    setStatusError('');
     try {
-      const scannedDevices = await PrinterService.scanForDevices(8000);
-      const allDevices = [...devices];
-      for (const device of scannedDevices) {
-        if (!allDevices.some(d => d.address === device.address || d.id === device.id)) {
-          allDevices.push(device);
-        }
+      const scannedDevices = await PrinterService.scanForDevices(7000, (foundDevice) => {
+        mergeDevices([foundDevice]);
+      });
+      if (Array.isArray(scannedDevices) && scannedDevices.length > 0) {
+        mergeDevices(scannedDevices);
       }
-      setDevices(allDevices);
+      const lastErr = PrinterService.getLastError();
+      if (lastErr) setStatusError(lastErr);
     } catch (error) {
-      console.error('Scan error:', error);
-      Alert.alert('Error', 'Failed to scan for devices');
+      const msg = error?.message || 'Failed to scan for Bluetooth devices';
+      setStatusError(msg);
+      Alert.alert('Scan Error', msg);
     } finally {
       setScanning(false);
     }
   };
 
-  const updateConnectionStatus = () => {
-    const status = PrinterService.getConnectionStatus();
-    setIsConnected(status.connected);
-    if (status.connected && status.device) {
-      setCurrentDevice(status.device);
-      // Detect printer type from device name
-      const name = status.device.name || '';
-      if (name.toUpperCase().includes('DATECS') || name.toUpperCase().includes('DPP') || name.toUpperCase().includes('BT-SPP')) {
-        setDetectedType(PRINTER_TYPES.DATECS_DPP250);
-      } else if (name.toUpperCase().includes('TSC')) {
-        setDetectedType(PRINTER_TYPES.GENERIC_ESCPOS); // TSC in ESC/POS mode
-      } else {
-        setDetectedType(PRINTER_TYPES.GENERIC_ESCPOS);
-      }
-    } else {
-      setCurrentDevice(null);
-      setDetectedType(PRINTER_TYPES.UNKNOWN);
-    }
-  };
-
   const connectToDevice = async (device) => {
-    setLoading(true);
+    if (connectingAddr) return;
+    setConnectingAddr(device.address);
+    setStatusError('');
     try {
-      
-      console.log("Device selected:");
-      console.log(JSON.stringify(device, null, 2));
-
       const success = await PrinterService.connectToPrinter(device);
       if (success) {
-        setIsConnected(true);
-        setCurrentDevice(device);
-        Alert.alert('Connected', `Connected to ${device.name || 'Unknown'}`);
+        applyConnectionStatus(PrinterService.getConnectionStatus());
+        Alert.alert('Connected', `Connected to ${device.name || 'Printer'}`);
       } else {
-        throw new Error('Connection returned false');
+        const reason =
+          PrinterService.getLastError() ||
+          'Could not connect to printer. Make sure it is powered on, paired in Bluetooth settings, and within range.';
+        setStatusError(reason);
+        Alert.alert('Connection Failed', reason);
       }
     } catch (error) {
-      console.error('Failed to connect:', error);
-      Alert.alert('Connection Failed', error.message || 'Failed to connect to printer');
+      const reason = error?.message || 'Failed to connect to printer';
+      setStatusError(reason);
+      Alert.alert('Connection Failed', reason);
     } finally {
-      setLoading(false);
+      setConnectingAddr(null);
     }
   };
 
   const disconnectPrinter = async () => {
     try {
       await PrinterService.disconnect();
-      setIsConnected(false);
-      setCurrentDevice(null);
-      setDetectedType(PRINTER_TYPES.UNKNOWN);
-    } catch (error) {
-      Alert.alert('Error', 'Failed to disconnect');
+      applyConnectionStatus(PrinterService.getConnectionStatus());
+    } catch {
+      Alert.alert('Error', 'Failed to disconnect printer');
     }
   };
 
- 
-// const handlePrint = async () => {
-//   if (!isConnected) {
-//     Alert.alert('Not Connected', 'Please connect to a printer first');
-//     return;
-//   }
+  const handlePrint = async () => {
+    if (!isConnected) {
+      Alert.alert('Not Connected', 'Please connect to a Bluetooth printer first.');
+      return;
+    }
+    if (isPrinting) return;
 
-//   setIsPrinting(true);
-//   try {
-//     let result;
-    
-//     switch (receiptType) {
-//       case 'SALES':
-//         result = await PrinterService.printSalesReceipt(receiptData);
-//         break;
-//       case 'PAYMENT':
-//         result = await PrinterService.printPaymentReceipt(receiptData);
-//         break;
-//       case 'RELEASE':
-//         result = await PrinterService.printReleaseReceipt(receiptData);
-//         break;
-//       case 'INVOICE':
-//         result = await PrinterService.printInvoiceReceipt(receiptData);
-//         break;
-//       case 'FINAL':
-//         result = await PrinterService.printFinalReceipt(receiptData);
-//         break;
-//       default:
-//         // Try to print as sales receipt
-//         result = await PrinterService.printSalesReceipt(receiptData);
-//     }
-
-//     if (result?.success) {
-//       Alert.alert('Success', 'Receipt printed successfully');
-//       if (onPrintComplete) onPrintComplete();
-//       onClose();
-//     } else {
-//       throw new Error(result?.error || 'Print returned unsuccessfully');
-//     }
-//   } catch (error) {
-//     console.error('Print error:', error);
-//     Alert.alert(
-//       'Print Failed', 
-//       `${error.message || 'Unknown error'}\n\nTry running Diagnostics to test different print methods.`,
-//       [
-//         { text: 'OK', style: 'cancel' },
-//         { text: 'Run Diagnostics', onPress: runDiagnostics },
-//       ]
-//     );
-//   } finally {
-//     setIsPrinting(false);
-//   }
-// };
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// const handlePrint = async () => {
-//   if (!isConnected) {
-//     Alert.alert('Not Connected', 'Please connect to a printer first');
-//     return;
-//   }
-
-//   setIsPrinting(true);
-//   try {
-//     let result;
-    
-//     // Ensure receiptData has the correct structure
-//     const printData = {
-//       store: receiptData?.store || {},
-//       transaction: receiptData?.transaction || {},
-//       items: receiptData?.items || [],
-//       summary: receiptData?.summary || {},
-//       staff: receiptData?.staff || {},
-//       payment: receiptData?.payment || {},
-//       invoice: receiptData?.invoice || {},
-//       qrCode: receiptData?.qrCode || null,
-//     };
-    
-//     console.log('Printing receipt data:', JSON.stringify(printData, null, 2));
-    
-//     switch (receiptType) {
-//       case 'SALES':
-//         result = await PrinterService.printSalesReceipt(printData);
-//         break;
-//       case 'PAYMENT':
-//         result = await PrinterService.printPaymentReceipt(printData);
-//         break;
-//       case 'RELEASE':
-//         result = await PrinterService.printReleaseReceipt(printData);
-//         break;
-//       case 'INVOICE':
-//         result = await PrinterService.printInvoiceReceipt(printData);
-//         break;
-//       case 'FINAL':
-//         result = await PrinterService.printFinalReceipt(printData);
-//         break;
-//       default:
-//         result = await PrinterService.printSalesReceipt(printData);
-//     }
-
-//     if (result?.success) {
-//       Alert.alert('Success', 'Receipt printed successfully');
-//       if (onPrintComplete) onPrintComplete();
-//       onClose();
-//     } else {
-//       throw new Error(result?.error || 'Print returned unsuccessfully');
-//     }
-//   } catch (error) {
-//     console.error('Print error:', error);
-//     Alert.alert(
-//       'Print Failed', 
-//       `${error.message || 'Unknown error'}\n\nTry running Diagnostics to test different print methods.`,
-//       [
-//         { text: 'OK', style: 'cancel' },
-//         { text: 'Run Diagnostics', onPress: runDiagnostics },
-//       ]
-//     );
-//   } finally {
-//     setIsPrinting(false);
-//   }
-// };
-
-
-const handlePrint = async () => {
-  if (!isConnected) {
-    Alert.alert(
-      'Not Connected',
-      'Please connect to a printer first.',
-    );
-    return;
-  }
-
-  if (isPrinting) {
-    return;
-  }
-
-  setIsPrinting(true);
-
-  try {
-    const printData = {
-      store: receiptData?.store || {},
-
-      transaction:
-        receiptData?.transaction || {},
-
-      items:
-        Array.isArray(receiptData?.items)
-          ? receiptData.items
-          : [],
-
-      releasedItems:
-        Array.isArray(
-          receiptData?.releasedItems,
-        )
+    setIsPrinting(true);
+    try {
+      const printData = {
+        store: receiptData?.store || {},
+        transaction: receiptData?.transaction || {},
+        items: Array.isArray(receiptData?.items) ? receiptData.items : [],
+        releasedItems: Array.isArray(receiptData?.releasedItems)
           ? receiptData.releasedItems
           : undefined,
+        summary: receiptData?.summary || {},
+        staff: receiptData?.staff || {},
+        payment: receiptData?.payment || {},
+        invoice: receiptData?.invoice || {},
+        qrCode: receiptData?.qrCode ? String(receiptData.qrCode) : null,
+      };
 
-      summary:
-        receiptData?.summary || {},
+      let result;
+      switch (String(receiptType || 'SALES').toUpperCase()) {
+        case 'SALES':
+          result = await PrinterService.printSalesReceipt(printData);
+          break;
+        case 'PAYMENT':
+          result = await PrinterService.printPaymentReceipt(printData);
+          break;
+        case 'RELEASE':
+          result = await PrinterService.printReleaseReceipt(printData);
+          break;
+        case 'INVOICE':
+          result = await PrinterService.printInvoiceReceipt(printData);
+          break;
+        case 'FINAL':
+          result = await PrinterService.printFinalReceipt(printData);
+          break;
+        default:
+          result = await PrinterService.printSalesReceipt(printData);
+      }
 
-      staff:
-        receiptData?.staff || {},
+      if (!result?.success) {
+        throw new Error(result?.error || 'Printer did not report a successful print.');
+      }
 
-      payment:
-        receiptData?.payment || {},
-
-      invoice:
-        receiptData?.invoice || {},
-
-      qrCode:
-        receiptData?.qrCode
-          ? String(receiptData.qrCode)
-          : null,
-    };
-
-    console.log(
-      '[BluetoothPrinterModal] Print request:',
-      {
-        receiptType,
-        hasQR:
-          Boolean(printData.qrCode),
-        itemCount:
-          printData.items.length,
-      },
-    );
-
-    let result;
-
-    switch (receiptType) {
-      case 'SALES':
-        result =
-          await PrinterService.printSalesReceipt(
-            printData,
-          );
-        break;
-
-      case 'PAYMENT':
-        result =
-          await PrinterService.printPaymentReceipt(
-            printData,
-          );
-        break;
-
-      case 'RELEASE':
-        result =
-          await PrinterService.printReleaseReceipt(
-            printData,
-          );
-        break;
-
-      case 'INVOICE':
-        result =
-          await PrinterService.printInvoiceReceipt(
-            printData,
-          );
-        break;
-
-      case 'FINAL':
-        result =
-          await PrinterService.printFinalReceipt(
-            printData,
-          );
-        break;
-
-      default:
-        result =
-          await PrinterService.printSalesReceipt(
-            printData,
-          );
-    }
-
-    if (!result?.success) {
-      throw new Error(
-        result?.error ||
-          'Printer did not report a successful print.',
+      Alert.alert('Printed', 'Receipt sent to thermal printer.');
+      onPrintComplete?.();
+      onClose?.();
+    } catch (error) {
+      Alert.alert(
+        'Print Failed',
+        error?.message || 'Unable to print receipt. Ensure printer has paper and is connected.',
       );
+    } finally {
+      setIsPrinting(false);
     }
-
-    Alert.alert(
-      'Success',
-      'Receipt printed successfully.',
-    );
-
-    onPrintComplete?.();
-
-    onClose?.();
-  } catch (error) {
-    console.error(
-      '[BluetoothPrinterModal] Print failed:',
-      error,
-    );
-
-    Alert.alert(
-      'Print Failed',
-      error?.message ||
-        'Unable to print receipt.',
-    );
-  } finally {
-    setIsPrinting(false);
-  }
-};
+  };
 
   const runDiagnostics = async () => {
     setShowDiagnostics(true);
@@ -443,22 +260,21 @@ const handlePrint = async () => {
     try {
       const results = await PrinterService.diagnosticPrint();
       setDiagnosticResults(results);
-      
-      const anySuccess = results.some(r => r.success);
+      const anySuccess = results.some((r) => r.success);
       if (anySuccess) {
-        Alert.alert('Diagnostic Result', 'At least one print method succeeded! The printer is working. Try printing again.');
+        Alert.alert('Diagnostics Passed', 'Printer responded successfully. Try printing again.');
       } else {
         Alert.alert(
-          'All Methods Failed',
-          'Printer connected but not responding to commands.\\n\\nFor TSC printers: Ensure ESC/POS mode is enabled in firmware.\\nFor DATECS: Try power cycling the printer.',
+          'Diagnostics Failed',
+          'Printer connected but did not respond. Power-cycle the printer and ensure it is in ESC/POS receipt mode.',
           [
             { text: 'Try Pure ESC/POS', onPress: tryPureEscPos },
             { text: 'OK', style: 'cancel' },
-          ]
+          ],
         );
       }
     } catch (error) {
-      Alert.alert('Diagnostic Error', error.message);
+      Alert.alert('Diagnostic Error', error?.message || 'Diagnostic failed');
     } finally {
       setLoading(false);
     }
@@ -468,9 +284,9 @@ const handlePrint = async () => {
     setLoading(true);
     try {
       await PrinterService.printPureEscPos(receiptData, receiptType);
-      Alert.alert('Success', 'Pure ESC/POS print succeeded!');
+      Alert.alert('Success', 'Pure ESC/POS print sent.');
     } catch (error) {
-      Alert.alert('Failed', `Pure ESC/POS also failed: ${error.message}`);
+      Alert.alert('Failed', error?.message || 'Pure ESC/POS print failed');
     } finally {
       setLoading(false);
     }
@@ -482,7 +298,7 @@ const handlePrint = async () => {
       await PrinterService.testPrint();
       Alert.alert('Success', 'Test print sent! Check your printer.');
     } catch (error) {
-      Alert.alert('Test Print Failed', error.message);
+      Alert.alert('Test Print Failed', error?.message || 'Failed to send test print');
     } finally {
       setLoading(false);
     }
@@ -491,14 +307,14 @@ const handlePrint = async () => {
   const handleRefresh = async () => {
     setRefreshing(true);
     await loadPairedDevices();
-    updateConnectionStatus();
+    applyConnectionStatus(PrinterService.getConnectionStatus());
     setRefreshing(false);
   };
 
-  const togglePaperSize = async () => {
-    const newSize = paperSize === '80mm' ? '58mm' : '80mm';
-    await PrinterService.setPaperSize(newSize);
-    setPaperSize(newSize);
+  const togglePaperSize = async (size) => {
+    if (paperSize === size) return;
+    await PrinterService.setPaperSize(size);
+    setPaperSize(size);
   };
 
   const toggleAutoConnect = async (value) => {
@@ -507,67 +323,49 @@ const handlePrint = async () => {
   };
 
   const renderDevice = ({ item }) => {
-    const isConnectedDevice = currentDevice && 
+    const isConnectedDevice =
+      isConnected &&
+      currentDevice &&
       (currentDevice.address === item.address || currentDevice.id === item.id);
-    
+    const isConnectingThis = connectingAddr === item.address;
+
     return (
       <TouchableOpacity
         style={[styles.deviceItem, isConnectedDevice && styles.deviceConnected]}
         onPress={() => connectToDevice(item)}
-        disabled={isConnectedDevice}
+        disabled={isConnectedDevice || Boolean(connectingAddr)}
       >
         <View style={styles.deviceIcon}>
-          <Printer size={24} color={isConnectedDevice ? Colors.success : Colors.gray700} />
+          <Printer size={22} color={isConnectedDevice ? Colors.success : Colors.gray700} />
         </View>
         <View style={styles.deviceInfo}>
-          <Text style={styles.deviceName}>{item.name || 'Unknown Device'}</Text>
-          <Text style={styles.deviceAddress}>{item.address || item.id || 'N/A'}</Text>
+          <Text style={styles.deviceName}>{item.name || 'Bluetooth Printer'}</Text>
+          <Text style={styles.deviceAddress}>
+            {item.address} • {item.type === 'ble' ? 'BLE' : item.paired ? 'Paired Classic' : 'Classic'}
+          </Text>
         </View>
-        {isConnectedDevice && (
+        {isConnectingThis ? (
+          <ActivityIndicator size="small" color={Colors.primary} />
+        ) : isConnectedDevice ? (
           <View style={styles.connectedBadge}>
-            <CheckCircle size={16} color={Colors.success} />
+            <CheckCircle size={15} color={Colors.success} />
             <Text style={styles.connectedText}>Connected</Text>
           </View>
+        ) : (
+          <Text style={styles.connectHint}>Connect</Text>
         )}
       </TouchableOpacity>
     );
   };
 
-  const renderDiagnostics = () => {
-    if (!showDiagnostics || !diagnosticResults) return null;
-    
-    return (
-      <View style={styles.diagnosticsContainer}>
-        <Text style={styles.diagnosticsTitle}>Diagnostic Results</Text>
-        {diagnosticResults.map((result, index) => (
-          <View key={index} style={styles.diagnosticRow}>
-            <View style={[styles.diagnosticDot, { backgroundColor: result.success ? Colors.success : Colors.error }]} />
-            <Text style={styles.diagnosticMethod}>{result.method}</Text>
-            <Text style={[styles.diagnosticStatus, { color: result.success ? Colors.success : Colors.error }]}>
-              {result.success ? 'PASS' : 'FAIL'}
-            </Text>
-          </View>
-        ))}
-        <TouchableOpacity style={styles.closeDiagnosticsButton} onPress={() => setShowDiagnostics(false)}>
-          <Text style={styles.closeDiagnosticsText}>Hide</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  };
-
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      transparent={true}
-      onRequestClose={onClose}
-    >
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
           <View style={styles.modalHeader}>
             <View style={styles.modalHeaderLeft}>
-              <Printer size={24} color={Colors.primary} />
-              <Text style={styles.modalTitle}>Thermal Printer</Text>
+              <Bluetooth size={22} color={Colors.primary} />
+              <Text style={styles.modalTitle}>Bluetooth Thermal Printer</Text>
             </View>
             <TouchableOpacity onPress={onClose}>
               <XCircle size={24} color={Colors.gray500} />
@@ -581,7 +379,9 @@ const handlePrint = async () => {
               {isConnected ? (
                 <View style={styles.statusConnected}>
                   <CheckCircle size={14} color={Colors.success} />
-                  <Text style={styles.statusTextConnected}>Connected</Text>
+                  <Text style={styles.statusTextConnected}>
+                    Connected ({currentDevice?.name || 'Printer'})
+                  </Text>
                 </View>
               ) : (
                 <View style={styles.statusDisconnected}>
@@ -591,7 +391,9 @@ const handlePrint = async () => {
               )}
             </View>
             {isConnected && detectedType !== PRINTER_TYPES.UNKNOWN && (
-              <Text style={styles.detectedType}>Detected: {detectedType}</Text>
+              <Text style={styles.detectedType}>
+                Mode: {detectedType} ({currentDevice?.transport || 'bluetooth'})
+              </Text>
             )}
             {isConnected && (
               <TouchableOpacity style={styles.disconnectButton} onPress={disconnectPrinter}>
@@ -600,23 +402,49 @@ const handlePrint = async () => {
             )}
           </View>
 
+          {!!statusError && (
+            <View style={styles.errorBanner}>
+              <AlertTriangle size={16} color="#B45309" />
+              <Text style={styles.errorBannerText}>{statusError}</Text>
+              {statusError.toLowerCase().includes('permission') ? (
+                <TouchableOpacity onPress={() => PrinterService.openBluetoothSettings()}>
+                  <Text style={styles.errorBannerAction}>Settings</Text>
+                </TouchableOpacity>
+              ) : statusError.toLowerCase().includes('off') ||
+                statusError.toLowerCase().includes('disabled') ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    PrinterService.enableBluetooth();
+                    setTimeout(initializeBluetooth, 1200);
+                  }}
+                >
+                  <Text style={styles.errorBannerAction}>Enable</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          )}
+
           {/* Settings */}
           <View style={styles.settingsContainer}>
             <View style={styles.settingRow}>
               <Text style={styles.settingLabel}>Paper Size</Text>
               <View style={styles.paperSizeButtons}>
-                <TouchableOpacity
-                  style={[styles.paperSizeButton, paperSize === '80mm' && styles.paperSizeActive]}
-                  onPress={() => paperSize !== '80mm' && togglePaperSize()}
-                >
-                  <Text style={[styles.paperSizeText, paperSize === '80mm' && styles.paperSizeTextActive]}>80mm</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.paperSizeButton, paperSize === '58mm' && styles.paperSizeActive]}
-                  onPress={() => paperSize !== '58mm' && togglePaperSize()}
-                >
-                  <Text style={[styles.paperSizeText, paperSize === '58mm' && styles.paperSizeTextActive]}>58mm</Text>
-                </TouchableOpacity>
+                {['80mm', '58mm'].map((sz) => (
+                  <TouchableOpacity
+                    key={sz}
+                    style={[styles.paperSizeButton, paperSize === sz && styles.paperSizeActive]}
+                    onPress={() => togglePaperSize(sz)}
+                  >
+                    <Text
+                      style={[
+                        styles.paperSizeText,
+                        paperSize === sz && styles.paperSizeTextActive,
+                      ]}
+                    >
+                      {sz}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
               </View>
             </View>
             <View style={styles.settingRow}>
@@ -630,16 +458,51 @@ const handlePrint = async () => {
             </View>
           </View>
 
-          {/* Diagnostics Panel */}
-          {renderDiagnostics()}
+          {/* Diagnostics */}
+          {showDiagnostics && diagnosticResults && (
+            <View style={styles.diagnosticsContainer}>
+              <Text style={styles.diagnosticsTitle}>Diagnostic Results</Text>
+              {diagnosticResults.map((result, idx) => (
+                <View key={idx} style={styles.diagnosticRow}>
+                  <View
+                    style={[
+                      styles.diagnosticDot,
+                      { backgroundColor: result.success ? Colors.success : Colors.error },
+                    ]}
+                  />
+                  <Text style={styles.diagnosticMethod}>{result.method}</Text>
+                  <Text
+                    style={[
+                      styles.diagnosticStatus,
+                      { color: result.success ? Colors.success : Colors.error },
+                    ]}
+                  >
+                    {result.success ? 'PASS' : 'FAIL'}
+                  </Text>
+                </View>
+              ))}
+              <TouchableOpacity
+                style={styles.closeDiagnosticsButton}
+                onPress={() => setShowDiagnostics(false)}
+              >
+                <Text style={styles.closeDiagnosticsText}>Hide</Text>
+              </TouchableOpacity>
+            </View>
+          )}
 
           {/* Device List */}
           <View style={styles.deviceListContainer}>
             <View style={styles.deviceListHeader}>
-              <Text style={styles.deviceListTitle}>Available Printers</Text>
+              <Text style={styles.deviceListTitle}>
+                Available Printers {scanning ? '(Scanning…)' : `(${devices.length})`}
+              </Text>
               <View style={styles.deviceActions}>
                 <TouchableOpacity onPress={scanForDevices} disabled={scanning}>
-                  <Scan size={20} color={scanning ? Colors.gray400 : Colors.primary} />
+                  {scanning ? (
+                    <ActivityIndicator size="small" color={Colors.primary} />
+                  ) : (
+                    <Scan size={20} color={Colors.primary} />
+                  )}
                 </TouchableOpacity>
                 <TouchableOpacity onPress={handleRefresh} disabled={refreshing}>
                   <RefreshCw size={20} color={refreshing ? Colors.gray400 : Colors.primary} />
@@ -650,24 +513,34 @@ const handlePrint = async () => {
             {loading && devices.length === 0 ? (
               <View style={styles.loadingContainer}>
                 <ActivityIndicator size="large" color={Colors.primary} />
-                <Text style={styles.loadingText}>Loading devices...</Text>
+                <Text style={styles.loadingText}>Searching paired printers…</Text>
               </View>
             ) : devices.length === 0 ? (
               <View style={styles.emptyContainer}>
-                <Printer size={48} color={Colors.gray300} />
+                <Printer size={44} color={Colors.gray300} />
                 <Text style={styles.emptyText}>No Bluetooth printers found</Text>
                 <Text style={styles.emptySubtext}>
-                  Pair your printer in system settings, then tap Scan
+                  Turn on your printer and pair it in Android/iOS Bluetooth Settings, or tap Scan to discover nearby BLE printers.
                 </Text>
-                <TouchableOpacity style={styles.scanButton} onPress={scanForDevices}>
-                  <Scan size={20} color={Colors.white} />
-                  <Text style={styles.scanButtonText}>Scan for Devices</Text>
+                <TouchableOpacity
+                  style={styles.scanButton}
+                  onPress={scanForDevices}
+                  disabled={scanning}
+                >
+                  {scanning ? (
+                    <ActivityIndicator size="small" color={Colors.white} />
+                  ) : (
+                    <Scan size={18} color={Colors.white} />
+                  )}
+                  <Text style={styles.scanButtonText}>
+                    {scanning ? 'Scanning…' : 'Scan for Printers'}
+                  </Text>
                 </TouchableOpacity>
               </View>
             ) : (
               <FlatList
                 data={devices}
-                keyExtractor={(item) => item.address || item.id || Math.random().toString()}
+                keyExtractor={(item) => item.address || item.id}
                 renderItem={renderDevice}
                 contentContainerStyle={styles.deviceList}
                 showsVerticalScrollIndicator={false}
@@ -681,42 +554,43 @@ const handlePrint = async () => {
           {/* Action Buttons */}
           <View style={styles.footer}>
             {isConnected && (
-              <TouchableOpacity
-                style={styles.testButton}
-                onPress={handleTestPrint}
-                disabled={isPrinting}
-              >
-                <Bug size={18} color={Colors.primary} />
-                <Text style={styles.testButtonText}>Test Print</Text>
-              </TouchableOpacity>
+              <View style={styles.secondaryFooterRow}>
+                <TouchableOpacity
+                  style={[styles.testButton, { flex: 1 }]}
+                  onPress={handleTestPrint}
+                  disabled={isPrinting || loading}
+                >
+                  <Bug size={16} color={Colors.primary} />
+                  <Text style={styles.testButtonText}>Test Print</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.diagnosticButton, { flex: 1 }]}
+                  onPress={runDiagnostics}
+                  disabled={isPrinting || loading}
+                >
+                  <AlertTriangle size={16} color={Colors.warning} />
+                  <Text style={styles.diagnosticButtonText}>Diagnostics</Text>
+                </TouchableOpacity>
+              </View>
             )}
-            
-            <TouchableOpacity
-              style={[
-                styles.printButton,
-                (!isConnected || isPrinting) && styles.printButtonDisabled,
-              ]}
-              onPress={handlePrint}
-              disabled={!isConnected || isPrinting}
-            >
-              {isPrinting ? (
-                <ActivityIndicator color={Colors.white} size="small" />
-              ) : (
-                <>
-                  <Printer size={20} color={Colors.white} />
-                  <Text style={styles.printButtonText}>Print Receipt</Text>
-                </>
-              )}
-            </TouchableOpacity>
-            
-            {isConnected && (
+
+            {receiptData && (
               <TouchableOpacity
-                style={styles.diagnosticButton}
-                onPress={runDiagnostics}
-                disabled={isPrinting}
+                style={[
+                  styles.printButton,
+                  (!isConnected || isPrinting) && styles.printButtonDisabled,
+                ]}
+                onPress={handlePrint}
+                disabled={!isConnected || isPrinting}
               >
-                <AlertTriangle size={18} color={Colors.warning} />
-                <Text style={styles.diagnosticButtonText}>Diagnostics</Text>
+                {isPrinting ? (
+                  <ActivityIndicator color={Colors.white} size="small" />
+                ) : (
+                  <>
+                    <Printer size={20} color={Colors.white} />
+                    <Text style={styles.printButtonText}>Print Receipt</Text>
+                  </>
+                )}
               </TouchableOpacity>
             )}
           </View>
@@ -760,57 +634,43 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.gray50,
     borderRadius: BorderRadius.lg,
     padding: Spacing.md,
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.sm,
   },
   statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
+    paddingRight: 88,
   },
-  statusLabel: {
-    fontSize: Typography.sm,
-    color: Colors.gray600,
-  },
-  statusConnected: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  statusTextConnected: {
-    fontSize: Typography.sm,
-    color: Colors.success,
-    fontWeight: '600',
-  },
-  statusDisconnected: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  statusTextDisconnected: {
-    fontSize: Typography.sm,
-    color: Colors.error,
-    fontWeight: '600',
-  },
-  detectedType: {
-    fontSize: Typography.xs,
-    color: Colors.gray500,
-    marginTop: Spacing.xs,
-    fontStyle: 'italic',
-  },
+  statusLabel: { fontSize: Typography.sm, color: Colors.gray600 },
+  statusConnected: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
+  statusTextConnected: { fontSize: Typography.sm, color: Colors.success, fontWeight: '600' },
+  statusDisconnected: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  statusTextDisconnected: { fontSize: Typography.sm, color: Colors.error, fontWeight: '600' },
+  detectedType: { fontSize: Typography.xs, color: Colors.gray500, marginTop: 4 },
   disconnectButton: {
     position: 'absolute',
     right: Spacing.md,
     top: Spacing.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
     backgroundColor: Colors.error + '20',
     borderRadius: BorderRadius.sm,
   },
-  disconnectText: {
-    fontSize: Typography.xs,
-    color: Colors.error,
-    fontWeight: '500',
+  disconnectText: { fontSize: Typography.xs, color: Colors.error, fontWeight: '600' },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: BorderRadius.md,
+    padding: Spacing.sm,
+    marginBottom: Spacing.sm,
   },
+  errorBannerText: { flex: 1, fontSize: Typography.xs, color: '#92400E' },
+  errorBannerAction: { fontSize: Typography.xs, fontWeight: '700', color: Colors.primary },
   settingsContainer: {
     backgroundColor: Colors.gray50,
     borderRadius: BorderRadius.lg,
@@ -823,15 +683,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 4,
   },
-  settingLabel: {
-    fontSize: Typography.sm,
-    color: Colors.gray700,
-    fontWeight: '500',
-  },
-  paperSizeButtons: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-  },
+  settingLabel: { fontSize: Typography.sm, color: Colors.gray700, fontWeight: '500' },
+  paperSizeButtons: { flexDirection: 'row', gap: Spacing.sm },
   paperSizeButton: {
     paddingHorizontal: Spacing.md,
     paddingVertical: 4,
@@ -840,78 +693,32 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.gray300,
   },
-  paperSizeActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  paperSizeText: {
-    fontSize: Typography.sm,
-    color: Colors.gray700,
-  },
-  paperSizeTextActive: {
-    color: Colors.white,
-  },
+  paperSizeActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  paperSizeText: { fontSize: Typography.sm, color: Colors.gray700 },
+  paperSizeTextActive: { color: Colors.white, fontWeight: '600' },
   diagnosticsContainer: {
     backgroundColor: Colors.gray50,
     borderRadius: BorderRadius.lg,
     padding: Spacing.md,
     marginBottom: Spacing.md,
   },
-  diagnosticsTitle: {
-    fontSize: Typography.md,
-    fontWeight: '600',
-    color: Colors.gray900,
-    marginBottom: Spacing.sm,
-  },
-  diagnosticRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 4,
-    gap: Spacing.sm,
-  },
-  diagnosticDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  diagnosticMethod: {
-    flex: 1,
-    fontSize: Typography.sm,
-    color: Colors.gray700,
-  },
-  diagnosticStatus: {
-    fontSize: Typography.sm,
-    fontWeight: '600',
-  },
-  closeDiagnosticsButton: {
-    marginTop: Spacing.sm,
-    alignSelf: 'flex-end',
-  },
-  closeDiagnosticsText: {
-    fontSize: Typography.sm,
-    color: Colors.primary,
-  },
-  deviceListContainer: {
-    flex: 1,
-  },
+  diagnosticsTitle: { fontSize: Typography.md, fontWeight: '600', color: Colors.gray900, marginBottom: 6 },
+  diagnosticRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 3, gap: 8 },
+  diagnosticDot: { width: 8, height: 8, borderRadius: 4 },
+  diagnosticMethod: { flex: 1, fontSize: Typography.sm, color: Colors.gray700 },
+  diagnosticStatus: { fontSize: Typography.sm, fontWeight: '600' },
+  closeDiagnosticsButton: { marginTop: 6, alignSelf: 'flex-end' },
+  closeDiagnosticsText: { fontSize: Typography.sm, color: Colors.primary },
+  deviceListContainer: { flex: 1 },
   deviceListHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: Spacing.sm,
   },
-  deviceListTitle: {
-    fontSize: Typography.md,
-    fontWeight: '600',
-    color: Colors.gray900,
-  },
-  deviceActions: {
-    flexDirection: 'row',
-    gap: Spacing.md,
-  },
-  deviceList: {
-    paddingBottom: Spacing.md,
-  },
+  deviceListTitle: { fontSize: Typography.md, fontWeight: '600', color: Colors.gray900 },
+  deviceActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  deviceList: { paddingBottom: Spacing.md },
   deviceItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -922,10 +729,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.gray200,
   },
-  deviceConnected: {
-    borderColor: Colors.success,
-    backgroundColor: Colors.success + '10',
-  },
+  deviceConnected: { borderColor: Colors.success, backgroundColor: Colors.success + '10' },
   deviceIcon: {
     width: 40,
     height: 40,
@@ -935,59 +739,30 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: Spacing.md,
   },
-  deviceInfo: {
-    flex: 1,
-  },
-  deviceName: {
-    fontSize: Typography.md,
-    fontWeight: '500',
-    color: Colors.gray900,
-  },
-  deviceAddress: {
-    fontSize: Typography.xs,
-    color: Colors.gray500,
-  },
+  deviceInfo: { flex: 1 },
+  deviceName: { fontSize: Typography.md, fontWeight: '600', color: Colors.gray900 },
+  deviceAddress: { fontSize: Typography.xs, color: Colors.gray500, marginTop: 2 },
+  connectHint: { fontSize: Typography.xs, fontWeight: '600', color: Colors.primary },
   connectedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     backgroundColor: Colors.success + '20',
     paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
+    paddingVertical: 3,
     borderRadius: BorderRadius.sm,
   },
-  connectedText: {
-    fontSize: Typography.xs,
-    color: Colors.success,
-    fontWeight: '500',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: Spacing['3xl'],
-  },
-  loadingText: {
-    marginTop: Spacing.md,
-    color: Colors.gray500,
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: Spacing['3xl'],
-  },
-  emptyText: {
-    fontSize: Typography.md,
-    color: Colors.gray500,
-    marginTop: Spacing.md,
-  },
+  connectedText: { fontSize: Typography.xs, color: Colors.success, fontWeight: '600' },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 32 },
+  loadingText: { marginTop: Spacing.md, color: Colors.gray500 },
+  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 24 },
+  emptyText: { fontSize: Typography.md, fontWeight: '600', color: Colors.gray700, marginTop: Spacing.md },
   emptySubtext: {
     fontSize: Typography.sm,
-    color: Colors.gray400,
+    color: Colors.gray500,
     marginTop: Spacing.xs,
     textAlign: 'center',
-    paddingHorizontal: Spacing.xl,
+    paddingHorizontal: Spacing.md,
   },
   scanButton: {
     flexDirection: 'row',
@@ -999,17 +774,15 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.lg,
     gap: Spacing.sm,
   },
-  scanButtonText: {
-    color: Colors.white,
-    fontWeight: '600',
-  },
+  scanButtonText: { color: Colors.white, fontWeight: '600' },
   footer: {
-    marginTop: Spacing.md,
-    paddingTop: Spacing.md,
+    marginTop: Spacing.sm,
+    paddingTop: Spacing.sm,
     borderTopWidth: 1,
     borderTopColor: Colors.gray200,
     gap: Spacing.sm,
   },
+  secondaryFooterRow: { flexDirection: 'row', gap: Spacing.sm },
   printButton: {
     backgroundColor: Colors.primary,
     flexDirection: 'row',
@@ -1019,14 +792,8 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.lg,
     gap: Spacing.sm,
   },
-  printButtonDisabled: {
-    opacity: 0.5,
-  },
-  printButtonText: {
-    color: Colors.white,
-    fontWeight: '600',
-    fontSize: Typography.md,
-  },
+  printButtonDisabled: { opacity: 0.5 },
+  printButtonText: { color: Colors.white, fontWeight: '600', fontSize: Typography.md },
   testButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1035,12 +802,9 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.lg,
     borderWidth: 1,
     borderColor: Colors.primary,
-    gap: Spacing.sm,
+    gap: Spacing.xs,
   },
-  testButtonText: {
-    color: Colors.primary,
-    fontWeight: '500',
-  },
+  testButtonText: { color: Colors.primary, fontWeight: '600', fontSize: Typography.sm },
   diagnosticButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1049,10 +813,7 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.lg,
     borderWidth: 1,
     borderColor: Colors.warning,
-    gap: Spacing.sm,
+    gap: Spacing.xs,
   },
-  diagnosticButtonText: {
-    color: Colors.warning,
-    fontWeight: '500',
-  },
+  diagnosticButtonText: { color: Colors.warning, fontWeight: '600', fontSize: Typography.sm },
 });

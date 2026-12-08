@@ -1381,11 +1381,12 @@ import Card from '../../../../components/ui/Card';
 import Button from '../../../../components/ui/Button';
 import EmptyState from '../../../../components/ui/EmptyState';
 import SkeletonCard from '../../../../components/ui/Skeleton';
+import PaginationBar from '../../../../components/ui/PaginationBar';
 
 const STATUS_LABELS = {
   PENDING: 'Pending', SALES_QR: 'Sales QR', PAID: 'Paid',
-  PAYMENT_QR: 'Payment QR', RELEASE_QR: 'Release QR',
-  INVOICE_QR: 'Invoice QR', COMPLETED: 'Completed',
+  PAYMENT_QR: 'Payment QR', PARTIALLY_RELEASED: 'Partially Released',
+  RELEASE_QR: 'Release QR', INVOICE_QR: 'Invoice QR', COMPLETED: 'Completed',
   CANCELLED: 'Cancelled', REFUNDED: 'Refunded',
 };
 
@@ -1394,6 +1395,7 @@ const STATUS_COLORS = {
   SALES_QR: { bg: '#DBEAFE', text: '#1E40AF' },
   PAID: { bg: '#EDE9FE', text: '#5B21B6' },
   PAYMENT_QR: { bg: '#EDE9FE', text: '#5B21B6' },
+  PARTIALLY_RELEASED: { bg: '#FEF3C7', text: '#92400E' },
   RELEASE_QR: { bg: '#FCE4EC', text: '#831843' },
   INVOICE_QR: { bg: '#F0FDF4', text: '#166534' },
   COMPLETED: { bg: '#D1FAE5', text: '#065F46' },
@@ -1407,6 +1409,8 @@ export default function TransactionsScreen() {
   const { format } = useCurrency();
 
   const [txns, setTxns] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ total: 0, pages: 1, limit: 20 });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
@@ -1432,15 +1436,16 @@ export default function TransactionsScreen() {
     const rid = ++requestIdRef.current;
     try {
       setError(null);
-      const params = {};
+      const params = { page, limit: 20 };
       if (debouncedSearch) params.search = debouncedSearch;
       if (statusFilter.length > 0) params.status = statusFilter.join(',');
       params.sort = sortBy;
-      params.limit = 30;
 
       const res = await api.get('/transactions', { params });
       if (rid === requestIdRef.current) {
         setTxns(res.data.data.transactions || []);
+        const pg = res.data.data?.pagination;
+        if (pg) setPagination({ total: pg.total || 0, pages: pg.pages || 1, limit: pg.limit || 20 });
       }
     } catch (err) {
       if (rid === requestIdRef.current) {
@@ -1450,6 +1455,10 @@ export default function TransactionsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
+  }, [page, debouncedSearch, statusFilter, sortBy]);
+
+  useEffect(() => {
+    setPage(1);
   }, [debouncedSearch, statusFilter, sortBy]);
 
   useEffect(() => {
@@ -1522,6 +1531,7 @@ export default function TransactionsScreen() {
 
   return (
     <Screen
+      scroll={false}
       header={
         <ScreenHeader
           title="Transactions"
@@ -1560,7 +1570,7 @@ export default function TransactionsScreen() {
 
       {/* Active filters chips */}
       {activeFiltersCount > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.chips, { flexGrow: 0, flexShrink: 0 }]}>
           {statusFilter.length > 0 && (
             <View style={styles.chip}>
               <Text style={styles.chipText}>
@@ -1615,6 +1625,15 @@ export default function TransactionsScreen() {
           contentContainerStyle={styles.listContent}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          }
+          ListFooterComponent={
+            <PaginationBar
+              page={page}
+              totalPages={pagination.pages}
+              total={pagination.total}
+              loading={loading}
+              onPageChange={setPage}
+            />
           }
         />
       )}

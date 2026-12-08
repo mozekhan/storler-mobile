@@ -1029,11 +1029,11 @@
 // app/(app)/(stacks)/inventory/[productId]/detail.jsx
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, TextInput, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  Package, AlertTriangle, MapPin, TrendingUp, History, Plus,
+  Package, AlertTriangle, MapPin, TrendingUp, History, Plus, Edit3, X,
 } from 'lucide-react-native';
 import { useCurrency } from '../../../../../hooks/useCurrency';
 import { formatDate } from '../../../../../utils/formatDate';
@@ -1052,6 +1052,51 @@ export default function InventoryDetailScreen() {
   const { format } = useCurrency();
   const [inv, setInv] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [locModal, setLocModal] = useState(false);
+  const [savingLoc, setSavingLoc] = useState(false);
+  const [locForm, setLocForm] = useState({ zone: '', aisle: '', shelf: '', bin: '', reorderPoint: '' });
+
+  const openLocationEditor = () => {
+    setLocForm({
+      zone: inv?.warehouseLocation?.zone || '',
+      aisle: inv?.warehouseLocation?.aisle || '',
+      shelf: inv?.warehouseLocation?.shelf || '',
+      bin: inv?.warehouseLocation?.bin || '',
+      reorderPoint: String(inv?.reorderPoint ?? 5),
+    });
+    setLocModal(true);
+  };
+
+  const handleSaveLocation = async () => {
+    if (!inv?._id) return;
+    setSavingLoc(true);
+    try {
+      const res = await api.patch(`/inventory/${inv._id}/location`, {
+        zone: locForm.zone.trim(),
+        aisle: locForm.aisle.trim(),
+        shelf: locForm.shelf.trim(),
+        bin: locForm.bin.trim(),
+        reorderPoint: locForm.reorderPoint !== '' ? Number(locForm.reorderPoint) : undefined,
+      });
+      const updated = res.data?.data;
+      setInv((prev) => ({
+        ...prev,
+        warehouseLocation: updated?.warehouseLocation || {
+          zone: locForm.zone.trim(),
+          aisle: locForm.aisle.trim(),
+          shelf: locForm.shelf.trim(),
+          bin: locForm.bin.trim(),
+        },
+        reorderPoint: updated?.reorderPoint ?? prev.reorderPoint,
+      }));
+      setLocModal(false);
+      Alert.alert('Saved', 'Warehouse location updated.');
+    } catch (err) {
+      Alert.alert('Error', err?.response?.data?.message || 'Failed to update warehouse location');
+    } finally {
+      setSavingLoc(false);
+    }
+  };
 
   useEffect(() => {
     (async () => {
@@ -1087,6 +1132,8 @@ export default function InventoryDetailScreen() {
 
   return (
     <Screen
+      scroll={false}
+      padded={false}
       header={<ScreenHeader title={inv.product?.name || 'Inventory'} showBack />}
     >
       <ScrollView contentContainerStyle={styles.content}>
@@ -1124,16 +1171,87 @@ export default function InventoryDetailScreen() {
 
         {/* Warehouse location */}
         <Card style={styles.card}>
-          <View style={styles.cardHeader}>
-            <MapPin size={18} color={colors.gray[600]} />
-            <Text style={styles.cardTitle}>Warehouse location</Text>
+          <View style={[styles.cardHeader, { justifyContent: 'space-between' }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[2] }}>
+              <MapPin size={18} color={colors.gray[600]} />
+              <Text style={styles.cardTitle}>Warehouse location</Text>
+            </View>
+            <TouchableOpacity
+              onPress={openLocationEditor}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8, borderRadius: radius.md, backgroundColor: colors.primarySoft }}
+            >
+              <Edit3 size={14} color={colors.primary} />
+              <Text style={{ fontSize: typography.size.xs, fontWeight: typography.weight.semibold, color: colors.primary }}>
+                Edit
+              </Text>
+            </TouchableOpacity>
           </View>
           <View style={styles.locationGrid}>
+            <LocationCell label="Zone" value={inv.warehouseLocation?.zone} />
             <LocationCell label="Aisle" value={inv.warehouseLocation?.aisle} />
             <LocationCell label="Shelf" value={inv.warehouseLocation?.shelf} />
             <LocationCell label="Bin" value={inv.warehouseLocation?.bin} />
           </View>
         </Card>
+
+        {/* Warehouse Location Edit Modal */}
+        <Modal visible={locModal} transparent animationType="slide" onRequestClose={() => setLocModal(false)}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'flex-end' }}
+          >
+            <View style={{ backgroundColor: colors.white, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: spacing[5] }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing[4] }}>
+                <Text style={{ fontSize: typography.size.lg, fontWeight: typography.weight.bold, color: colors.gray[900] }}>
+                  Set Warehouse Location
+                </Text>
+                <TouchableOpacity onPress={() => setLocModal(false)}>
+                  <X size={22} color={colors.gray[600]} />
+                </TouchableOpacity>
+              </View>
+
+              {[
+                { key: 'zone', label: 'Zone', placeholder: 'e.g. Zone A, Cold Storage' },
+                { key: 'aisle', label: 'Aisle', placeholder: 'e.g. Aisle 02' },
+                { key: 'shelf', label: 'Shelf / Rack', placeholder: 'e.g. Shelf 3' },
+                { key: 'bin', label: 'Bin / Slot', placeholder: 'e.g. Bin B12' },
+                { key: 'reorderPoint', label: 'Reorder Point (Low Stock Alert)', placeholder: 'e.g. 10', numeric: true },
+              ].map((f) => (
+                <View key={f.key} style={{ marginBottom: spacing[3] }}>
+                  <Text style={{ fontSize: typography.size.xs, fontWeight: typography.weight.semibold, color: colors.gray[700], marginBottom: 4 }}>
+                    {f.label}
+                  </Text>
+                  <TextInput
+                    style={{
+                      backgroundColor: colors.gray[50],
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      borderRadius: radius.md,
+                      paddingHorizontal: spacing[3],
+                      paddingVertical: spacing[2] + 2,
+                      fontSize: typography.size.md,
+                      color: colors.gray[900],
+                    }}
+                    value={locForm[f.key]}
+                    onChangeText={(v) => setLocForm((prev) => ({ ...prev, [f.key]: v }))}
+                    placeholder={f.placeholder}
+                    placeholderTextColor={colors.gray[400]}
+                    keyboardType={f.numeric ? 'number-pad' : 'default'}
+                  />
+                </View>
+              ))}
+
+              <View style={{ flexDirection: 'row', gap: spacing[3], marginTop: spacing[2] }}>
+                <Button variant="secondary" style={{ flex: 1 }} onPress={() => setLocModal(false)}>
+                  Cancel
+                </Button>
+                <Button variant="primary" style={{ flex: 1 }} loading={savingLoc} onPress={handleSaveLocation}>
+                  Save Location
+                </Button>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
 
         {/* Recent movements */}
         <Card style={styles.card}>

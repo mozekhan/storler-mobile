@@ -1391,12 +1391,15 @@ import Card from '../../../../components/ui/Card';
 import EmptyState from '../../../../components/ui/EmptyState';
 import Button from '../../../../components/ui/Button';
 import SkeletonCard from '../../../../components/ui/Skeleton';
+import PaginationBar from '../../../../components/ui/PaginationBar';
 
 export default function InventoryScreen() {
   const router = useRouter();
   const { activeBusiness } = useBusiness();
   const { format } = useCurrency();
   const [items, setItems] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ total: 0, pages: 1, limit: 20 });
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -1407,19 +1410,25 @@ export default function InventoryScreen() {
   const load = useCallback(async () => {
     try {
       setError(null);
-      const params = { limit: 100 };
+      const params = { page, limit: 20 };
       if (search) params.search = search;
       if (filter === 'low') params.lowStock = 'true';
       if (filter === 'out') params.outOfStock = 'true';
       const res = await api.get('/inventory', { params });
       setItems(res.data.data.inventory || []);
       setStats(res.data.data.stats || null);
+      const pg = res.data.data?.pagination;
+      if (pg) setPagination({ total: pg.total || 0, pages: pg.pages || 1, limit: pg.limit || 20 });
     } catch (err) {
       setError(err?.response?.data?.message || 'Failed to load inventory');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
+  }, [page, search, filter]);
+
+  useEffect(() => {
+    setPage(1);
   }, [search, filter]);
 
   useEffect(() => {
@@ -1443,7 +1452,7 @@ export default function InventoryScreen() {
     return (
       <TouchableOpacity
         style={[styles.card, shadows.sm]}
-        onPress={() => router.push(`/inventory/${item.productId?._id || item.productId}`)}
+        onPress={() => router.push(`/inventory/${item.productId?._id || item.productId}/detail`)}
         activeOpacity={0.7}
       >
         <View style={styles.row}>
@@ -1472,7 +1481,7 @@ export default function InventoryScreen() {
   };
 
   return (
-    <Screen header={<ScreenHeader title="Inventory" showBack />}>
+    <Screen scroll={false} padded={false} header={<ScreenHeader title="Inventory" showBack />}>
       {/* Stats cards */}
       {stats && (
         <View style={styles.statsRow}>
@@ -1528,6 +1537,15 @@ export default function InventoryScreen() {
           renderItem={renderItem}
           contentContainerStyle={styles.list}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          ListFooterComponent={
+            <PaginationBar
+              page={page}
+              totalPages={pagination.pages}
+              total={pagination.total}
+              loading={loading}
+              onPageChange={setPage}
+            />
+          }
           ListEmptyComponent={
             error ? (
               <EmptyState
@@ -1569,6 +1587,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing[2],
     paddingHorizontal: spacing[4],
+    marginTop: spacing[3],
     marginBottom: spacing[3],
   },
   statBox: {

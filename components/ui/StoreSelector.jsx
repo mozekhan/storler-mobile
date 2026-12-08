@@ -1,255 +1,4 @@
-// import React, { useState } from "react";
-// import {
-//   View,
-//   Text,
-//   TouchableOpacity,
-//   ActivityIndicator,
-//   Modal,
-//   Alert,
-//   StyleSheet,
-//   FlatList,
-// } from "react-native";
-// import { Store, ChevronDown, Check } from "lucide-react-native";
-// import { useAuth } from "../../hooks/useAuth";
-// import {
-//   Colors,
-//   Spacing,
-//   Typography,
-//   BorderRadius,
-//   Shadows,
-// } from "../../constants/theme";
-
-// export default function StoreSelector() {
-//   const { user, currentStore, accessibleStores, switchStore } = useAuth();
-
-//   console.log("User:", user);
-//   console.log("Current Store:", currentStore);
-//   console.log("Accessible Stores:", accessibleStores);
-
-//   const [modalVisible, setModalVisible] = useState(false);
-//   const [switching, setSwitching] = useState(false);
-
-//   // Only show if user has multiple stores or is super admin
-//   if (user?.role !== "SUPER_ADMIN" && accessibleStores?.length <= 1) {
-//     return null;
-//   }
-
-//   const handleStoreSelect = async (storeId) => {
-//     if (storeId === currentStore?._id) {
-//       setModalVisible(false);
-//       return;
-//     }
-
-//     setSwitching(true);
-//     try {
-//       const result = await switchStore(storeId);
-//       if (result.success) {
-//         setModalVisible(false);
-//       } else {
-//         Alert.alert("Error", result.error || "Failed to switch store");
-//       }
-//     } catch (error) {
-//       Alert.alert("Error", "Failed to switch store");
-//     } finally {
-//       setSwitching(false);
-//     }
-//   };
-
-//   const renderStoreItem = ({ item }) => {
-//     const isSelected = item._id === currentStore?._id;
-//     return (
-//       <TouchableOpacity
-//         style={[styles.storeItem, isSelected && styles.storeItemSelected]}
-//         onPress={() => handleStoreSelect(item._id)}
-//         disabled={switching}
-//       >
-//         <View style={styles.storeItemLeft}>
-//           <Store
-//             size={20}
-//             color={isSelected ? Colors.primary : Colors.gray500}
-//           />
-//           <View style={styles.storeItemInfo}>
-//             <Text
-//               style={[
-//                 styles.storeItemName,
-//                 isSelected && styles.storeItemNameSelected,
-//               ]}
-//             >
-//               {item.name}
-//             </Text>
-//             <Text style={styles.storeItemCode}>Code: {item.code}</Text>
-//           </View>
-//         </View>
-//         {isSelected && <Check size={20} color={Colors.primary} />}
-//       </TouchableOpacity>
-//     );
-//   };
-
-//   return (
-//     <>
-//       <TouchableOpacity
-//         style={styles.selectorButton}
-//         onPress={() => setModalVisible(true)}
-//       >
-//         <Store size={18} color={Colors.gray600} />
-//         <Text style={styles.selectorText} numberOfLines={1}>
-//           {currentStore?.name || "Select Store"}
-//         </Text>
-//         <ChevronDown size={18} color={Colors.gray400} />
-//       </TouchableOpacity>
-
-//       <Modal
-//         visible={modalVisible}
-//         transparent={true}
-//         animationType="slide"
-//         onRequestClose={() => setModalVisible(false)}
-//       >
-//         <View style={styles.modalOverlay}>
-//           <View style={styles.modalContent}>
-//             <View style={styles.modalHeader}>
-//               <Text style={styles.modalTitle}>Switch Store</Text>
-//               <TouchableOpacity onPress={() => setModalVisible(false)}>
-//                 <Text style={styles.modalClose}>Close</Text>
-//               </TouchableOpacity>
-//             </View>
-
-//             <FlatList
-//               data={accessibleStores}
-//               keyExtractor={(item) => item._id}
-//               renderItem={renderStoreItem}
-//               contentContainerStyle={styles.storeList}
-//               ListEmptyComponent={() => (
-//                 <Text style={styles.emptyText}>No stores available</Text>
-//               )}
-//             />
-
-//             {switching && (
-//               <View style={styles.loadingOverlay}>
-//                 <ActivityIndicator size="large" color={Colors.primary} />
-//               </View>
-//             )}
-//           </View>
-//         </View>
-//       </Modal>
-//     </>
-//   );
-// }
-
-// const styles = StyleSheet.create({
-//   selectorButton: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     backgroundColor: Colors.gray100,
-//     paddingHorizontal: Spacing.md,
-//     paddingVertical: Spacing.sm,
-//     borderRadius: BorderRadius.lg,
-//     marginHorizontal: Spacing.sm,
-//   },
-//   selectorText: {
-//     fontSize: Typography.sm,
-//     color: Colors.gray700,
-//     marginHorizontal: Spacing.sm,
-//     maxWidth: 150,
-//   },
-//   modalOverlay: {
-//     flex: 1,
-//     backgroundColor: "rgba(0,0,0,0.5)",
-//     justifyContent: "flex-end",
-//   },
-//   modalContent: {
-//     backgroundColor: Colors.white,
-//     borderTopLeftRadius: BorderRadius["3xl"],
-//     borderTopRightRadius: BorderRadius["3xl"],
-//     maxHeight: "70%",
-//     minHeight: 200,
-//   },
-//   modalHeader: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//     padding: Spacing.md,
-//     borderBottomWidth: 1,
-//     borderBottomColor: Colors.gray200,
-//   },
-//   modalTitle: {
-//     fontSize: Typography.lg,
-//     fontWeight: "600",
-//     color: Colors.gray900,
-//   },
-//   modalClose: {
-//     color: Colors.primary,
-//     fontWeight: "500",
-//   },
-//   storeList: {
-//     padding: Spacing.md,
-//   },
-//   storeItem: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     justifyContent: "space-between",
-//     paddingVertical: Spacing.md,
-//     paddingHorizontal: Spacing.sm,
-//     borderBottomWidth: 1,
-//     borderBottomColor: Colors.gray100,
-//   },
-//   storeItemSelected: {
-//     backgroundColor: Colors.primary + "05",
-//   },
-//   storeItemLeft: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     flex: 1,
-//   },
-//   storeItemInfo: {
-//     marginLeft: Spacing.md,
-//     flex: 1,
-//   },
-//   storeItemName: {
-//     fontSize: Typography.md,
-//     fontWeight: "500",
-//     color: Colors.gray900,
-//   },
-//   storeItemNameSelected: {
-//     color: Colors.primary,
-//   },
-//   storeItemCode: {
-//     fontSize: Typography.xs,
-//     color: Colors.gray500,
-//   },
-//   emptyText: {
-//     textAlign: "center",
-//     color: Colors.gray500,
-//     paddingVertical: Spacing["2xl"],
-//   },
-//   loadingOverlay: {
-//     position: "absolute",
-//     top: 0,
-//     left: 0,
-//     right: 0,
-//     bottom: 0,
-//     backgroundColor: "rgba(255,255,255,0.7)",
-//     alignItems: "center",
-//     justifyContent: "center",
-//   },
-// });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -259,98 +8,309 @@ import {
   Alert,
   StyleSheet,
   FlatList,
-} from "react-native";
-import { Store, ChevronDown, Check } from "lucide-react-native";
-import { useAuth } from "../../hooks/useAuth";
-import { Colors, Spacing, Typography, BorderRadius, Shadows } from "../../constants/theme";
+  TextInput,
+  Animated,
+  Pressable,
+  Dimensions,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
+import {
+  Store,
+  ChevronDown,
+  Check,
+  X,
+  Search,
+  MapPin,
+  Building2,
+} from 'lucide-react-native';
+import { useAuth } from '../../hooks/useAuth';
+import { colors, spacing, typography, radius, shadows } from '../../constants/tokens';
+
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export default function StoreSelector() {
   const { user, currentStore, accessibleStores, switchStore } = useAuth();
+  const insets = useSafeAreaInsets();
 
   const [modalVisible, setModalVisible] = useState(false);
-  const [switching, setSwitching] = useState(false);
+  const [switchingId, setSwitchingId] = useState(null);
+  const [search, setSearch] = useState('');
 
-  if (user?.role !== "SUPER_ADMIN" && accessibleStores?.length <= 1) {
+  const backdropAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+
+  const storesList = Array.isArray(accessibleStores) ? accessibleStores : [];
+
+  const filteredStores = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return storesList;
+    return storesList.filter(
+      (s) =>
+        String(s?.name || '').toLowerCase().includes(q) ||
+        String(s?.code || '').toLowerCase().includes(q) ||
+        String(s?.address?.city || '').toLowerCase().includes(q),
+    );
+  }, [storesList, search]);
+
+  useEffect(() => {
+    if (modalVisible) {
+      backdropAnim.setValue(0);
+      slideAnim.setValue(320);
+      Animated.parallel([
+        Animated.timing(backdropAnim, {
+          toValue: 1,
+          duration: 220,
+          useNativeDriver: true,
+        }),
+        Animated.spring(slideAnim, {
+          toValue: 0,
+          speed: 18,
+          bounciness: 4,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+  }, [modalVisible, backdropAnim, slideAnim]);
+
+  if (user?.role !== 'SUPER_ADMIN' && storesList.length <= 1) {
     return null;
   }
 
-  const handleStoreSelect = async (storeId) => {
-    if (storeId === currentStore?._id) {
+  const closeModal = () => {
+    if (switchingId) return;
+    Animated.parallel([
+      Animated.timing(backdropAnim, {
+        toValue: 0,
+        duration: 160,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 320,
+        duration: 180,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
       setModalVisible(false);
+      setSearch('');
+    });
+  };
+
+  const handleStoreSelect = async (storeId) => {
+    if (switchingId) return;
+    if (storeId === currentStore?._id) {
+      closeModal();
       return;
     }
 
-    setSwitching(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setSwitchingId(storeId);
     try {
       const result = await switchStore(storeId);
-      if (result.success) {
-        setModalVisible(false);
+      if (result?.success) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        setSwitchingId(null);
+        closeModal();
       } else {
-        Alert.alert("Error", result.error || "Failed to switch store");
+        setSwitchingId(null);
+        Alert.alert('Switch Store Failed', result?.error || 'Could not switch store.');
       }
     } catch (error) {
-      Alert.alert("Error", "Failed to switch store");
-    } finally {
-      setSwitching(false);
+      setSwitchingId(null);
+      Alert.alert('Switch Store Failed', error?.message || 'Could not switch store.');
     }
+  };
+
+  const formatLocation = (store) => {
+    const addr = store?.address;
+    if (!addr) return null;
+    if (typeof addr === 'string') return addr;
+    return [addr.city, addr.state].filter(Boolean).join(', ') || addr.street || null;
   };
 
   const renderStoreItem = ({ item }) => {
     const isSelected = item._id === currentStore?._id;
+    const isSwitchingThis = switchingId === item._id;
+    const location = formatLocation(item);
+
     return (
       <TouchableOpacity
-        style={[styles.storeItem, isSelected && styles.storeItemSelected]}
+        style={[
+          styles.storeCard,
+          isSelected && styles.storeCardSelected,
+          switchingId && !isSwitchingThis && { opacity: 0.55 },
+        ]}
         onPress={() => handleStoreSelect(item._id)}
-        disabled={switching}
+        disabled={Boolean(switchingId)}
+        activeOpacity={0.78}
       >
-        <View style={styles.storeItemLeft}>
-          <Store size={20} color={isSelected ? Colors.primary : Colors.gray500} />
-          <View style={styles.storeItemInfo}>
-            <Text style={[styles.storeItemName, isSelected && styles.storeItemNameSelected]}>
+        <View
+          style={[
+            styles.storeIconWrap,
+            isSelected ? styles.storeIconWrapActive : styles.storeIconWrapIdle,
+          ]}
+        >
+          <Store size={19} color={isSelected ? '#FFFFFF' : colors.primary} />
+        </View>
+
+        <View style={styles.storeInfo}>
+          <View style={styles.storeNameRow}>
+            <Text
+              style={[styles.storeName, isSelected && styles.storeNameSelected]}
+              numberOfLines={1}
+            >
               {item.name}
             </Text>
-            <Text style={styles.storeItemCode}>Code: {item.code}</Text>
+            {isSelected && (
+              <View style={styles.activeBadge}>
+                <Text style={styles.activeBadgeText}>Active</Text>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.storeMetaRow}>
+            {item.code ? (
+              <View style={styles.codePill}>
+                <Text style={styles.codeText}>{item.code}</Text>
+              </View>
+            ) : null}
+            {location ? (
+              <View style={styles.locRow}>
+                <MapPin size={11} color={colors.gray[400]} />
+                <Text style={styles.locText} numberOfLines={1}>
+                  {location}
+                </Text>
+              </View>
+            ) : null}
           </View>
         </View>
-        {isSelected && <Check size={20} color={Colors.primary} />}
+
+        <View style={styles.storeTrailing}>
+          {isSwitchingThis ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : isSelected ? (
+            <View style={styles.checkCircle}>
+              <Check size={14} color="#FFFFFF" strokeWidth={3} />
+            </View>
+          ) : (
+            <View style={styles.uncheckedCircle} />
+          )}
+        </View>
       </TouchableOpacity>
     );
   };
 
   return (
     <>
-      <TouchableOpacity style={styles.selectorButton} onPress={() => setModalVisible(true)}>
-        <Store size={18} color={Colors.gray600} />
+      <TouchableOpacity
+        style={styles.selectorButton}
+        onPress={() => {
+          Haptics.selectionAsync().catch(() => {});
+          setModalVisible(true);
+        }}
+        activeOpacity={0.78}
+      >
+        <View style={styles.selectorIconDot}>
+          <Store size={14} color={colors.primary} />
+        </View>
         <Text style={styles.selectorText} numberOfLines={1}>
-          {currentStore?.name || "Select Store"}
+          {currentStore?.name || 'Select Store'}
         </Text>
-        <ChevronDown size={18} color={Colors.gray400} />
+        <ChevronDown size={15} color={colors.primary} />
       </TouchableOpacity>
 
-      <Modal visible={modalVisible} transparent={true} animationType="slide" onRequestClose={() => setModalVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Switch Store</Text>
-              <TouchableOpacity onPress={() => setModalVisible(false)}>
-                <Text style={styles.modalClose}>Close</Text>
+      <Modal
+        visible={modalVisible}
+        transparent
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={closeModal}
+      >
+        <View style={styles.modalRoot}>
+          <Animated.View style={[styles.backdrop, { opacity: backdropAnim }]}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={closeModal} />
+          </Animated.View>
+
+          <Animated.View
+            style={[
+              styles.sheet,
+              {
+                paddingBottom: Math.max(insets.bottom, 16) + 8,
+                transform: [{ translateY: slideAnim }],
+              },
+            ]}
+          >
+            <View style={styles.handle} />
+
+            {/* Header */}
+            <View style={styles.sheetHeader}>
+              <View style={styles.headerTitleGroup}>
+                <View style={styles.headerBadgeIcon}>
+                  <Building2 size={18} color="#FFFFFF" />
+                </View>
+                <View>
+                  <Text style={styles.modalTitle}>Switch Store</Text>
+                  <Text style={styles.modalSubtitle}>
+                    {storesList.length} branch{storesList.length === 1 ? '' : 'es'} available
+                  </Text>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                onPress={closeModal}
+                disabled={Boolean(switchingId)}
+                style={styles.closeBtn}
+                accessibilityLabel="Close switch store modal"
+              >
+                <X size={18} color={colors.gray[600]} />
               </TouchableOpacity>
             </View>
 
+            {/* Search bar when user has 4+ stores */}
+            {storesList.length >= 4 && (
+              <View style={styles.searchWrap}>
+                <Search size={16} color={colors.gray[400]} />
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder="Search store by name, code or city..."
+                  placeholderTextColor={colors.gray[400]}
+                  value={search}
+                  onChangeText={setSearch}
+                  returnKeyType="search"
+                />
+                {search.length > 0 && (
+                  <TouchableOpacity onPress={() => setSearch('')}>
+                    <X size={15} color={colors.gray[400]} />
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+
+            {/* Stores list */}
             <FlatList
-              data={accessibleStores}
+              data={filteredStores}
               keyExtractor={(item) => item._id}
               renderItem={renderStoreItem}
               contentContainerStyle={styles.storeList}
-              ListEmptyComponent={() => <Text style={styles.emptyText}>No stores available</Text>}
+              showsVerticalScrollIndicator={false}
+              ListEmptyComponent={() => (
+                <View style={styles.emptyWrap}>
+                  <Store size={30} color={colors.gray[300]} />
+                  <Text style={styles.emptyText}>
+                    {search ? 'No matching stores found' : 'No stores available'}
+                  </Text>
+                </View>
+              )}
             />
 
-            {switching && (
-              <View style={styles.loadingOverlay}>
-                <ActivityIndicator size="large" color={Colors.primary} />
+            {/* Switching banner */}
+            {Boolean(switchingId) && (
+              <View style={styles.switchingBanner}>
+                <ActivityIndicator size="small" color={colors.primary} />
+                <Text style={styles.switchingText}>Switching store workspace...</Text>
               </View>
             )}
-          </View>
+          </Animated.View>
         </View>
       </Modal>
     </>
@@ -359,98 +319,249 @@ export default function StoreSelector() {
 
 const styles = StyleSheet.create({
   selectorButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.gray100,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: BorderRadius.lg,
-    marginHorizontal: Spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primarySoft,
+    paddingLeft: 8,
+    paddingRight: 10,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.primary + '25',
+    gap: 6,
+  },
+  selectorIconDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   selectorText: {
-    fontSize: Typography.sm,
-    color: Colors.gray700,
-    marginHorizontal: Spacing.sm,
-    maxWidth: 150,
+    fontSize: typography.size.sm,
+    fontWeight: typography.weight.bold,
+    color: colors.primaryDark || colors.primary,
+    maxWidth: 145,
   },
-  modalOverlay: {
+
+  modalRoot: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "flex-end",
+    justifyContent: 'flex-end',
   },
-  modalContent: {
-    backgroundColor: Colors.white,
-    borderTopLeftRadius: BorderRadius["3xl"],
-    borderTopRightRadius: BorderRadius["3xl"],
-    maxHeight: "70%",
-    minHeight: 200,
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(15, 23, 42, 0.52)',
   },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    padding: Spacing.md,
+  sheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    maxHeight: '78%',
+    minHeight: 240,
+    ...shadows.lg,
+  },
+  handle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.gray[300],
+    marginTop: 10,
+    marginBottom: 8,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[3],
     borderBottomWidth: 1,
-    borderBottomColor: Colors.gray200,
+    borderBottomColor: colors.gray[100],
+  },
+  headerTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  headerBadgeIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   modalTitle: {
-    fontSize: Typography.lg,
-    fontWeight: "600",
-    color: Colors.gray900,
+    fontSize: typography.size.lg,
+    fontWeight: typography.weight.bold,
+    color: colors.gray[900],
   },
-  modalClose: {
-    color: Colors.primary,
-    fontWeight: "500",
+  modalSubtitle: {
+    fontSize: typography.size.xs,
+    color: colors.gray[500],
+    marginTop: 1,
   },
+  closeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.gray[100],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.gray[50],
+    borderWidth: 1,
+    borderColor: colors.gray[200],
+    borderRadius: radius.lg,
+    marginHorizontal: spacing[4],
+    marginTop: spacing[3],
+    paddingHorizontal: 12,
+    height: 42,
+    gap: 8,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: typography.size.sm,
+    color: colors.gray[900],
+  },
+
   storeList: {
-    padding: Spacing.md,
+    paddingHorizontal: spacing[4],
+    paddingTop: spacing[3],
+    paddingBottom: spacing[2],
+    gap: 10,
   },
-  storeItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.gray100,
+  storeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 13,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: colors.gray[100],
+    backgroundColor: '#FFFFFF',
+    gap: 12,
   },
-  storeItemSelected: {
-    backgroundColor: Colors.primary + "05",
+  storeCardSelected: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft + '60',
   },
-  storeItemLeft: {
-    flexDirection: "row",
-    alignItems: "center",
+  storeIconWrap: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  storeIconWrapActive: {
+    backgroundColor: colors.primary,
+  },
+  storeIconWrapIdle: {
+    backgroundColor: colors.primarySoft,
+  },
+  storeInfo: {
     flex: 1,
   },
-  storeItemInfo: {
-    marginLeft: Spacing.md,
+  storeNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  storeName: {
+    fontSize: typography.size.md,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
+    flexShrink: 1,
+  },
+  storeNameSelected: {
+    color: colors.primary,
+    fontWeight: typography.weight.bold,
+  },
+  activeBadge: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radius.full,
+  },
+  activeBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: typography.weight.bold,
+  },
+  storeMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  codePill: {
+    backgroundColor: colors.gray[100],
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  codeText: {
+    fontSize: 11,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[600],
+  },
+  locRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
     flex: 1,
   },
-  storeItemName: {
-    fontSize: Typography.md,
-    fontWeight: "500",
-    color: Colors.gray900,
+  locText: {
+    fontSize: 11,
+    color: colors.gray[500],
   },
-  storeItemNameSelected: {
-    color: Colors.primary,
+  storeTrailing: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 26,
   },
-  storeItemCode: {
-    fontSize: Typography.xs,
-    color: Colors.gray500,
+  checkCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  uncheckedCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: colors.gray[300],
+  },
+  emptyWrap: {
+    alignItems: 'center',
+    paddingVertical: 32,
+    gap: 8,
   },
   emptyText: {
-    textAlign: "center",
-    color: Colors.gray500,
-    paddingVertical: Spacing["2xl"],
+    color: colors.gray[500],
+    fontSize: typography.size.sm,
   },
-  loadingOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(255,255,255,0.7)",
-    alignItems: "center",
-    justifyContent: "center",
+  switchingBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginHorizontal: spacing[4],
+    marginTop: spacing[2],
+    paddingVertical: 10,
+    borderRadius: radius.lg,
+    backgroundColor: colors.primarySoft,
+  },
+  switchingText: {
+    fontSize: typography.size.xs,
+    fontWeight: typography.weight.semibold,
+    color: colors.primary,
   },
 });

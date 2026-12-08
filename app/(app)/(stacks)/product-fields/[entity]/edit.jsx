@@ -44,6 +44,7 @@ export default function FieldEditScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [existingFields, setExistingFields] = useState([]);
+  const [isSystemField, setIsSystemField] = useState(false);
   const [form, setForm] = useState({
     key: '',
     label: '',
@@ -64,6 +65,7 @@ export default function FieldEditScreen() {
         if (isEdit) {
           const f = fields.find((x) => x.key === key);
           if (f) {
+            setIsSystemField(Boolean(f.isSystem));
             setForm({
               key: f.key,
               label: f.label,
@@ -82,8 +84,8 @@ export default function FieldEditScreen() {
         } else {
           setForm((prev) => ({ ...prev, order: fields.length + 1 }));
         }
-      } catch {
-        Alert.alert('Error', 'Failed to load field config');
+      } catch (err) {
+        Alert.alert('Error', err.response?.data?.message || 'Failed to load field config');
       } finally {
         setLoading(false);
       }
@@ -93,7 +95,7 @@ export default function FieldEditScreen() {
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   const save = async () => {
-    if (!form.label.trim()) return Alert.alert('Error', 'Label is required');
+    if (!form.label.trim()) return Alert.alert('Error', 'Field label is required');
 
     const finalKey = isEdit
       ? key
@@ -107,7 +109,7 @@ export default function FieldEditScreen() {
     if (!/^[a-z][a-z0-9_]*$/.test(finalKey)) {
       return Alert.alert(
         'Invalid key',
-        'Field key must start with a letter and contain only lowercase letters, numbers, and underscores',
+        'Field key must start with a letter and contain only lowercase letters, numbers, and underscores (e.g. wholesale_price)',
       );
     }
 
@@ -127,7 +129,7 @@ export default function FieldEditScreen() {
         ? form.optionsText.split(',').map((s) => s.trim()).filter(Boolean)
         : [],
       description: form.description,
-      isSystem: false,
+      isSystem: isSystemField,
     };
 
     if (['select', 'multiselect'].includes(form.type) && fieldData.options.length === 0) {
@@ -166,25 +168,38 @@ export default function FieldEditScreen() {
     >
       <ScrollView contentContainerStyle={styles.content}>
         <Input
-          label="Label *"
+          label="Field Label *"
           value={form.label}
           onChangeText={(v) => set('label', v)}
-          placeholder="e.g. Size, Color, Batch Number"
+          placeholder={
+            isPricing
+              ? 'Display name shown on product pricing (e.g. Wholesale Price, Distributor Rate, VIP Price)'
+              : 'Display name shown on product form (e.g. Brand, Size, Expiry Date, Batch Number)'
+          }
+          helperText={
+            isPricing
+              ? 'Name of this price tier as staff will see it when adding or editing products'
+              : 'Human-readable field name shown to staff when adding or editing products'
+          }
           autoCapitalize="words"
         />
 
         {!isEdit && (
           <Input
-            label="Key"
+            label="Internal Field Key"
             value={form.key}
             onChangeText={(v) => set('key', v.toLowerCase())}
-            placeholder="Auto-generated from label"
+            placeholder={
+              isPricing
+                ? 'Unique identifier, auto-filled from label (e.g. wholesale_price)'
+                : 'Unique identifier, auto-filled from label (e.g. batch_number)'
+            }
             autoCapitalize="none"
-            helperText="Lowercase letters, numbers, underscores only"
+            helperText="Leave blank to auto-generate. Lowercase letters, numbers, and underscores only."
           />
         )}
 
-        <Text style={styles.label}>Type</Text>
+        <Text style={styles.label}>Data Type (format of value this field stores)</Text>
         <View style={styles.chipGrid}>
           {fieldTypes.map((t) => (
             <TouchableOpacity
@@ -202,11 +217,11 @@ export default function FieldEditScreen() {
         {['select', 'multiselect'].includes(form.type) && (
           <View style={{ marginTop: spacing[4] }}>
             <Input
-              label="Options *"
+              label="Dropdown Options *"
               value={form.optionsText}
               onChangeText={(v) => set('optionsText', v)}
-              placeholder="Small, Medium, Large"
-              helperText="Comma-separated values"
+              placeholder="List each selectable choice separated by commas (e.g. Small, Medium, Large, XL)"
+              helperText="Separate choices with commas. Staff will pick from these options."
             />
           </View>
         )}
@@ -214,7 +229,11 @@ export default function FieldEditScreen() {
         <View style={styles.switchRow}>
           <View>
             <Text style={styles.switchLabel}>Required</Text>
-            <Text style={styles.switchHint}>Users must fill this when creating a product</Text>
+            <Text style={styles.switchHint}>
+              {isPricing
+                ? 'Staff must enter this price tier before saving a product'
+                : 'Staff must fill this attribute before saving a product'}
+            </Text>
           </View>
           <Switch value={form.required} onValueChange={(v) => set('required', v)} />
         </View>
@@ -222,16 +241,21 @@ export default function FieldEditScreen() {
         <View style={styles.switchRow}>
           <View>
             <Text style={styles.switchLabel}>Visible</Text>
-            <Text style={styles.switchHint}>Show this field in forms</Text>
+            <Text style={styles.switchHint}>Show this field in product forms and detail views</Text>
           </View>
           <Switch value={form.visible} onValueChange={(v) => set('visible', v)} />
         </View>
 
         <Input
-          label="Description"
+          label="Helper Description / Placeholder Hint"
           value={form.description}
           onChangeText={(v) => set('description', v)}
-          placeholder="Optional hint shown under the field"
+          placeholder={
+            isPricing
+              ? 'Explain when to use this price (e.g. Minimum 10 cartons wholesale rate)'
+              : 'Explain what staff should enter here (e.g. Manufacturer batch code printed on box)'
+          }
+          helperText="Displayed under the input on the product form to guide staff"
           multiline
           numberOfLines={2}
         />

@@ -1,6 +1,6 @@
 // components/ui/Card.jsx
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useRef } from 'react';
+import { View, Text, StyleSheet, Pressable, Animated } from 'react-native';
 import { colors, spacing, radius, typography, shadows } from '../../constants/tokens';
 
 export default function Card({
@@ -10,20 +10,59 @@ export default function Card({
   elevated = true,
   style,
 }) {
-  const Container = onPress ? TouchableOpacity : View;
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  if (!onPress) {
+    return (
+      <View
+        style={[
+          styles.card,
+          padded && styles.padded,
+          elevated && styles.elevated,
+          style,
+        ]}
+      >
+        {children}
+      </View>
+    );
+  }
+
+  const handlePressIn = () => {
+    Animated.spring(scaleAnim, {
+      toValue: 0.985,
+      useNativeDriver: true,
+      speed: 35,
+      bounciness: 0,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(scaleAnim, {
+      toValue: 1,
+      useNativeDriver: true,
+      speed: 28,
+      bounciness: 4,
+    }).start();
+  };
+
   return (
-    <Container
-      style={[
-        styles.card,
-        padded && styles.padded,
-        elevated && styles.elevated,
-        style,
-      ]}
+    <Pressable
       onPress={onPress}
-      activeOpacity={0.8}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
     >
-      {children}
-    </Container>
+      <Animated.View
+        style={[
+          styles.card,
+          padded && styles.padded,
+          elevated && styles.elevated,
+          { transform: [{ scale: scaleAnim }] },
+          style,
+        ]}
+      >
+        {children}
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -37,8 +76,11 @@ Card.Subtitle = function CardSubtitle({ children, style }) {
 
 const styles = StyleSheet.create({
   card: {
+    width: '100%',
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.gray[100],
     overflow: 'hidden',
   },
   padded: { padding: spacing[4] },

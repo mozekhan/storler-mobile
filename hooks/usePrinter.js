@@ -1,89 +1,3 @@
-// import { useEffect, useState, useCallback } from 'react';
-// import PrinterService from '../services/printer'; // adjust path per screen location
-
-// export default function usePrinter() {
-//   const [isPrinterConnected, setIsPrinterConnected] = useState(false);
-//   const [printerDevice, setPrinterDevice] = useState(null);
-//   const [modalVisible, setModalVisible] = useState(false);
-//   const [receiptData, setReceiptData] = useState(null);
-//   const [receiptType, setReceiptType] = useState('SALES');
-
-//   useEffect(() => {
-//     const status = PrinterService.getConnectionStatus();
-//     setIsPrinterConnected(status.connected);
-//     if (status.connected) setPrinterDevice(status.device);
-
-//     // addConnectionListener returns an unsubscribe function - always capture
-//     // and call it. (PrinterService has no removeConnectionListener().)
-//     const unsubscribe = PrinterService.addConnectionListener(({ connected, device }) => {
-//       setIsPrinterConnected(connected);
-//       setPrinterDevice(device);
-//     });
-
-//     return () => {
-//       if (typeof unsubscribe === 'function') unsubscribe();
-//     };
-//   }, []);
-
-//   const print = useCallback((data, type = 'SALES') => {
-//     setReceiptData(data);
-//     setReceiptType(type);
-//     setModalVisible(true);
-//   }, []);
-
-//   const closeModal = useCallback(() => {
-//     setModalVisible(false);
-//     setReceiptData(null);
-//   }, []);
-
-//   return {
-//     isPrinterConnected,
-//     printerDevice,
-//     print, // print(receiptData, 'SALES' | 'PAYMENT' | 'RELEASE' | 'INVOICE')
-//     // Spread directly onto <BluetoothPrinterModal {...modalProps} />
-//     modalProps: {
-//       visible: modalVisible,
-//       onClose: closeModal,
-//       receiptData,
-//       receiptType,
-//       onPrintComplete: closeModal,
-//     },
-//   };
-// }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // hooks/usePrinter.js
 import { useState, useEffect, useCallback } from 'react';
 import { Alert } from 'react-native';
@@ -94,14 +8,17 @@ export const usePrinter = () => {
   const [printerDevice, setPrinterDevice] = useState(null);
   const [printerModalVisible, setPrinterModalVisible] = useState(false);
   const [printReceiptData, setPrintReceiptData] = useState(null);
+  const [printReceiptType, setPrintReceiptType] = useState('SALES');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    checkPrinterStatus();
+    const status = PrinterService.getConnectionStatus();
+    setIsPrinterConnected(status.connected);
+    setPrinterDevice(status.device || null);
 
     const unsubscribe = PrinterService.addConnectionListener?.(({ connected, device }) => {
-      setIsPrinterConnected(connected);
-      setPrinterDevice(device);
+      setIsPrinterConnected(Boolean(connected));
+      setPrinterDevice(device || null);
     });
 
     return () => {
@@ -111,18 +28,17 @@ export const usePrinter = () => {
 
   const checkPrinterStatus = useCallback(() => {
     const status = PrinterService.getConnectionStatus();
-    setIsPrinterConnected(status.connected);
-    if (status.connected) {
-      setPrinterDevice(status.device);
-    }
+    setIsPrinterConnected(Boolean(status.connected));
+    setPrinterDevice(status.device || null);
   }, []);
 
-  const openPrintModal = useCallback((receiptData, receiptType) => {
+  const openPrintModal = useCallback((receiptData, receiptType = 'SALES') => {
     if (!receiptData) {
       Alert.alert('Error', 'No receipt data available to print');
       return;
     }
     setPrintReceiptData(receiptData);
+    setPrintReceiptType(receiptType || 'SALES');
     setPrinterModalVisible(true);
   }, []);
 
@@ -132,7 +48,6 @@ export const usePrinter = () => {
   }, []);
 
   const handlePrintComplete = useCallback(() => {
-    // Refresh or update after printing
     setPrinterModalVisible(false);
     setPrintReceiptData(null);
   }, []);
@@ -142,6 +57,7 @@ export const usePrinter = () => {
     printerDevice,
     printerModalVisible,
     printReceiptData,
+    printReceiptType,
     loading,
     openPrintModal,
     closePrintModal,
@@ -150,3 +66,5 @@ export const usePrinter = () => {
     setPrinterModalVisible,
   };
 };
+
+export default usePrinter;

@@ -59,6 +59,12 @@ export default function AuthLayout() {
         }} 
       />
       <Stack.Screen 
+        name="register" 
+        options={{ 
+          headerShown: false 
+        }} 
+      />
+      <Stack.Screen 
         name="forgot-password" 
         options={{ 
           title: 'Forgot Password',
@@ -70,10 +76,7 @@ export default function AuthLayout() {
       <Stack.Screen 
         name="change-password" 
         options={{ 
-          title: 'Change Password',
-          headerBackTitle: 'Back',
-          headerStyle: { backgroundColor: Colors.white },
-          headerTintColor: Colors.gray800,
+          headerShown: false,
         }} 
       />
     </Stack>

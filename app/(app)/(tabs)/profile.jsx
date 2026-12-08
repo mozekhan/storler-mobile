@@ -24,6 +24,7 @@ import {
   Mail,
   Phone,
   Wallet,
+  FileText,
 } from 'lucide-react-native';
 import { useAuth } from '../../../hooks/useAuth';
 import { useRole } from '../../../hooks/useRole';
@@ -110,7 +111,7 @@ export default function ProfileScreen() {
             </View>
             {plan && (
               <View style={styles.planBadge}>
-                <Crown size={14} color={colors.primary} />
+                <Crown size={14} color="#FFFFFF" />
                 <Text style={styles.planBadgeText}>{plan.code}</Text>
               </View>
             )}
@@ -118,13 +119,13 @@ export default function ProfileScreen() {
 
           {user?.email && (
             <View style={styles.contactRow}>
-              <Mail size={14} color={colors.gray[500]} />
+              <Mail size={14} color="rgba(255,255,255,0.8)" />
               <Text style={styles.contactText}>{user.email}</Text>
             </View>
           )}
           {user?.phone && (
             <View style={styles.contactRow}>
-              <Phone size={14} color={colors.gray[500]} />
+              <Phone size={14} color="rgba(255,255,255,0.8)" />
               <Text style={styles.contactText}>{user.phone}</Text>
             </View>
           )}
@@ -186,6 +187,12 @@ export default function ProfileScreen() {
             icon={Store}
             label="Stores"
             onPress={() => router.push('/(app)/(stacks)/stores')}
+          />
+          <MenuItem
+            icon={FileText}
+            label="Business Documents"
+            subtitle="Catalogues & Quotations (Enterprise)"
+            onPress={() => router.push('/(app)/(stacks)/documents')}
           />
           <MenuItem
             icon={Settings}
@@ -324,14 +331,18 @@ function MenuItem({ icon: Icon, label, subtitle, onPress, last }) {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: spacing[4], paddingBottom: spacing[10] },
-  heroCard: { marginBottom: spacing[4] },
+  content: { paddingHorizontal: 10, paddingTop: spacing[3], paddingBottom: spacing[10] },
+  heroCard: {
+    marginBottom: spacing[4],
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
   heroRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing[3] },
   avatar: {
     width: 52,
     height: 52,
     borderRadius: radius.full,
-    backgroundColor: colors.primarySoft,
+    backgroundColor: 'rgba(255,255,255,0.2)',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing[3],
@@ -339,23 +350,23 @@ const styles = StyleSheet.create({
   avatarText: {
     fontSize: typography.size.lg,
     fontWeight: typography.weight.bold,
-    color: colors.primaryDark,
+    color: '#FFFFFF',
   },
   name: {
     fontSize: typography.size.lg,
     fontWeight: typography.weight.bold,
-    color: colors.gray[900],
+    color: '#FFFFFF',
   },
   role: {
     fontSize: typography.size.xs,
-    color: colors.gray[500],
+    color: 'rgba(255,255,255,0.82)',
     marginTop: 2,
     textTransform: 'capitalize',
   },
   planBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.primarySoft,
+    backgroundColor: 'rgba(255,255,255,0.2)',
     paddingHorizontal: spacing[2],
     paddingVertical: 4,
     borderRadius: radius.sm,
@@ -364,7 +375,7 @@ const styles = StyleSheet.create({
   planBadgeText: {
     fontSize: typography.size.xs,
     fontWeight: typography.weight.bold,
-    color: colors.primaryDark,
+    color: '#FFFFFF',
   },
   contactRow: {
     flexDirection: 'row',
@@ -372,7 +383,7 @@ const styles = StyleSheet.create({
     gap: spacing[2],
     marginTop: spacing[2],
   },
-  contactText: { fontSize: typography.size.sm, color: colors.gray[600] },
+  contactText: { fontSize: typography.size.sm, color: 'rgba(255,255,255,0.9)' },
   section: { marginBottom: spacing[4] },
   row: {
     flexDirection: 'row',

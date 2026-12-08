@@ -1,842 +1,14 @@
-// // services/printer/ReceiptFormatter.js
-// /**
-//  * Universal ESC/POS Receipt Formatter
-//  * 
-//  * IMPORTANT:
-//  * This class ONLY creates printer document nodes.
-//  * PrinterService executes the generated nodes.
-//  */
-
-// const PRINTER_TYPES = {
-//   DATECS_DPP250: 'DATECS_DPP250',
-//   TSC_TSPL2: 'TSC_TSPL2',
-//   GENERIC_ESCPOS: 'GENERIC_ESCPOS',
-//   UNKNOWN: 'UNKNOWN',
-// };
-
-// const PAPER_CONFIG = {
-//   '58mm': {
-//     widthChars: 32,
-//     maxItemName: 10,
-//     dotWidthPx: 384,
-//   },
-//   '80mm': {
-//     widthChars: 48,
-//     maxItemName: 26,
-//     dotWidthPx: 576,
-//   },
-// };
-
-// const TEXT_SIZE = {
-//   NORMAL: 1,
-//   EMPHASIZED: 2,
-// };
-
-// class ReceiptFormatter {
-//   static instance = null;
-
-//   constructor() {
-//     if (ReceiptFormatter.instance) {
-//       return ReceiptFormatter.instance;
-//     }
-
-//     this.printerType = PRINTER_TYPES.UNKNOWN;
-//     this.paperSize = '58mm';
-
-//     ReceiptFormatter.instance = this;
-//   }
-
-//   static getInstance() {
-//     if (!ReceiptFormatter.instance) {
-//       ReceiptFormatter.instance = new ReceiptFormatter();
-//     }
-//     return ReceiptFormatter.instance;
-//   }
-
-//   // ============================================================
-//   // PRINTER CONFIGURATION
-//   // ============================================================
-
-//   detectPrinterType(deviceName = '') {
-//     const name = String(deviceName || '').toUpperCase();
-
-//     if (name.includes('DATECS') || name.includes('DPP-250') || name.includes('DPP250')) {
-//       this.printerType = PRINTER_TYPES.DATECS_DPP250;
-//       return this.printerType;
-//     }
-
-//     if (name.includes('TSC') || name.includes('TTP-')) {
-//       this.printerType = PRINTER_TYPES.TSC_TSPL2;
-//       return this.printerType;
-//     }
-
-//     this.printerType = PRINTER_TYPES.GENERIC_ESCPOS;
-//     return this.printerType;
-//   }
-
-//   setPrinterType(type) {
-//     if (Object.values(PRINTER_TYPES).includes(type)) {
-//       this.printerType = type;
-//     }
-//   }
-
-//   getPrinterType() {
-//     return this.printerType;
-//   }
-
-//   setPaperSize(size) {
-//     this.paperSize = size === '80mm' ? '80mm' : '58mm';
-//   }
-
-//   getPaperSize() {
-//     return this.paperSize;
-//   }
-
-//   getWidth() {
-//     return PAPER_CONFIG[this.paperSize]?.widthChars || 32;
-//   }
-
-//   getMaxItemName() {
-//     return PAPER_CONFIG[this.paperSize]?.maxItemName || 10;
-//   }
-
-//   getDotWidth() {
-//     return PAPER_CONFIG[this.paperSize]?.dotWidthPx || 384;
-//   }
-
-//   // ============================================================
-//   // MAIN RECEIPT FORMATTER
-//   // ============================================================
-
-//   formatReceipt(data = {}, type = 'SALES', deviceName = '') {
-//     if (this.printerType === PRINTER_TYPES.UNKNOWN) {
-//       this.detectPrinterType(deviceName);
-//     }
-
-//     const nodes = [];
-//     const width = this.getWidth();
-
-//     this.addHeader(nodes, data, width);
-//     this.addTitle(nodes, type, width);
-//     this.addTransactionInfo(nodes, data, width);
-//     this.addPaymentInfo(nodes, data, type, width);
-//     this.addInvoiceInfo(nodes, data, type, width);
-//     this.addItems(nodes, data, type, width);
-//     this.addRemainingItems(nodes, data, width);
-//     this.addSummary(nodes, data, width);
-//     this.addStaff(nodes, data, width);
-    
-//     // CRITICAL: Add QR code with the raw string for scanning
-//     this.addQRCode(nodes, data, width);
-    
-//     this.addFooter(nodes, data, type, width);
-
-//     nodes.push({ type: 'feed', lines: 4 });
-//     nodes.push({ type: 'cut' });
-
-//     return nodes;
-//   }
-
-//   // ============================================================
-//   // HEADER
-//   // ============================================================
-
-//   addHeader(nodes, data, width) {
-//     if (!data?.store) return;
-
-//     const storeName = data.store.name || 'STORE';
-
-//     nodes.push(
-//       this.text(this.center(storeName, width), {
-//         align: 'center',
-//         bold: true,
-//         size: TEXT_SIZE.EMPHASIZED,
-//       }),
-//     );
-
-//     if (data.store.address) {
-//       this.addWrappedCenteredText(nodes, data.store.address, width);
-//     }
-
-//     if (data.store.phone) {
-//       nodes.push(
-//         this.text(this.center(`Tel: ${data.store.phone}`, width), {
-//           align: 'center',
-//           size: TEXT_SIZE.NORMAL,
-//         }),
-//       );
-//     }
-
-//     if (data.store.email) {
-//       nodes.push(
-//         this.text(this.center(`Email: ${data.store.email}`, width), {
-//           align: 'center',
-//           size: TEXT_SIZE.NORMAL,
-//         }),
-//       );
-//     }
-
-//     nodes.push(this.line('solid'));
-//   }
-
-//   // ============================================================
-//   // TITLE
-//   // ============================================================
-
-//   addTitle(nodes, type, width) {
-//     const titles = {
-//       SALES: 'SALES RECEIPT',
-//       PAYMENT: 'PAYMENT RECEIPT',
-//       RELEASE: 'RELEASE / INVOICE',
-//       INVOICE: 'INVOICE',
-//       FINAL: 'FINAL RECEIPT',
-//     };
-
-//     nodes.push(
-//       this.text(this.center(titles[type] || 'RECEIPT', width), {
-//         align: 'center',
-//         bold: true,
-//         size: TEXT_SIZE.EMPHASIZED,
-//       }),
-//     );
-
-//     nodes.push(this.line('solid'));
-//   }
-
-//   // ============================================================
-//   // TRANSACTION INFORMATION
-//   // ============================================================
-
-//   addTransactionInfo(nodes, data, width) {
-//     if (!data?.transaction) return;
-
-//     nodes.push(
-//       this.text(`Trans: ${data.transaction.number || 'N/A'}`, {
-//         align: 'left',
-//         size: TEXT_SIZE.NORMAL,
-//       }),
-//     );
-
-//     nodes.push(
-//       this.text(`Date:  ${this.formatDate(data.transaction.createdAt)}`, {
-//         align: 'left',
-//         size: TEXT_SIZE.NORMAL,
-//       }),
-//     );
-
-//     if (data.transaction.status) {
-//       nodes.push(
-//         this.text(`Status: ${data.transaction.status}`, {
-//           align: 'left',
-//           size: TEXT_SIZE.NORMAL,
-//         }),
-//       );
-//     }
-//   }
-
-//   // ============================================================
-//   // PAYMENT
-//   // ============================================================
-
-//   addPaymentInfo(nodes, data, type, width) {
-//     if (!data?.payment || type !== 'PAYMENT') return;
-
-//     nodes.push(
-//       this.text(`Method: ${data.payment.method || 'N/A'}`, {
-//         align: 'left',
-//         size: TEXT_SIZE.NORMAL,
-//       }),
-//     );
-
-//     if (data.payment.reference) {
-//       nodes.push(
-//         this.text(`Ref: ${data.payment.reference}`, {
-//           align: 'left',
-//           size: TEXT_SIZE.NORMAL,
-//         }),
-//       );
-//     }
-//   }
-
-//   // ============================================================
-//   // INVOICE
-//   // ============================================================
-
-//   addInvoiceInfo(nodes, data, type, width) {
-//     if (!data?.invoice || !(type === 'RELEASE' || type === 'INVOICE')) return;
-
-//     nodes.push(
-//       this.text(`Inv#: ${data.invoice.number || 'N/A'}`, {
-//         align: 'left',
-//         size: TEXT_SIZE.NORMAL,
-//       }),
-//     );
-//   }
-
-//   // ============================================================
-//   // ITEMS
-//   // ============================================================
-
-//   addItems(nodes, data, type, width) {
-//     nodes.push(this.line('solid'));
-
-//     const qtyWidth = 4;
-//     const priceWidth = 9;
-//     const totalWidth = 9;
-//     const itemColumnWidth = Math.max(1, width - qtyWidth - priceWidth - totalWidth);
-
-//     const displayItems = data?.releasedItems || data?.items || [];
-
-//     if (!Array.isArray(displayItems) || displayItems.length === 0) return;
-
-//     const header = 'Item'.padEnd(itemColumnWidth) +
-//       'Qty'.padStart(qtyWidth) +
-//       'Price'.padStart(priceWidth) +
-//       'Total'.padStart(totalWidth);
-
-//     nodes.push(
-//       this.text(header, {
-//         align: 'left',
-//         bold: true,
-//         size: TEXT_SIZE.NORMAL,
-//       }),
-//     );
-
-//     nodes.push(this.line('solid'));
-
-//     for (const item of displayItems) {
-//       const quantityNumber = Number(item?.quantity ?? item?.quantityReleased ?? 0);
-//       const quantity = String(Number.isFinite(quantityNumber) ? quantityNumber : 0);
-//       const name = item?.name || item?.productName || 'Item';
-//       const truncatedName = this.truncate(name, itemColumnWidth);
-//       const unitPrice = Number(item?.unitPrice ?? 0);
-//       const calculatedTotal = quantityNumber * unitPrice;
-//       const totalPrice = item?.totalPrice ?? calculatedTotal;
-
-//       const row = truncatedName.padEnd(itemColumnWidth) +
-//         quantity.padStart(qtyWidth) +
-//         this.formatCurrency(unitPrice).padStart(priceWidth) +
-//         this.formatCurrency(totalPrice).padStart(totalWidth);
-
-//       nodes.push(
-//         this.text(row, {
-//           align: 'left',
-//           size: TEXT_SIZE.NORMAL,
-//         }),
-//       );
-
-//       // if (item?.sku) {
-//       //   const skuText = `SKU: ${String(item.sku)}`;
-//       //   nodes.push(
-//       //     this.text(this.truncate(skuText, width), {
-//       //       align: 'left',
-//       //       size: TEXT_SIZE.NORMAL,
-//       //     }),
-//       //   );
-//       // }
-
-//       if (type === 'RELEASE' && item?.isReleased) {
-//         nodes.push(
-//           this.text(this.truncate('Released', width), {
-//             align: 'left',
-//             size: TEXT_SIZE.NORMAL,
-//           }),
-//         );
-//       }
-//     }
-//   }
-
-//   // ============================================================
-//   // REMAINING ITEMS
-//   // ============================================================
-
-//   addRemainingItems(nodes, data, width) {
-//     const remaining = data?.remainingItems;
-
-//     if (!Array.isArray(remaining) || remaining.length === 0) return;
-
-//     const qtyWidth = 4;
-//     const priceWidth = 9;
-//     const totalWidth = 9;
-//     const itemColumnWidth = Math.max(1, width - qtyWidth - priceWidth - totalWidth);
-
-//     nodes.push(this.line('dashed'));
-
-//     nodes.push(
-//       this.text(this.center('*** NOT YET RELEASED ***', width), {
-//         align: 'center',
-//         bold: true,
-//         size: TEXT_SIZE.EMPHASIZED,
-//       }),
-//     );
-
-//     nodes.push(
-//       this.text(this.center('Still owed on this order', width), {
-//         align: 'center',
-//         size: TEXT_SIZE.NORMAL,
-//       }),
-//     );
-
-//     nodes.push(this.line('solid'));
-
-//     const header = 'Item'.padEnd(itemColumnWidth) +
-//       'Qty'.padStart(qtyWidth) +
-//       'Price'.padStart(priceWidth) +
-//       'Total'.padStart(totalWidth);
-
-//     nodes.push(
-//       this.text(header, {
-//         align: 'left',
-//         bold: true,
-//         size: TEXT_SIZE.NORMAL,
-//       }),
-//     );
-
-//     nodes.push(this.line('solid'));
-
-//     let remainingTotal = 0;
-
-//     for (const item of remaining) {
-//       const quantityRemaining = Number(item?.quantityRemaining ?? 0);
-//       const unitPrice = Number(item?.unitPrice ?? 0);
-//       const lineTotal = item?.totalPrice ?? quantityRemaining * unitPrice;
-
-//       remainingTotal += Number(lineTotal) || 0;
-
-//       const name = item?.productName || item?.name || 'Item';
-//       const truncatedName = this.truncate(name, itemColumnWidth);
-//       const quantity = String(Number.isFinite(quantityRemaining) ? quantityRemaining : 0);
-
-//       const row = truncatedName.padEnd(itemColumnWidth) +
-//         quantity.padStart(qtyWidth) +
-//         this.formatCurrency(unitPrice).padStart(priceWidth) +
-//         this.formatCurrency(lineTotal).padStart(totalWidth);
-
-//       nodes.push(
-//         this.text(row, {
-//           align: 'left',
-//           size: TEXT_SIZE.NORMAL,
-//         }),
-//       );
-
-//       if (item?.sku) {
-//         nodes.push(
-//           this.text(this.truncate(`SKU: ${String(item.sku)}`, width), {
-//             align: 'left',
-//             size: TEXT_SIZE.NORMAL,
-//           }),
-//         );
-//       }
-
-//       if (Number.isFinite(item?.quantityOrdered)) {
-//         const progress = `(${item.quantityReleased || 0} of ${item.quantityOrdered} released)`;
-//         nodes.push(
-//           this.text(this.truncate(progress, width), {
-//             align: 'left',
-//             size: TEXT_SIZE.NORMAL,
-//           }),
-//         );
-//       }
-//     }
-
-//     nodes.push(this.line('solid'));
-
-//     nodes.push(
-//       this.text(
-//         this.rightAlign('Balance owed:', this.formatCurrency(remainingTotal), width),
-//         { align: 'left', bold: true, size: TEXT_SIZE.NORMAL },
-//       ),
-//     );
-
-//     nodes.push(
-//       this.text(this.center('Bring this receipt to collect', width), {
-//         align: 'center',
-//         size: TEXT_SIZE.NORMAL,
-//       }),
-//     );
-//   }
-
-//   // ============================================================
-//   // SUMMARY
-//   // ============================================================
-
-//   addSummary(nodes, data, width) {
-//     if (!data?.summary) return;
-
-//     const summary = data.summary;
-
-//     if (summary.subtotal !== undefined) {
-//       nodes.push(
-//         this.text(
-//           this.rightAlign('Subtotal:', this.formatCurrency(summary.subtotal), width),
-//           { align: 'left', size: TEXT_SIZE.NORMAL },
-//         ),
-//       );
-//     }
-
-//     if (summary.taxTotal !== undefined && Number(summary.taxTotal) > 0) {
-//       nodes.push(
-//         this.text(
-//           this.rightAlign('Tax:', this.formatCurrency(summary.taxTotal), width),
-//           { align: 'left', size: TEXT_SIZE.NORMAL },
-//         ),
-//       );
-//     }
-
-//     if (summary.discountTotal !== undefined && Number(summary.discountTotal) > 0) {
-//       nodes.push(
-//         this.text(
-//           this.rightAlign('Discount:', `-${this.formatCurrency(summary.discountTotal)}`, width),
-//           { align: 'left', size: TEXT_SIZE.NORMAL },
-//         ),
-//       );
-//     }
-
-//     nodes.push(this.line('solid'));
-
-//     nodes.push(
-//       this.text(
-//         this.rightAlign('TOTAL:', this.formatCurrency(summary.totalAmount || 0), width),
-//         { align: 'left', bold: true, size: TEXT_SIZE.EMPHASIZED },
-//       ),
-//     );
-
-//     if (summary.amountPaid !== undefined && Number(summary.amountPaid) > 0) {
-//       nodes.push(
-//         this.text(
-//           this.rightAlign('Paid:', this.formatCurrency(summary.amountPaid), width),
-//           { align: 'left', size: TEXT_SIZE.NORMAL },
-//         ),
-//       );
-//     }
-
-//     if (summary.changeAmount !== undefined && Number(summary.changeAmount) > 0) {
-//       nodes.push(
-//         this.text(
-//           this.rightAlign('Change:', this.formatCurrency(summary.changeAmount), width),
-//           { align: 'left', size: TEXT_SIZE.NORMAL },
-//         ),
-//       );
-//     }
-//   }
-
-//   // ============================================================
-//   // STAFF
-//   // ============================================================
-
-//   addStaff(nodes, data, width) {
-//     if (!data?.staff) return;
-
-//     nodes.push(this.line('dashed'));
-
-//     if (data.staff.salesAttendant?.name) {
-//       nodes.push(
-//         this.text(
-//           this.truncate(`Sales: ${data.staff.salesAttendant.name}`, width),
-//           { align: 'left', size: TEXT_SIZE.NORMAL },
-//         ),
-//       );
-//     }
-
-//     if (data.staff.financeAttendant?.name) {
-//       nodes.push(
-//         this.text(
-//           this.truncate(`Cashier: ${data.staff.financeAttendant.name}`, width),
-//           { align: 'left', size: TEXT_SIZE.NORMAL },
-//         ),
-//       );
-//     }
-
-//     if (data.staff.warehouseStaff?.name) {
-//       nodes.push(
-//         this.text(
-//           this.truncate(`Released: ${data.staff.warehouseStaff.name}`, width),
-//           { align: 'left', size: TEXT_SIZE.NORMAL },
-//         ),
-//       );
-//     }
-//   }
-
-//   // ============================================================
-//   // QR CODE - CRITICAL FIX
-//   // ============================================================
-
-//   /**
-//    * Emits a declarative 'qr' node with the RAW signed string.
-//    * The raw string (qrCode) is what QRService.validateQR() expects.
-//    * The image (qrCodeImage) is for display only and should NOT be printed.
-//    */
-//   addQRCode(nodes, data, width) {
-//     // CRITICAL: Use the raw QR string, not the image
-//     // The raw string is what QRService.validateQR() expects when scanned
-//     let qrData = null;
-    
-//     // Check for raw QR string in various possible locations
-//     if (data?.qrCode) {
-//       qrData = data.qrCode;
-//     } else if (data?.qrCodes) {
-//       qrData = data.qrCodes.salesQRData || 
-//                data.qrCodes.paymentQRData || 
-//                data.qrCodes.releaseQRData || 
-//                data.qrCodes.invoiceQRData || 
-//                null;
-//     }
-
-//     // If no raw data found, check if we have an image as last resort
-//     if (!qrData) {
-//       let qrImage = data?.qrCodeImage || null;
-//       if (!qrImage && data?.qrCodes) {
-//         qrImage = data.qrCodes.salesQR || 
-//                   data.qrCodes.paymentQR || 
-//                   data.qrCodes.releaseQR || 
-//                   data.qrCodes.invoiceQR || 
-//                   null;
-//       }
-      
-//       if (qrImage) {
-//         console.warn(
-//           '[ReceiptFormatter] No raw QR data found, using image as fallback. ' +
-//           'The printed QR may not be scannable.'
-//         );
-//         // PrinterService will handle the data-URL detection
-//         nodes.push({
-//           type: 'qr',
-//           content: qrImage,
-//           align: 'center',
-//           errorLevel: 'M',
-//           moduleScale: this.paperSize === '80mm' ? 8 : 6,
-//         });
-//       }
-//       return;
-//     }
-
-//     // Validate that we're not passing a data-URL
-//     if (qrData.startsWith('data:image/')) {
-//       console.warn(
-//         '[ReceiptFormatter] QR data appears to be an image URL, not raw data. ' +
-//         'This will likely not scan correctly. Check the data source.'
-//       );
-//     }
-
-//     nodes.push(this.line('dashed'));
-
-//     nodes.push(
-//       this.text(this.center('--- SCAN QR ---', width), {
-//         align: 'center',
-//         bold: true,
-//         size: TEXT_SIZE.NORMAL,
-//       }),
-//     );
-
-//     // Pass the RAW string to the QR node
-//     nodes.push({
-//       type: 'qr',
-//       content: qrData,  // Raw signed payload string
-//       align: 'center',
-//       errorLevel: 'M',
-//       moduleScale: this.paperSize === '80mm' ? 8 : 6,
-//     });
-//   }
-
-//   // ============================================================
-//   // FOOTER
-//   // ============================================================
-
-//   addFooter(nodes, data, type, width) {
-//     nodes.push(this.line('solid'));
-
-//     const hasRemainingItems = Array.isArray(data?.remainingItems) && data.remainingItems.length > 0;
-
-//     const footerMessages = {
-//       SALES: ['Thank you!', 'Scan QR for payment'],
-//       PAYMENT: ['Payment Confirmed', 'Scan QR for release'],
-//       RELEASE: hasRemainingItems ? ['Partial Release', 'See balance owed above'] : ['Items Released', 'Thank you!'],
-//       INVOICE: ['Thank you!', 'Keep this invoice'],
-//       FINAL: hasRemainingItems ? ['Partial Release', 'See balance owed above'] : ['Thank you!', 'Transaction Complete'],
-//     };
-
-//     const messages = footerMessages[type] || ['Thank you!'];
-
-//     messages.forEach(msg => {
-//       nodes.push(
-//         this.text(this.center(msg, width), {
-//           align: 'center',
-//           size: TEXT_SIZE.NORMAL,
-//         }),
-//       );
-//     });
-//   }
-
-//   // ============================================================
-//   // NODE HELPERS
-//   // ============================================================
-
-//   text(content, style = {}) {
-//     return {
-//       type: 'text',
-//       content: String(content ?? ''),
-//       style: {
-//         align: style.align || 'left',
-//         bold: Boolean(style.bold),
-//         underline: Boolean(style.underline),
-//         size: style.size || TEXT_SIZE.NORMAL,
-//       },
-//     };
-//   }
-
-//   line(style = 'solid') {
-//     return { type: 'line', style };
-//   }
-
-//   // ============================================================
-//   // TEXT UTILITIES
-//   // ============================================================
-
-//   truncate(value, maxLength) {
-//     const text = String(value ?? '');
-//     if (text.length <= maxLength) return text;
-//     if (maxLength <= 1) return text.substring(0, maxLength);
-//     return text.substring(0, maxLength - 1) + '…';
-//   }
-
-//   center(text, width) {
-//     const value = String(text ?? '').trim();
-//     const truncated = this.truncate(value, width);
-//     if (truncated.length >= width) return truncated;
-//     const padding = Math.floor((width - truncated.length) / 2);
-//     return ' '.repeat(Math.max(0, padding)) + truncated;
-//   }
-
-//   rightAlign(label, value, width) {
-//     const labelText = String(label ?? '');
-//     const valueText = String(value ?? '');
-//     const totalLength = labelText.length + valueText.length;
-
-//     if (totalLength >= width) {
-//       const available = Math.max(1, width - valueText.length - 1);
-//       const shortenedLabel = this.truncate(labelText, available);
-//       return (shortenedLabel + ' ' + valueText).substring(0, width);
-//     }
-
-//     const spaces = width - labelText.length - valueText.length;
-//     return labelText + ' '.repeat(Math.max(1, spaces)) + valueText;
-//   }
-
-//   addWrappedCenteredText(nodes, text, width) {
-//     const lines = this.wrapText(String(text), width);
-//     for (const line of lines) {
-//       nodes.push(
-//         this.text(this.center(line, width), {
-//           align: 'center',
-//           size: TEXT_SIZE.NORMAL,
-//         }),
-//       );
-//     }
-//   }
-
-//   wrapText(text, width) {
-//     const words = String(text ?? '').trim().split(/\s+/);
-//     if (!words.length) return [''];
-
-//     const lines = [];
-//     let current = '';
-
-//     for (const word of words) {
-//       if (!current) {
-//         current = word;
-//         continue;
-//       }
-//       const candidate = `${current} ${word}`;
-//       if (candidate.length <= width) {
-//         current = candidate;
-//       } else {
-//         lines.push(this.truncate(current, width));
-//         current = word;
-//       }
-//     }
-
-//     if (current) {
-//       lines.push(this.truncate(current, width));
-//     }
-
-//     return lines;
-//   }
-
-//   // ============================================================
-//   // CURRENCY
-//   // ============================================================
-
-//   formatCurrency(amount) {
-//   const number = Number(amount || 0);
-//   if (!Number.isFinite(number)) return 'N0';
-
-//   return `${Math.round(number).toLocaleString('en-NG')}`;
-// }
-
-//   // ============================================================
-//   // DATE
-//   // ============================================================
-
-//   formatDate(date) {
-//     if (!date) return 'N/A';
-//     const parsed = typeof date === 'string' ? new Date(date) : date;
-//     if (!(parsed instanceof Date) || Number.isNaN(parsed.getTime())) return 'N/A';
-//     return parsed.toLocaleString('en-GB', {
-//       day: '2-digit',
-//       month: 'short',
-//       year: 'numeric',
-//       hour: '2-digit',
-//       minute: '2-digit',
-//     });
-//   }
-// }
-
-// export default ReceiptFormatter.getInstance();
-
-// export { PRINTER_TYPES, PAPER_CONFIG, TEXT_SIZE };
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // services/printer/ReceiptFormatter.js
 /**
- * Universal ESC/POS Receipt Formatter
- * 
+ * Universal ESC/POS Receipt Formatter for 58mm (32 chars) and 80mm (48 chars) thermal printers.
+ *
  * IMPORTANT:
- * This class ONLY creates printer document nodes.
- * PrinterService executes the generated nodes.
+ * - Never pre-pad centered lines with spaces when `align: 'center'` is set;
+ *   hardware ESC/POS alignment (`ESC a 1`) centers trimmed strings cleanly.
+ * - Double-width text (`TEXT_SIZE.EMPHASIZED`) halves chars/line (16 on 58mm, 24 on 80mm),
+ *   so emphasized lines are always wrapped to `Math.floor(width / 2)`.
+ * - `TEXT_SIZE.DOUBLE_HEIGHT` keeps full character width (32 / 48) at 2x height,
+ *   ideal for flush-aligned TOTAL lines.
  */
 
 const PRINTER_TYPES = {
@@ -848,20 +20,24 @@ const PRINTER_TYPES = {
 
 const PAPER_CONFIG = {
   '58mm': {
-    widthChars: 32,
-    maxItemName: 10,
+    widthChars: 30, // Safe for both 360-dot and 384-dot 58mm printers (zero edge wrap)
+    maxItemName: 30,
     dotWidthPx: 384,
+    qrModuleSize: 5,
   },
   '80mm': {
-    widthChars: 48,
-    maxItemName: 26,
+    widthChars: 46, // Safe for both 552-dot and 576-dot 80mm printers (zero edge wrap)
+    maxItemName: 18,
     dotWidthPx: 576,
+    qrModuleSize: 6,
   },
 };
 
 const TEXT_SIZE = {
   NORMAL: 1,
-  EMPHASIZED: 2,
+  EMPHASIZED: 2, // 2x width + 2x height (GS ! 0x11)
+  LARGE: 3, // 3x width + 3x height (GS ! 0x22)
+  DOUBLE_HEIGHT: 4, // 1x width + 2x height (GS ! 0x01) — preserves full line width!
 };
 
 class ReceiptFormatter {
@@ -929,7 +105,7 @@ class ReceiptFormatter {
   }
 
   getMaxItemName() {
-    return PAPER_CONFIG[this.paperSize]?.maxItemName || 10;
+    return PAPER_CONFIG[this.paperSize]?.maxItemName || 20;
   }
 
   getDotWidth() {
@@ -945,23 +121,21 @@ class ReceiptFormatter {
       this.detectPrinterType(deviceName);
     }
 
+    const normalizedType = String(type || data?.type || 'SALES').toUpperCase();
     const nodes = [];
     const width = this.getWidth();
 
     this.addHeader(nodes, data, width);
-    this.addTitle(nodes, type, width);
+    this.addTitle(nodes, normalizedType, width);
     this.addTransactionInfo(nodes, data, width);
-    this.addPaymentInfo(nodes, data, type, width);
-    this.addInvoiceInfo(nodes, data, type, width);
-    this.addItems(nodes, data, type, width);
+    this.addPaymentInfo(nodes, data, normalizedType, width);
+    this.addInvoiceInfo(nodes, data, normalizedType, width);
+    this.addItems(nodes, data, normalizedType, width);
     this.addRemainingItems(nodes, data, width);
     this.addSummary(nodes, data, width);
     this.addStaff(nodes, data, width);
-    
-    // CRITICAL: Add QR code with the raw string for scanning
-    this.addQRCode(nodes, data, width);
-    
-    this.addFooter(nodes, data, type, width);
+    this.addQRCode(nodes, data, normalizedType, width);
+    this.addFooter(nodes, data, normalizedType, width);
 
     nodes.push({ type: 'feed', lines: 4 });
     nodes.push({ type: 'cut' });
@@ -970,29 +144,61 @@ class ReceiptFormatter {
   }
 
   // ============================================================
-  // HEADER - FIXED CENTER ALIGNMENT
+  // HEADER — Business Name + Store as Branch, compact font sizing
   // ============================================================
 
   addHeader(nodes, data, width) {
-    if (!data?.store) return;
+    if (!data?.store && !data?.business) return;
 
-    const storeName = data.store.name || 'STORE';
+    const businessName = this.sanitizeAscii(
+      data?.business?.name || data?.store?.businessName || '',
+    ).trim();
+    const storeName = this.sanitizeAscii(data?.store?.name || 'STORE').trim();
 
-    // Store name - centered, bold, emphasized
-    nodes.push(
-      this.text(this.centerText(storeName, width), {
-        align: 'center',
-        bold: true,
-        size: TEXT_SIZE.EMPHASIZED,
-      }),
-    );
+    if (businessName) {
+      // Business name: tall bold (1x width, 2x height) — crisp and readable without oversized 2x2
+      const bizLines = this.wrapText(businessName.toUpperCase(), width);
+      for (const line of bizLines) {
+        nodes.push(
+          this.text(line, {
+            align: 'center',
+            bold: true,
+            size: TEXT_SIZE.DOUBLE_HEIGHT,
+          }),
+        );
+      }
 
-    // Address - wrapped and centered
-    if (data.store.address) {
-      const addressLines = this.wrapText(String(data.store.address), width);
+      // Store printed clearly as Branch below the Business Name
+      if (storeName) {
+        const branchLines = this.wrapText(`Branch: ${storeName}`, width);
+        for (const line of branchLines) {
+          nodes.push(
+            this.text(line, {
+              align: 'center',
+              bold: true,
+              size: TEXT_SIZE.NORMAL,
+            }),
+          );
+        }
+      }
+    } else {
+      const nameLines = this.wrapText(storeName.toUpperCase(), width);
+      for (const line of nameLines) {
+        nodes.push(
+          this.text(line, {
+            align: 'center',
+            bold: true,
+            size: TEXT_SIZE.DOUBLE_HEIGHT,
+          }),
+        );
+      }
+    }
+
+    if (data?.store?.address) {
+      const addressLines = this.wrapText(this.sanitizeAscii(data.store.address), width);
       for (const line of addressLines) {
         nodes.push(
-          this.text(this.centerText(line, width), {
+          this.text(line, {
             align: 'center',
             size: TEXT_SIZE.NORMAL,
           }),
@@ -1000,20 +206,18 @@ class ReceiptFormatter {
       }
     }
 
-    // Phone - centered
-    if (data.store.phone) {
+    if (data?.store?.phone) {
       nodes.push(
-        this.text(this.centerText(`Tel: ${data.store.phone}`, width), {
+        this.text(this.truncate(`Tel: ${this.sanitizeAscii(data.store.phone)}`, width), {
           align: 'center',
           size: TEXT_SIZE.NORMAL,
         }),
       );
     }
 
-    // Email - centered
-    if (data.store.email) {
+    if (data?.store?.email) {
       nodes.push(
-        this.text(this.centerText(`Email: ${data.store.email}`, width), {
+        this.text(this.truncate(this.sanitizeAscii(data.store.email), width), {
           align: 'center',
           size: TEXT_SIZE.NORMAL,
         }),
@@ -1024,23 +228,25 @@ class ReceiptFormatter {
   }
 
   // ============================================================
-  // TITLE - FIXED CENTER ALIGNMENT
+  // TITLE — compact bold centered
   // ============================================================
 
   addTitle(nodes, type, width) {
     const titles = {
       SALES: 'SALES RECEIPT',
       PAYMENT: 'PAYMENT RECEIPT',
-      RELEASE: 'RELEASE / INVOICE',
+      RELEASE: 'RELEASE RECEIPT',
       INVOICE: 'INVOICE',
       FINAL: 'FINAL RECEIPT',
     };
 
+    const titleText = titles[type] || 'RECEIPT';
+
     nodes.push(
-      this.text(this.centerText(titles[type] || 'RECEIPT', width), {
+      this.text(this.truncate(titleText, width), {
         align: 'center',
         bold: true,
-        size: TEXT_SIZE.EMPHASIZED,
+        size: TEXT_SIZE.NORMAL,
       }),
     );
 
@@ -1048,21 +254,22 @@ class ReceiptFormatter {
   }
 
   // ============================================================
-  // TRANSACTION INFORMATION
+  // TRANSACTION INFORMATION — clean left/right alignment
   // ============================================================
 
   addTransactionInfo(nodes, data, width) {
     if (!data?.transaction) return;
 
+    const txnNo = this.sanitizeAscii(data.transaction.number || 'N/A');
     nodes.push(
-      this.text(`Trans: ${data.transaction.number || 'N/A'}`, {
+      this.text(this.rightAlign('Receipt #:', txnNo, width), {
         align: 'left',
         size: TEXT_SIZE.NORMAL,
       }),
     );
 
     nodes.push(
-      this.text(`Date:  ${this.formatDate(data.transaction.createdAt)}`, {
+      this.text(this.rightAlign('Date:', this.formatDate(data.transaction.createdAt), width), {
         align: 'left',
         size: TEXT_SIZE.NORMAL,
       }),
@@ -1070,7 +277,7 @@ class ReceiptFormatter {
 
     if (data.transaction.status) {
       nodes.push(
-        this.text(`Status: ${data.transaction.status}`, {
+        this.text(this.rightAlign('Status:', this.sanitizeAscii(data.transaction.status), width), {
           align: 'left',
           size: TEXT_SIZE.NORMAL,
         }),
@@ -1083,18 +290,23 @@ class ReceiptFormatter {
   // ============================================================
 
   addPaymentInfo(nodes, data, type, width) {
-    if (!data?.payment || type !== 'PAYMENT') return;
+    const method = data?.payment?.method || data?.summary?.paymentMethod;
+    const reference = data?.payment?.reference;
+    if (!method && !reference) return;
+    if (type === 'SALES' && !method) return;
 
-    nodes.push(
-      this.text(`Method: ${data.payment.method || 'N/A'}`, {
-        align: 'left',
-        size: TEXT_SIZE.NORMAL,
-      }),
-    );
-
-    if (data.payment.reference) {
+    if (method) {
       nodes.push(
-        this.text(`Ref: ${data.payment.reference}`, {
+        this.text(this.rightAlign('Payment:', this.sanitizeAscii(method), width), {
+          align: 'left',
+          size: TEXT_SIZE.NORMAL,
+        }),
+      );
+    }
+
+    if (reference) {
+      nodes.push(
+        this.text(this.rightAlign('Ref:', this.sanitizeAscii(reference), width), {
           align: 'left',
           size: TEXT_SIZE.NORMAL,
         }),
@@ -1107,10 +319,11 @@ class ReceiptFormatter {
   // ============================================================
 
   addInvoiceInfo(nodes, data, type, width) {
-    if (!data?.invoice || !(type === 'RELEASE' || type === 'INVOICE')) return;
+    const invNum = data?.invoice?.number || data?.transaction?.invoiceNumber;
+    if (!invNum || !(type === 'RELEASE' || type === 'INVOICE' || type === 'FINAL')) return;
 
     nodes.push(
-      this.text(`Inv#: ${data.invoice.number || 'N/A'}`, {
+      this.text(this.rightAlign('Invoice #:', this.sanitizeAscii(invNum), width), {
         align: 'left',
         size: TEXT_SIZE.NORMAL,
       }),
@@ -1118,60 +331,117 @@ class ReceiptFormatter {
   }
 
   // ============================================================
-  // ITEMS
+  // ITEMS — dedicated 58mm (2-line) & 80mm (4-column) layouts
   // ============================================================
 
   addItems(nodes, data, type, width) {
-    nodes.push(this.line('solid'));
+    const displayItems =
+      Array.isArray(data?.releasedItems) && data.releasedItems.length > 0
+        ? data.releasedItems
+        : Array.isArray(data?.items)
+          ? data.items
+          : [];
 
-    const qtyWidth = 4;
-    const priceWidth = 9;
-    const totalWidth = 9;
-    const itemColumnWidth = Math.max(1, width - qtyWidth - priceWidth - totalWidth);
-
-    const displayItems = data?.releasedItems || data?.items || [];
-
-    if (!Array.isArray(displayItems) || displayItems.length === 0) return;
-
-    const header = 'Item'.padEnd(itemColumnWidth) +
-      'Qty'.padStart(qtyWidth) +
-      'Price'.padStart(priceWidth) +
-      'Total'.padStart(totalWidth);
-
-    nodes.push(
-      this.text(header, {
-        align: 'left',
-        bold: true,
-        size: TEXT_SIZE.NORMAL,
-      }),
-    );
+    if (displayItems.length === 0) return;
 
     nodes.push(this.line('solid'));
 
-    for (const item of displayItems) {
-      const quantityNumber = Number(item?.quantity ?? item?.quantityReleased ?? 0);
-      const quantity = String(Number.isFinite(quantityNumber) ? quantityNumber : 0);
-      const name = item?.name || item?.productName || 'Item';
-      const truncatedName = this.truncate(name, itemColumnWidth);
-      const unitPrice = Number(item?.unitPrice ?? 0);
-      const calculatedTotal = quantityNumber * unitPrice;
-      const totalPrice = item?.totalPrice ?? calculatedTotal;
+    const is80mm = width >= 44;
 
-      const row = truncatedName.padEnd(itemColumnWidth) +
-        quantity.padStart(qtyWidth) +
-        this.formatCurrency(unitPrice).padStart(priceWidth) +
-        this.formatCurrency(totalPrice).padStart(totalWidth);
+    if (is80mm) {
+      // 80mm: 18 + 1 + 4 + 1 + 10 + 1 + 11 = 46 chars exact
+      const header =
+        'Item'.padEnd(18) +
+        ' ' +
+        'Qty'.padStart(4) +
+        ' ' +
+        'Price'.padStart(10) +
+        ' ' +
+        'Total'.padStart(11);
 
       nodes.push(
-        this.text(row, {
+        this.text(header, {
           align: 'left',
+          bold: true,
           size: TEXT_SIZE.NORMAL,
         }),
       );
+    } else {
+      // 58mm: clean 2-line POS layout so names & prices never collide
+      nodes.push(
+        this.text(this.rightAlign('ITEM (QTY x PRICE)', 'TOTAL', width), {
+          align: 'left',
+          bold: true,
+          size: TEXT_SIZE.NORMAL,
+        }),
+      );
+    }
+
+    nodes.push(this.line('dashed'));
+
+    for (const item of displayItems) {
+      const quantityNumber = Number(item?.quantity ?? item?.quantityReleased ?? 0);
+      const qtyStr = String(Number.isFinite(quantityNumber) ? quantityNumber : 0);
+      const name = this.sanitizeAscii(item?.name || item?.productName || 'Item');
+      const unitPrice = Number(item?.unitPrice ?? 0);
+      const calculatedTotal = quantityNumber * unitPrice;
+      const totalPrice = Number(item?.totalPrice ?? calculatedTotal);
+      const priceStr = this.formatCurrency(unitPrice);
+      const totalStr = this.formatCurrency(totalPrice);
+
+      const fits80mmRow =
+        is80mm && qtyStr.length <= 4 && priceStr.length <= 10 && totalStr.length <= 11;
+
+      if (fits80mmRow) {
+        const nameLines = this.wrapText(name, 18);
+        const firstLine = (nameLines[0] || 'Item').padEnd(18);
+        const row =
+          firstLine +
+          ' ' +
+          qtyStr.padStart(4) +
+          ' ' +
+          priceStr.padStart(10) +
+          ' ' +
+          totalStr.padStart(11);
+
+        nodes.push(
+          this.text(row, {
+            align: 'left',
+            size: TEXT_SIZE.NORMAL,
+          }),
+        );
+
+        for (let i = 1; i < nameLines.length; i++) {
+          nodes.push(
+            this.text(`  ${nameLines[i]}`.substring(0, width), {
+              align: 'left',
+              size: TEXT_SIZE.NORMAL,
+            }),
+          );
+        }
+      } else {
+        // 58mm or very large amounts: Line 1 = full wrapped name, Line 2 = qty x price | total
+        const nameLines = this.wrapText(name, width);
+        for (const line of nameLines) {
+          nodes.push(
+            this.text(line, {
+              align: 'left',
+              size: TEXT_SIZE.NORMAL,
+            }),
+          );
+        }
+        const qtyPrice = `  ${qtyStr} x ${priceStr}`;
+        nodes.push(
+          this.text(this.rightAlign(qtyPrice, totalStr, width), {
+            align: 'left',
+            size: TEXT_SIZE.NORMAL,
+          }),
+        );
+      }
 
       if (type === 'RELEASE' && item?.isReleased) {
         nodes.push(
-          this.text(this.truncate('Released', width), {
+          this.text('  [Released]', {
             align: 'left',
             size: TEXT_SIZE.NORMAL,
           }),
@@ -1185,28 +455,49 @@ class ReceiptFormatter {
   // ============================================================
 
   addRemainingItems(nodes, data, width) {
-    const remaining = data?.remainingItems;
-
+    let remaining = Array.isArray(data?.remainingItems) ? data.remainingItems : [];
+    if (remaining.length === 0 && Array.isArray(data?.items)) {
+      const isPartial = Boolean(
+        data?.releaseSummary?.isPartialRelease ||
+          data?.transaction?.status === 'PARTIALLY_RELEASED' ||
+          String(data?.type || '').toUpperCase() === 'RELEASE' ||
+          data.items.some((i) => Number(i?.releasedQuantity || 0) > 0),
+      );
+      if (isPartial) {
+        remaining = data.items
+          .map((i) => {
+            const ordered = Number(i?.quantity ?? i?.purchasedQuantity ?? 0);
+            const rel = Number(i?.releasedQuantity ?? 0);
+            const rem = Number(
+              i?.remainingQuantity !== undefined ? i.remainingQuantity : Math.max(0, ordered - rel),
+            );
+            return {
+              productName: i?.productName || i?.name || 'Item',
+              sku: i?.sku || '',
+              quantityOrdered: ordered,
+              quantityReleased: rel,
+              quantityRemaining: rem,
+              unitPrice: Number(i?.unitPrice || 0),
+              totalPrice: rem * Number(i?.unitPrice || 0),
+            };
+          })
+          .filter((i) => i.quantityRemaining > 0);
+      }
+    }
     if (!Array.isArray(remaining) || remaining.length === 0) return;
-
-    const qtyWidth = 4;
-    const priceWidth = 9;
-    const totalWidth = 9;
-    const itemColumnWidth = Math.max(1, width - qtyWidth - priceWidth - totalWidth);
 
     nodes.push(this.line('dashed'));
 
-    // Center the "NOT YET RELEASED" header
     nodes.push(
-      this.text(this.centerText('*** NOT YET RELEASED ***', width), {
+      this.text('UNRELEASED / REMAINING', {
         align: 'center',
         bold: true,
-        size: TEXT_SIZE.EMPHASIZED,
+        size: TEXT_SIZE.DOUBLE_HEIGHT,
       }),
     );
 
     nodes.push(
-      this.text(this.centerText('Still owed on this order', width), {
+      this.text('Items pending warehouse pickup', {
         align: 'center',
         size: TEXT_SIZE.NORMAL,
       }),
@@ -1214,49 +505,79 @@ class ReceiptFormatter {
 
     nodes.push(this.line('solid'));
 
-    const header = 'Item'.padEnd(itemColumnWidth) +
-      'Qty'.padStart(qtyWidth) +
-      'Price'.padStart(priceWidth) +
-      'Total'.padStart(totalWidth);
+    const is80mm = width >= 44;
+    if (is80mm) {
+      const header =
+        'Item'.padEnd(18) +
+        ' ' +
+        'Qty'.padStart(4) +
+        ' ' +
+        'Price'.padStart(10) +
+        ' ' +
+        'Total'.padStart(11);
+      nodes.push(this.text(header, { align: 'left', bold: true, size: TEXT_SIZE.NORMAL }));
+    } else {
+      nodes.push(
+        this.text(this.rightAlign('ITEM (QTY x PRICE)', 'OWED', width), {
+          align: 'left',
+          bold: true,
+          size: TEXT_SIZE.NORMAL,
+        }),
+      );
+    }
 
-    nodes.push(
-      this.text(header, {
-        align: 'left',
-        bold: true,
-        size: TEXT_SIZE.NORMAL,
-      }),
-    );
-
-    nodes.push(this.line('solid'));
+    nodes.push(this.line('dashed'));
 
     let remainingTotal = 0;
 
     for (const item of remaining) {
       const quantityRemaining = Number(item?.quantityRemaining ?? 0);
       const unitPrice = Number(item?.unitPrice ?? 0);
-      const lineTotal = item?.totalPrice ?? quantityRemaining * unitPrice;
+      const lineTotal = Number(item?.totalPrice ?? quantityRemaining * unitPrice);
+      remainingTotal += Number.isFinite(lineTotal) ? lineTotal : 0;
 
-      remainingTotal += Number(lineTotal) || 0;
+      const name = this.sanitizeAscii(item?.productName || item?.name || 'Item');
+      const qtyStr = String(Number.isFinite(quantityRemaining) ? quantityRemaining : 0);
+      const priceStr = this.formatCurrency(unitPrice);
+      const totalStr = this.formatCurrency(lineTotal);
 
-      const name = item?.productName || item?.name || 'Item';
-      const truncatedName = this.truncate(name, itemColumnWidth);
-      const quantity = String(Number.isFinite(quantityRemaining) ? quantityRemaining : 0);
+      const fits80mmRow =
+        is80mm && qtyStr.length <= 4 && priceStr.length <= 10 && totalStr.length <= 11;
 
-      const row = truncatedName.padEnd(itemColumnWidth) +
-        quantity.padStart(qtyWidth) +
-        this.formatCurrency(unitPrice).padStart(priceWidth) +
-        this.formatCurrency(lineTotal).padStart(totalWidth);
-
-      nodes.push(
-        this.text(row, {
-          align: 'left',
-          size: TEXT_SIZE.NORMAL,
-        }),
-      );
+      if (fits80mmRow) {
+        const nameLines = this.wrapText(name, 18);
+        const row =
+          (nameLines[0] || 'Item').padEnd(18) +
+          ' ' +
+          qtyStr.padStart(4) +
+          ' ' +
+          priceStr.padStart(10) +
+          ' ' +
+          totalStr.padStart(11);
+        nodes.push(this.text(row, { align: 'left', size: TEXT_SIZE.NORMAL }));
+        for (let i = 1; i < nameLines.length; i++) {
+          nodes.push(
+            this.text(`  ${nameLines[i]}`.substring(0, width), {
+              align: 'left',
+              size: TEXT_SIZE.NORMAL,
+            }),
+          );
+        }
+      } else {
+        for (const line of this.wrapText(name, width)) {
+          nodes.push(this.text(line, { align: 'left', size: TEXT_SIZE.NORMAL }));
+        }
+        nodes.push(
+          this.text(this.rightAlign(`  ${qtyStr} x ${priceStr}`, totalStr, width), {
+            align: 'left',
+            size: TEXT_SIZE.NORMAL,
+          }),
+        );
+      }
 
       if (item?.sku) {
         nodes.push(
-          this.text(this.truncate(`SKU: ${String(item.sku)}`, width), {
+          this.text(this.truncate(`  SKU: ${this.sanitizeAscii(item.sku)}`, width), {
             align: 'left',
             size: TEXT_SIZE.NORMAL,
           }),
@@ -1264,7 +585,7 @@ class ReceiptFormatter {
       }
 
       if (Number.isFinite(item?.quantityOrdered)) {
-        const progress = `(${item.quantityReleased || 0} of ${item.quantityOrdered} released)`;
+        const progress = `  (${item.quantityReleased || 0} of ${item.quantityOrdered} released)`;
         nodes.push(
           this.text(this.truncate(progress, width), {
             align: 'left',
@@ -1276,15 +597,27 @@ class ReceiptFormatter {
 
     nodes.push(this.line('solid'));
 
+    const remainingUnits = remaining.reduce(
+      (sum, it) => sum + Math.max(0, Number(it?.quantityRemaining ?? 0)),
+      0,
+    );
     nodes.push(
-      this.text(
-        this.rightAlign('Balance owed:', this.formatCurrency(remainingTotal), width),
-        { align: 'left', bold: true, size: TEXT_SIZE.NORMAL },
-      ),
+      this.text(this.rightAlign('Unreleased Units:', `${remainingUnits} unit(s)`, width), {
+        align: 'left',
+        bold: true,
+        size: TEXT_SIZE.NORMAL,
+      }),
+    );
+    nodes.push(
+      this.text(this.rightAlign('Pending Pickup Val:', this.formatCurrency(remainingTotal), width), {
+        align: 'left',
+        bold: true,
+        size: TEXT_SIZE.NORMAL,
+      }),
     );
 
     nodes.push(
-      this.text(this.centerText('Bring this receipt to collect', width), {
+      this.text('Present this receipt for pickup', {
         align: 'center',
         size: TEXT_SIZE.NORMAL,
       }),
@@ -1292,29 +625,30 @@ class ReceiptFormatter {
   }
 
   // ============================================================
-  // SUMMARY
+  // SUMMARY — DOUBLE_HEIGHT TOTAL preserves full-width alignment
   // ============================================================
 
   addSummary(nodes, data, width) {
     if (!data?.summary) return;
 
     const summary = data.summary;
+    nodes.push(this.line('dashed'));
 
     if (summary.subtotal !== undefined) {
       nodes.push(
-        this.text(
-          this.rightAlign('Subtotal:', this.formatCurrency(summary.subtotal), width),
-          { align: 'left', size: TEXT_SIZE.NORMAL },
-        ),
+        this.text(this.rightAlign('Subtotal:', this.formatCurrency(summary.subtotal), width), {
+          align: 'left',
+          size: TEXT_SIZE.NORMAL,
+        }),
       );
     }
 
     if (summary.taxTotal !== undefined && Number(summary.taxTotal) > 0) {
       nodes.push(
-        this.text(
-          this.rightAlign('Tax:', this.formatCurrency(summary.taxTotal), width),
-          { align: 'left', size: TEXT_SIZE.NORMAL },
-        ),
+        this.text(this.rightAlign('Tax:', this.formatCurrency(summary.taxTotal), width), {
+          align: 'left',
+          size: TEXT_SIZE.NORMAL,
+        }),
       );
     }
 
@@ -1329,28 +663,32 @@ class ReceiptFormatter {
 
     nodes.push(this.line('solid'));
 
+    // Bold compact TOTAL row framed by solid lines
     nodes.push(
-      this.text(
-        this.rightAlign('TOTAL:', this.formatCurrency(summary.totalAmount || 0), width),
-        { align: 'left', bold: true, size: TEXT_SIZE.EMPHASIZED },
-      ),
+      this.text(this.rightAlign('TOTAL:', this.formatCurrency(summary.totalAmount || 0), width), {
+        align: 'left',
+        bold: true,
+        size: TEXT_SIZE.NORMAL,
+      }),
     );
+
+    nodes.push(this.line('dashed'));
 
     if (summary.amountPaid !== undefined && Number(summary.amountPaid) > 0) {
       nodes.push(
-        this.text(
-          this.rightAlign('Paid:', this.formatCurrency(summary.amountPaid), width),
-          { align: 'left', size: TEXT_SIZE.NORMAL },
-        ),
+        this.text(this.rightAlign('Paid:', this.formatCurrency(summary.amountPaid), width), {
+          align: 'left',
+          size: TEXT_SIZE.NORMAL,
+        }),
       );
     }
 
     if (summary.changeAmount !== undefined && Number(summary.changeAmount) > 0) {
       nodes.push(
-        this.text(
-          this.rightAlign('Change:', this.formatCurrency(summary.changeAmount), width),
-          { align: 'left', size: TEXT_SIZE.NORMAL },
-        ),
+        this.text(this.rightAlign('Change:', this.formatCurrency(summary.changeAmount), width), {
+          align: 'left',
+          size: TEXT_SIZE.NORMAL,
+        }),
       );
     }
   }
@@ -1362,12 +700,18 @@ class ReceiptFormatter {
   addStaff(nodes, data, width) {
     if (!data?.staff) return;
 
+    const hasAny =
+      data.staff.salesAttendant?.name ||
+      data.staff.financeAttendant?.name ||
+      data.staff.warehouseStaff?.name;
+    if (!hasAny) return;
+
     nodes.push(this.line('dashed'));
 
     if (data.staff.salesAttendant?.name) {
       nodes.push(
         this.text(
-          this.truncate(`Sales: ${data.staff.salesAttendant.name}`, width),
+          this.rightAlign('Sales:', this.sanitizeAscii(data.staff.salesAttendant.name), width),
           { align: 'left', size: TEXT_SIZE.NORMAL },
         ),
       );
@@ -1376,7 +720,7 @@ class ReceiptFormatter {
     if (data.staff.financeAttendant?.name) {
       nodes.push(
         this.text(
-          this.truncate(`Cashier: ${data.staff.financeAttendant.name}`, width),
+          this.rightAlign('Cashier:', this.sanitizeAscii(data.staff.financeAttendant.name), width),
           { align: 'left', size: TEXT_SIZE.NORMAL },
         ),
       );
@@ -1385,7 +729,7 @@ class ReceiptFormatter {
     if (data.staff.warehouseStaff?.name) {
       nodes.push(
         this.text(
-          this.truncate(`Released: ${data.staff.warehouseStaff.name}`, width),
+          this.rightAlign('Released:', this.sanitizeAscii(data.staff.warehouseStaff.name), width),
           { align: 'left', size: TEXT_SIZE.NORMAL },
         ),
       );
@@ -1393,108 +737,141 @@ class ReceiptFormatter {
   }
 
   // ============================================================
-  // QR CODE - FIXED CENTER ALIGNMENT
+  // QR CODE — always resolves raw signed string matching receipt type
   // ============================================================
 
-  /**
-   * Emits a declarative 'qr' node with the RAW signed string.
-   * The raw string (qrCode) is what QRService.validateQR() expects.
-   */
-  addQRCode(nodes, data, width) {
-    // CRITICAL: Use the raw QR string, not the image
-    let qrData = null;
-    
-    // Check for raw QR string in various possible locations
-    if (data?.qrCode) {
-      qrData = data.qrCode;
-    } else if (data?.qrCodes) {
-      qrData = data.qrCodes.salesQRData || 
-               data.qrCodes.paymentQRData || 
-               data.qrCodes.releaseQRData || 
-               data.qrCodes.invoiceQRData || 
-               null;
+  _resolveRawQr(data, type) {
+    const isRaw = (val) =>
+      typeof val === 'string' && val.trim().length > 0 && !val.trim().startsWith('data:image/');
+
+    if (isRaw(data?.qrCode)) return data.qrCode.trim();
+
+    const qrs = data?.qrCodes || {};
+    const typeKeyMap = {
+      SALES: qrs.salesQRData,
+      PAYMENT: qrs.paymentQRData,
+      RELEASE: qrs.releaseQRData,
+      INVOICE: qrs.invoiceQRData,
+      FINAL: qrs.invoiceQRData,
+    };
+
+    if (isRaw(typeKeyMap[type])) return typeKeyMap[type].trim();
+
+    const fallbacks = [
+      qrs.salesQRData,
+      qrs.paymentQRData,
+      qrs.releaseQRData,
+      qrs.invoiceQRData,
+      data?.salesQRData,
+      data?.paymentQRData,
+      data?.releaseQRData,
+      data?.invoiceQRData,
+    ];
+    for (const candidate of fallbacks) {
+      if (isRaw(candidate)) return candidate.trim();
     }
 
-    // If no raw data found, check if we have an image as last resort
-    if (!qrData) {
-      let qrImage = data?.qrCodeImage || null;
-      if (!qrImage && data?.qrCodes) {
-        qrImage = data.qrCodes.salesQR || 
-                  data.qrCodes.paymentQR || 
-                  data.qrCodes.releaseQR || 
-                  data.qrCodes.invoiceQR || 
-                  null;
-      }
-      
-      if (qrImage) {
-        console.warn(
-          '[ReceiptFormatter] No raw QR data found, using image as fallback.'
-        );
-        nodes.push({
-          type: 'qr',
-          content: qrImage,
+    return null;
+  }
+
+  addQRCode(nodes, data, type = 'SALES', width = 32) {
+    const qrData = this._resolveRawQr(data, type);
+    const moduleScale = PAPER_CONFIG[this.paperSize]?.qrModuleSize || (width >= 48 ? 6 : 5);
+
+    if (qrData) {
+      nodes.push(this.line('dashed'));
+      nodes.push(
+        this.text('SCAN QR CODE', {
           align: 'center',
-          errorLevel: 'M',
-          moduleScale: this.paperSize === '80mm' ? 8 : 6,
-        });
-      }
+          bold: true,
+          size: TEXT_SIZE.NORMAL,
+        }),
+      );
+      nodes.push({
+        type: 'qr',
+        content: qrData,
+        align: 'center',
+        errorLevel: 'M',
+        moduleScale,
+      });
       return;
     }
 
-    // Validate that we're not passing a data-URL
-    if (qrData.startsWith('data:image/')) {
-      console.warn(
-        '[ReceiptFormatter] QR data appears to be an image URL, not raw data.'
+    // Fallback: if only a PNG data-URL image exists, emit it so PrinterService can printImage
+    const qrs = data?.qrCodes || {};
+    const qrImage =
+      data?.qrCodeImage ||
+      qrs.salesQR ||
+      qrs.paymentQR ||
+      qrs.releaseQR ||
+      qrs.invoiceQR ||
+      (typeof data?.qrCode === 'string' && data.qrCode.startsWith('data:image/')
+        ? data.qrCode
+        : null);
+
+    if (qrImage) {
+      nodes.push(this.line('dashed'));
+      nodes.push(
+        this.text('SCAN QR CODE', {
+          align: 'center',
+          bold: true,
+          size: TEXT_SIZE.NORMAL,
+        }),
       );
-    }
-
-    nodes.push(this.line('dashed'));
-
-    // Center the "SCAN QR" label
-    nodes.push(
-      this.text(this.centerText('--- SCAN QR ---', width), {
+      nodes.push({
+        type: 'qr',
+        content: qrImage,
         align: 'center',
-        bold: true,
-        size: TEXT_SIZE.NORMAL,
-      }),
-    );
-
-    // Pass the RAW string to the QR node
-    nodes.push({
-      type: 'qr',
-      content: qrData,
-      align: 'center',
-      errorLevel: 'M',
-      moduleScale: this.paperSize === '80mm' ? 8 : 6,
-    });
+        errorLevel: 'M',
+        moduleScale,
+      });
+    }
   }
 
   // ============================================================
-  // FOOTER - FIXED CENTER ALIGNMENT
+  // FOOTER — hardware-centered
   // ============================================================
 
   addFooter(nodes, data, type, width) {
     nodes.push(this.line('solid'));
 
-    const hasRemainingItems = Array.isArray(data?.remainingItems) && data.remainingItems.length > 0;
+    const hasRemainingItems =
+      Array.isArray(data?.remainingItems) && data.remainingItems.length > 0;
 
     const footerMessages = {
       SALES: ['Thank you!', 'Scan QR for payment'],
-      PAYMENT: ['Payment Confirmed', 'Scan QR for release'],
-      RELEASE: hasRemainingItems ? ['Partial Release', 'See balance owed above'] : ['Items Released', 'Thank you!'],
-      INVOICE: ['Thank you!', 'Keep this invoice'],
-      FINAL: hasRemainingItems ? ['Partial Release', 'See balance owed above'] : ['Thank you!', 'Transaction Complete'],
+      PAYMENT: ['Payment Confirmed', 'Scan QR for warehouse release'],
+      RELEASE: hasRemainingItems
+        ? ['Partial Release', 'See balance owed above']
+        : ['Items Released', 'Thank you!'],
+      INVOICE: ['Thank you!', 'Keep this invoice for records'],
+      FINAL: hasRemainingItems
+        ? ['Partial Release', 'See balance owed above']
+        : ['Thank you!', 'Transaction Complete'],
     };
 
     const messages = footerMessages[type] || ['Thank you!'];
 
     for (const msg of messages) {
-      nodes.push(
-        this.text(this.centerText(msg, width), {
-          align: 'center',
-          size: TEXT_SIZE.NORMAL,
-        }),
-      );
+      for (const line of this.wrapText(this.sanitizeAscii(msg), width)) {
+        nodes.push(
+          this.text(line, {
+            align: 'center',
+            size: TEXT_SIZE.NORMAL,
+          }),
+        );
+      }
+    }
+
+    if (data?.store?.receiptFooter) {
+      for (const line of this.wrapText(this.sanitizeAscii(data.store.receiptFooter), width)) {
+        nodes.push(
+          this.text(line, {
+            align: 'center',
+            size: TEXT_SIZE.NORMAL,
+          }),
+        );
+      }
     }
   }
 
@@ -1505,7 +882,7 @@ class ReceiptFormatter {
   text(content, style = {}) {
     return {
       type: 'text',
-      content: String(content ?? ''),
+      content: this.sanitizeAscii(content),
       style: {
         align: style.align || 'left',
         bold: Boolean(style.bold),
@@ -1520,115 +897,116 @@ class ReceiptFormatter {
   }
 
   // ============================================================
-  // TEXT UTILITIES - FIXED CENTER ALIGNMENT
+  // TEXT UTILITIES
   // ============================================================
 
-  truncate(value, maxLength) {
-    const text = String(value ?? '');
-    if (text.length <= maxLength) return text;
-    if (maxLength <= 1) return text.substring(0, maxLength);
-    return text.substring(0, maxLength - 1) + '…';
+  sanitizeAscii(value) {
+    return String(value ?? '')
+      .replace(/₦/g, 'NGN ')
+      .replace(/€/g, 'EUR ')
+      .replace(/£/g, 'GBP ')
+      .replace(/¥/g, 'JPY ')
+      .replace(/₵/g, 'GHS ')
+      .replace(/…/g, '...')
+      .replace(/[—–]/g, '-')
+      .replace(/×/g, 'x')
+      .replace(/[‘’]/g, "'")
+      .replace(/[“”]/g, '"')
+      .replace(/\u00a0/g, ' ')
+      .replace(/[^\x20-\x7e]/g, '');
   }
 
-  /**
-   * Center text within the given width.
-   * This properly centers text without truncating before centering.
-   * The truncation happens inside the method to ensure proper alignment.
-   */
+  truncate(value, maxLength) {
+    const text = this.sanitizeAscii(value);
+    if (text.length <= maxLength) return text;
+    if (maxLength <= 3) return text.substring(0, Math.max(0, maxLength));
+    return text.substring(0, maxLength - 3) + '...';
+  }
+
   centerText(text, width) {
-    const value = String(text ?? '').trim();
-    
-    // If text is empty, return empty string
+    const value = this.sanitizeAscii(text).trim();
     if (!value) return '';
-    
-    // First truncate if needed
     const truncated = this.truncate(value, width);
-    
-    // If truncated text is exactly the width, return as-is
     if (truncated.length >= width) return truncated;
-    
-    // Calculate padding to center
-    const padding = Math.floor((width - truncated.length) / 2);
-    const extraPadding = (width - truncated.length) % 2;
-    
-    // Return centered text with proper padding
-    return ' '.repeat(Math.max(0, padding)) + 
-           truncated + 
-           ' '.repeat(Math.max(0, padding + extraPadding));
+    const leftPad = Math.floor((width - truncated.length) / 2);
+    return ' '.repeat(Math.max(0, leftPad)) + truncated;
   }
 
   rightAlign(label, value, width) {
-    const labelText = String(label ?? '');
-    const valueText = String(value ?? '');
-    const totalLength = labelText.length + valueText.length;
+    const labelText = this.sanitizeAscii(label);
+    const valueText = this.sanitizeAscii(value);
 
+    if (valueText.length >= width) {
+      return valueText.substring(0, width);
+    }
+
+    const totalLength = labelText.length + valueText.length;
     if (totalLength >= width) {
       const available = Math.max(1, width - valueText.length - 1);
       const shortenedLabel = this.truncate(labelText, available);
-      return (shortenedLabel + ' ' + valueText).substring(0, width);
+      const spaces = Math.max(1, width - shortenedLabel.length - valueText.length);
+      return (shortenedLabel + ' '.repeat(spaces) + valueText).substring(0, width);
     }
 
     const spaces = width - labelText.length - valueText.length;
-    return labelText + ' '.repeat(Math.max(1, spaces)) + valueText;
+    return labelText + ' '.repeat(spaces) + valueText;
   }
 
-  /**
-   * Wraps text into multiple lines at the given width.
-   * Used for addresses and long text that needs to wrap.
-   */
   wrapText(text, width) {
-    const words = String(text ?? '').trim().split(/\s+/);
-    if (!words.length) return [''];
-
+    const clean = this.sanitizeAscii(text).trim();
+    if (!clean) return [''];
+    const maxW = Math.max(1, width);
+    const words = clean.split(/\s+/);
     const lines = [];
     let current = '';
 
     for (const word of words) {
-      if (!current) {
-        current = word;
+      if (word.length > maxW) {
+        if (current) {
+          lines.push(current);
+          current = '';
+        }
+        for (let i = 0; i < word.length; i += maxW) {
+          lines.push(word.substring(i, i + maxW));
+        }
         continue;
       }
-      const candidate = `${current} ${word}`;
-      if (candidate.length <= width) {
-        current = candidate;
+
+      if (!current) {
+        current = word;
+      } else if (current.length + 1 + word.length <= maxW) {
+        current = `${current} ${word}`;
       } else {
         lines.push(current);
         current = word;
       }
     }
 
-    if (current) {
-      lines.push(current);
-    }
-
-    return lines;
+    if (current) lines.push(current);
+    return lines.length > 0 ? lines : [''];
   }
 
   // ============================================================
-  // CURRENCY
+  // CURRENCY & DATE
   // ============================================================
 
   formatCurrency(amount) {
     const number = Number(amount || 0);
     if (!Number.isFinite(number)) return '0';
-    return `${Math.round(number).toLocaleString('en-NG')}`;
+    return `${Math.round(number).toLocaleString('en-US')}`;
   }
-
-  // ============================================================
-  // DATE
-  // ============================================================
 
   formatDate(date) {
     if (!date) return 'N/A';
     const parsed = typeof date === 'string' ? new Date(date) : date;
     if (!(parsed instanceof Date) || Number.isNaN(parsed.getTime())) return 'N/A';
-    return parsed.toLocaleString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    const day = String(parsed.getDate()).padStart(2, '0');
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const mon = months[parsed.getMonth()];
+    const yr = parsed.getFullYear();
+    const hr = String(parsed.getHours()).padStart(2, '0');
+    const min = String(parsed.getMinutes()).padStart(2, '0');
+    return `${day} ${mon} ${yr} ${hr}:${min}`;
   }
 }
 

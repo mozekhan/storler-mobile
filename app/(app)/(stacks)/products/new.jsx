@@ -16,6 +16,7 @@ import Screen from '../../../../components/ui/Screen';
 import ScreenHeader from '../../../../components/ui/ScreenHeader';
 import Button from '../../../../components/ui/Button';
 import Input from '../../../../components/ui/Input';
+import ProductStudioSection from '../../../../components/ProductStudioSection';
 import api from '../../../../services/api';
 
 export default function NewProductScreen() {
@@ -35,9 +36,23 @@ export default function NewProductScreen() {
           api.get('/product-field-config/pricing'),
         ]);
         setProductFields(pRes.data.data.fields || []);
-        setPricingFields(prRes.data.data.fields || []);
+        const loadedPricing = prRes.data.data.fields || [];
+        setPricingFields(
+          loadedPricing.length > 0
+            ? loadedPricing
+            : [
+                { key: 'unitPrice', label: 'Unit Price', type: 'currency', required: true, visible: true },
+                { key: 'costPrice', label: 'Cost Price', type: 'currency', required: false, visible: true },
+                { key: 'taxRate', label: 'Tax Rate (%)', type: 'decimal', required: false, visible: true },
+              ],
+        );
       } catch (err) {
-        Alert.alert('Error', 'Failed to load product fields');
+        setPricingFields([
+          { key: 'unitPrice', label: 'Unit Price', type: 'currency', required: true, visible: true },
+          { key: 'costPrice', label: 'Cost Price', type: 'currency', required: false, visible: true },
+          { key: 'taxRate', label: 'Tax Rate (%)', type: 'decimal', required: false, visible: true },
+        ]);
+        Alert.alert('Warning', 'Could not load custom fields; using default pricing fields.');
       } finally {
         setLoading(false);
       }
@@ -64,6 +79,12 @@ export default function NewProductScreen() {
         customFields: form.customFields,
         customPricing: form.customPricing,
         initialQuantity: Number(form.initialQuantity || 0),
+        imageUrl: form.imageUrl || undefined,
+        originalImageUrl: form.originalImageUrl || undefined,
+        enhancedImageUrl: form.enhancedImageUrl || undefined,
+        activeImageVersion: form.activeImageVersion || undefined,
+        enhancementStyle: form.enhancementStyle || undefined,
+        lastJobId: form.lastJobId || undefined,
       };
       await api.post('/products', payload);
       Alert.alert('Success', 'Product created', [
@@ -78,10 +99,19 @@ export default function NewProductScreen() {
 
   return (
     <Screen
+      scroll={false}
+      padded={false}
       header={<ScreenHeader title="New Product" showBack />}
       keyboardAvoiding
     >
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ProductStudioSection
+          productName={form.name || ''}
+          category={form.category || ''}
+          description={form.description || ''}
+          onStudioChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
+        />
+
         {/* Base fields */}
         <Text style={styles.sectionTitle}>Basic information</Text>
         <Input

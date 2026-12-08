@@ -768,6 +768,7 @@ import {
 import Screen from '../../../../components/ui/Screen';
 import ScreenHeader from '../../../../components/ui/ScreenHeader';
 import EmptyState from '../../../../components/ui/EmptyState';
+import PaginationBar from '../../../../components/ui/PaginationBar';
 
 const ROLE_LABELS = {
   SUPER_ADMIN: 'Super Admin',
@@ -805,6 +806,8 @@ export default function StaffScreen() {
   const { activeBusiness } = useBusiness();
   const { user, can } = useAuth();
   const [staff, setStaff] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ total: 0, pages: 1, limit: 20 });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
@@ -822,17 +825,23 @@ export default function StaffScreen() {
   const load = useCallback(async () => {
     const rid = ++requestIdRef.current;
     try {
-      const params = { limit: 100 };
+      const params = { page, limit: 20 };
       if (debouncedSearch) params.search = debouncedSearch;
       if (roleFilter) params.role = roleFilter;
       const res = await api.get('/enterprise/staff', { params });
       if (rid === requestIdRef.current) {
         setStaff(res.data.data.staff || []);
+        const pg = res.data.data?.pagination;
+        if (pg) setPagination({ total: pg.total || 0, pages: pg.pages || 1, limit: pg.limit || 20 });
       }
     } catch {} finally {
       setLoading(false);
       setRefreshing(false);
     }
+  }, [page, debouncedSearch, roleFilter]);
+
+  useEffect(() => {
+    setPage(1);
   }, [debouncedSearch, roleFilter]);
 
   useEffect(() => {
@@ -884,6 +893,7 @@ export default function StaffScreen() {
 
   return (
     <Screen
+      scroll={false}
       header={
         <ScreenHeader
           title="Staff"
@@ -915,6 +925,7 @@ export default function StaffScreen() {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        style={{ flexGrow: 0, flexShrink: 0 }}
         contentContainerStyle={styles.chipsScroll}
       >
         <TouchableOpacity
@@ -947,6 +958,15 @@ export default function StaffScreen() {
         renderItem={renderStaff}
         contentContainerStyle={styles.list}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        ListFooterComponent={
+          <PaginationBar
+            page={page}
+            totalPages={pagination.pages}
+            total={pagination.total}
+            loading={loading}
+            onPageChange={setPage}
+          />
+        }
         ListEmptyComponent={
           !loading && (
             <EmptyState

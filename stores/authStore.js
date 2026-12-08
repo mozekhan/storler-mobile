@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import api, { setOnSessionExpired } from "../services/api";
+import api, { setOnSessionExpired, updateSessionCache, clearSessionCache } from "../services/api";
 
 const authStore = (set, get) => ({
   user: null,
@@ -9,12 +9,14 @@ const authStore = (set, get) => ({
   isAuthenticated: false,
   currentStore: null,
   accessibleStores: [],
+  businesses: [],
   activeBusiness: null,     // ✅ Phase 3
   storeVersion: 0,
 
   getAccessibleStores: async (user) => {
     try {
-      if (user?.role === "SUPER_ADMIN") {
+      const isOwnerOrAdmin = ["BUSINESS_OWNER", "SUPER_ADMIN", "ADMIN"].includes(user?.role);
+      if (isOwnerOrAdmin) {
         const response = await api.get("/stores");
         return response.data?.data?.stores || [];
       }
@@ -27,6 +29,22 @@ const authStore = (set, get) => ({
     }
   },
 
+  setBusinesses: (businesses) =>
+    set({ businesses: Array.isArray(businesses) ? businesses : [] }),
+
+  setActiveBusiness: async (business) => {
+    updateSessionCache({ businessId: business?._id || null });
+    if (business) {
+      await AsyncStorage.setItem("activeBusiness", JSON.stringify(business)).catch(() => {});
+    } else {
+      await AsyncStorage.removeItem("activeBusiness").catch(() => {});
+    }
+    set((state) => ({
+      activeBusiness: business || null,
+      storeVersion: state.storeVersion + 1,
+    }));
+  },
+
   initialize: async () => {
     try {
       const token = await AsyncStorage.getItem("accessToken");
@@ -37,9 +55,19 @@ const authStore = (set, get) => ({
         const user = JSON.parse(userData);
         const accessibleStores = await get().getAccessibleStores(user);
 
-        // If a 401 cleared the session during store loading, don't restore stale auth state
-        const stillValidToken = await AsyncStorage.getItem("accessToken");
-        if (!stillValidToken) {
+        // If the token expired during initialization, the API interceptor clears AsyncStorage.
+        // Never mark the user authenticated with an invalidated token.
+        const latestToken = await AsyncStorage.getItem("accessToken");
+        if (!latestToken) {
+          set({
+            user: null,
+            token: null,
+            isAuthenticated: false,
+            currentStore: null,
+            accessibleStores: [],
+            businesses: [],
+            activeBusiness: null,
+          });
           return;
         }
 
@@ -47,14 +75,14 @@ const authStore = (set, get) => ({
         if (currentStoreData) {
           currentStore = JSON.parse(currentStoreData);
         } else {
-          currentStore = user.currentStoreId || user.storeId || null;
+          currentStore = user.currentStoreId || user.storeId || accessibleStores[0] || null;
         }
 
         const activeBusinessData = await AsyncStorage.getItem("activeBusiness");
         const activeBusiness = activeBusinessData ? JSON.parse(activeBusinessData) : null;
 
         set({
-          token: stillValidToken,
+          token: latestToken,
           user,
           isAuthenticated: true,
           currentStore,
@@ -69,43 +97,50 @@ const authStore = (set, get) => ({
     }
   },
 
-  setSession: async ({ user, accessToken, refreshToken, activeBusiness = null }) => {
-    const resolvedBusiness =
-      activeBusiness ||
-      (user?.currentBusinessId ? { _id: user.currentBusinessId } : null);
-
-    await AsyncStorage.setItem("accessToken", accessToken);
-    if (refreshToken) {
-      await AsyncStorage.setItem("refreshToken", refreshToken);
-    }
-    await AsyncStorage.setItem("user", JSON.stringify(user));
-    if (resolvedBusiness) {
-      await AsyncStorage.setItem("activeBusiness", JSON.stringify(resolvedBusiness));
-    }
-
-    const accessibleStores = await get().getAccessibleStores(user);
-    const currentStore = user?.currentStoreId || user?.storeId || accessibleStores[0] || null;
-
-    if (currentStore) {
-      await AsyncStorage.setItem("currentStore", JSON.stringify(currentStore));
-    }
-
-    set({
-      user,
-      token: accessToken,
-      isAuthenticated: true,
-      currentStore,
-      accessibleStores,
-      activeBusiness: resolvedBusiness,
-    });
-  },
-
   login: async (email, password) => {
     try {
       const response = await api.post("/auth/login", { email, password });
-      const { user, accessToken, refreshToken, activeBusiness = null } = response.data.data;
+      const { user, accessToken, refreshToken } = response.data.data;
+      const activeBusiness = response.data.data.activeBusiness || null;
 
-      await get().setSession({ user, accessToken, refreshToken, activeBusiness });
+      // Persist tokens, user, and activeBusiness BEFORE fetching stores so the
+      // request interceptor attaches the fresh Authorization & X-Business-Id headers.
+      const initialStoreId = user.currentStoreId?._id || user.currentStoreId || user.storeId?._id || user.storeId || null;
+      const initialBizId = activeBusiness?._id || user.currentBusinessId?._id || user.currentBusinessId || null;
+      updateSessionCache({
+        accessToken,
+        storeId: initialStoreId,
+        businessId: initialBizId,
+      });
+
+      await AsyncStorage.setItem("accessToken", accessToken);
+      if (refreshToken) {
+        await AsyncStorage.setItem("refreshToken", refreshToken);
+      }
+      await AsyncStorage.setItem("user", JSON.stringify(user));
+      if (activeBusiness) {
+        await AsyncStorage.setItem("activeBusiness", JSON.stringify(activeBusiness));
+      }
+
+      const accessibleStores = await get().getAccessibleStores(user);
+      const currentStore = user.currentStoreId || user.storeId || accessibleStores[0] || null;
+      const resolvedStoreId = currentStore?._id || currentStore || null;
+      if (resolvedStoreId) {
+        updateSessionCache({ storeId: resolvedStoreId });
+      }
+
+      if (currentStore) {
+        await AsyncStorage.setItem("currentStore", JSON.stringify(currentStore));
+      }
+
+      set({
+        user,
+        token: accessToken,
+        isAuthenticated: true,
+        currentStore,
+        accessibleStores,
+        activeBusiness,
+      });
 
       return { success: true, user, activeBusiness };
 
@@ -118,27 +153,35 @@ const authStore = (set, get) => ({
     }
   },
 
-  clearSession: async () => {
-    await AsyncStorage.multiRemove(["accessToken", "refreshToken", "user", "currentStore", "activeBusiness"]);
-    set({
-      user: null,
-      token: null,
-      isAuthenticated: false,
-      currentStore: null,
-      accessibleStores: [],
-      activeBusiness: null,
-      storeVersion: 0,
-    });
-  },
-
   logout: async () => {
     try {
-      const refreshToken = await AsyncStorage.getItem("refreshToken");
-      await api.post("/auth/logout", refreshToken ? { refreshToken } : {});
+      const token = await AsyncStorage.getItem("accessToken");
+      if (token) {
+        await api.post("/auth/logout");
+      }
     } catch (error) {
-      console.error("Logout error:", error);
+      if (error?.response?.status !== 401) {
+        console.warn("Logout note:", error?.message);
+      }
     } finally {
-      await get().clearSession();
+      clearSessionCache();
+      await AsyncStorage.multiRemove([
+        "accessToken",
+        "refreshToken",
+        "user",
+        "currentStore",
+        "activeBusiness",
+      ]);
+      set({
+        user: null,
+        token: null,
+        isAuthenticated: false,
+        currentStore: null,
+        accessibleStores: [],
+        businesses: [],
+        activeBusiness: null,
+        storeVersion: 0,
+      });
     }
   },
 
@@ -161,12 +204,14 @@ const authStore = (set, get) => ({
       };
     }
   },
+  
 
   switchStore: async (storeId) => {
     try {
       const response = await api.post("/users/switch-store", { storeId });
       const { store } = response.data.data;
 
+      updateSessionCache({ storeId: store?._id || storeId });
       await get().refreshUser();
       await AsyncStorage.setItem("currentStore", JSON.stringify(store));
 
@@ -189,7 +234,16 @@ const authStore = (set, get) => ({
 const useAuthStore = create(authStore);
 
 setOnSessionExpired(() => {
-  useAuthStore.getState().clearSession();
+  useAuthStore.setState({
+    user: null,
+    token: null,
+    isAuthenticated: false,
+    currentStore: null,
+    accessibleStores: [],
+    businesses: [],
+    activeBusiness: null,
+    storeVersion: 0,
+  });
 });
 
 export default useAuthStore;

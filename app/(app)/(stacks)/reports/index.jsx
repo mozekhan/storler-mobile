@@ -1,486 +1,306 @@
-// import React, { useState, useEffect, useCallback } from "react";
-// import {
-//   View,
-//   Text,
-//   ScrollView,
-//   TouchableOpacity,
-//   ActivityIndicator,
-//   Alert,
-//   StyleSheet,
-//   RefreshControl,
-// } from "react-native";
-// import { useRouter } from "expo-router";
-// import {
-//   TrendingUp,
-//   Package,
-//   DollarSign,
-//   Shield,
-//   Store,
-//   BarChart3,
-//   Users,
-//   FileText,
-//   ChevronRight,
-// } from "lucide-react-native";
-// import ReportService from "../../../../services/reportService";
-// import { formatCurrency } from "../../../../utils/formatters";
-// import {
-//   Colors,
-//   Spacing,
-//   Typography,
-//   BorderRadius,
-//   Shadows,
-// } from "../../../../constants/theme";
-// import CustomHeader from "../../../../components/ui/CustomHeader";
-
-// export default function ReportsDashboard() {
-//   const router = useRouter();
-//   const [loading, setLoading] = useState(true);
-//   const [refreshing, setRefreshing] = useState(false);
-//   const [summary, setSummary] = useState({
-//     totalRevenue: 0,
-//     totalTransactions: 0,
-//     totalProducts: 0,
-//     lowStock: 0,
-//   });
-
-//   useEffect(() => {
-//     fetchSummary();
-//   }, []);
-
-//   const fetchSummary = async () => {
-//     try {
-//       const endDate = new Date().toISOString().split("T")[0];
-
-//       const startDate = new Date();
-//       startDate.setDate(startDate.getDate() - 30);
-
-//       const start = startDate.toISOString().split("T")[0];
-
-//       const [sales, inventory] = await Promise.all([
-//         ReportService.getSalesReport({
-//           startDate: start,
-//           endDate,
-//         }),
-//         ReportService.getInventoryReport(),
-//       ]);
-
-//       setSummary({
-//         totalRevenue: sales?.summary?.totalRevenue || 0,
-//         totalTransactions: sales?.summary?.totalTransactions || 0,
-//         totalProducts: inventory?.summary?.totalProducts || 0,
-//         lowStock: inventory?.summary?.lowStock || 0,
-//       });
-//     } catch (error) {
-//       console.log(error);
-//     } finally {
-//       setLoading(false);
-//       setRefreshing(false);
-//     }
-//   };
-
-//   const handleRefresh = useCallback(() => {
-//     setRefreshing(true);
-//     fetchSummary();
-//   }, []);
-
-//   const ReportCard = ({
-//     title,
-//     icon: Icon,
-//     onPress,
-//     color,
-//     description,
-//     badge,
-//     badgeColor = Colors.primary,
-//   }) => (
-//     <TouchableOpacity
-//       style={styles.reportCard}
-//       onPress={onPress}
-//       activeOpacity={0.7}
-//     >
-//       <View style={styles.reportCardContent}>
-//         <View style={[styles.reportCardIcon, { backgroundColor: color }]}>
-//           <Icon size={24} color={Colors.white} />
-//         </View>
-//         <View style={styles.reportCardInfo}>
-//           <Text style={styles.reportCardTitle}>{title}</Text>
-//           {description && (
-//             <Text style={styles.reportCardDescription} numberOfLines={1}>
-//               {description}
-//             </Text>
-//           )}
-//         </View>
-//         {badge && (
-//           <View
-//             style={[styles.reportCardBadge, { backgroundColor: badgeColor }]}
-//           >
-//             <Text style={styles.reportCardBadgeText}>{badge}</Text>
-//           </View>
-//         )}
-//         <ChevronRight size={20} color={Colors.gray400} />
-//       </View>
-//     </TouchableOpacity>
-//   );
-
-//   if (loading) {
-//     return (
-//       <View style={styles.loadingContainer}>
-//         <ActivityIndicator size="large" color={Colors.primary} />
-//       </View>
-//     );
-//   }
-
-//   return (
-//     <View style={styles.container}>
-//        <CustomHeader title="Reports" showBack={true} />
-
-//         <View style={styles.headerSubtitleContainer}>
-//           <Text style={styles.pageSubtitle}>
-//             Analytics and insights for your business
-//           </Text>
-//         </View>
-//       <ScrollView
-//         style={styles.scrollView}
-//         contentContainerStyle={styles.scrollContent}
-//         refreshControl={
-//           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
-//         }
-//       >
-
-       
-
-//         {/* Quick Stats */}
-//         <View style={styles.statsRow}>
-//           <View style={[styles.statCard, styles.statCardLeft]}>
-//             <Text style={styles.statLabel}>Total Revenue</Text>
-//             <Text style={[styles.statValue, styles.revenueValue]}>
-//               {formatCurrency(summary.totalRevenue)}
-//             </Text>
-//             <Text style={styles.statPeriod}>Last 30 days</Text>
-//           </View>
-//           <View style={[styles.statCard, styles.statCardRight]}>
-//             <Text style={styles.statLabel}>Transactions</Text>
-//             <Text style={styles.statValue}>{summary.totalTransactions}</Text>
-//             <Text style={styles.statPeriod}>Last 30 days</Text>
-//           </View>
-//         </View>
-
-//         <View style={styles.statsRow}>
-//           <View style={[styles.statCard, styles.statCardLeft]}>
-//             <Text style={styles.statLabel}>Total Products</Text>
-//             <Text style={styles.statValue}>{summary.totalProducts}</Text>
-//             <Text style={styles.statPeriod}>Inventory</Text>
-//           </View>
-//           <View style={[styles.statCard, styles.statCardRight]}>
-//             <Text style={styles.statLabel}>Low Stock</Text>
-//             <Text style={[styles.statValue, styles.warningValue]}>
-//               {summary.lowStock}
-//             </Text>
-//             <Text style={styles.statPeriod}>Items need reorder</Text>
-//           </View>
-//         </View>
-
-//         {/* Report Cards */}
-//         <View style={styles.reportSection}>
-//           <Text style={styles.sectionTitle}>Sales & Revenue</Text>
-
-//           <ReportCard
-//             title="Sales Report"
-//             icon={TrendingUp}
-//             color={Colors.primary}
-//             description={`${summary.totalTransactions} transactions, ${formatCurrency(summary.totalRevenue)}`}
-//             badge="Detailed"
-//             onPress={() => router.push("/reports/sales")}
-//           />
-
-//           <ReportCard
-//             title="Financial Report"
-//             icon={DollarSign}
-//             color="#8B5CF6"
-//             description="Profitability, ratios, cash flow analysis"
-//             badge="Advanced"
-//             onPress={() => router.push("/reports/financial")}
-//           />
-//         </View>
-
-//         <View style={styles.reportSection}>
-//           <Text style={styles.sectionTitle}>Inventory & Products</Text>
-
-//           <ReportCard
-//             title="Inventory Report"
-//             icon={Package}
-//             color={Colors.success}
-//             description={`${summary.totalProducts} products, ${summary.lowStock} low stock`}
-//             badge={`${summary.lowStock} low`}
-//             badgeColor={summary.lowStock > 0 ? Colors.warning : Colors.success}
-//             onPress={() => router.push("/reports/inventory")}
-//           />
-
-//           <ReportCard
-//             title="Product Performance"
-//             icon={BarChart3}
-//             color="#F59E0B"
-//             description="Top products, sales trends, categories"
-//             badge="Analytics"
-//             onPress={() => router.push("/reports/product-performance")}
-//           />
-//         </View>
-
-//         <View style={styles.reportSection}>
-//           <Text style={styles.sectionTitle}>People & Operations</Text>
-
-//           <ReportCard
-//             title="Staff Performance"
-//             icon={Users}
-//             color="#EF4444"
-//             description="Individual performance, team metrics"
-//             badge="HR"
-//             onPress={() => router.push("/reports/user-performance")}
-//           />
-
-//           <ReportCard
-//             title="Audit Report"
-//             icon={Shield}
-//             color="#6366F1"
-//             description="Security, compliance, activity tracking"
-//             badge="Security"
-//             onPress={() => router.push("/reports/audit")}
-//           />
-//         </View>
-
-//         <View style={styles.reportSection}>
-//           <Text style={styles.sectionTitle}>Multi-Store</Text>
-
-//           <ReportCard
-//             title="Store Comparison"
-//             icon={Store}
-//             color="#EC4899"
-//             description="Compare performance across stores"
-//             badge="Multi-Store"
-//             onPress={() => router.push("/reports/store-comparison")}
-//           />
-//         </View>
-
-//         <View style={styles.footerSpace} />
-//       </ScrollView>
-//     </View>
-//   );
-// }
-
-// const styles = StyleSheet.create({
-//   container: { flex: 1, backgroundColor: Colors.gray50 },
-//   loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-//   scrollView: { flex: 1 },
-//   scrollContent: { padding: Spacing.md },
-
-//   // Header
-//   header: { marginBottom: Spacing.sm },
-//   pageTitle: {
-//     fontSize: Typography["2xl"],
-//     fontWeight: "bold",
-//     color: Colors.gray900,
-//   },
-//   pageSubtitle: {
-//     fontSize: Typography.md,
-//     color: Colors.gray500,
-//     // marginTop: 2,
-//   },
-
-//   headerSubtitleContainer: {
-//   paddingHorizontal: Spacing.md,
-//   paddingTop: Spacing.sm,
-//   paddingBottom: Spacing.sm,
-// },
-
-//   // Stats
-//   statsRow: { flexDirection: "row", marginBottom: Spacing.sm },
-//   statCard: {
-//     flex: 1,
-//     backgroundColor: Colors.white,
-//     borderRadius: BorderRadius.lg,
-//     padding: Spacing.md,
-//     ...Shadows.sm,
-//   },
-//   statCardLeft: { marginRight: Spacing.sm },
-//   statCardRight: { marginLeft: Spacing.sm },
-//   statLabel: { fontSize: Typography.xs, color: Colors.gray500 },
-//   statValue: {
-//     fontSize: Typography.xl,
-//     fontWeight: "bold",
-//     color: Colors.gray900,
-//     marginTop: 2,
-//   },
-//   statPeriod: { fontSize: Typography.xs, color: Colors.gray400, marginTop: 2 },
-//   revenueValue: { color: Colors.success },
-//   warningValue: { color: Colors.warning },
-
-//   // Report Section
-//   reportSection: { marginBottom: Spacing.md },
-//   sectionTitle: {
-//     fontSize: Typography.md,
-//     fontWeight: "600",
-//     color: Colors.gray700,
-//     marginBottom: Spacing.sm,
-//     marginTop: Spacing.xs,
-//   },
-//   reportCard: {
-//     backgroundColor: Colors.white,
-//     borderRadius: BorderRadius.lg,
-//     marginBottom: Spacing.sm,
-//     ...Shadows.sm,
-//   },
-//   reportCardContent: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     padding: Spacing.md,
-//   },
-//   reportCardIcon: {
-//     width: 44,
-//     height: 44,
-//     borderRadius: BorderRadius.lg,
-//     alignItems: "center",
-//     justifyContent: "center",
-//   },
-//   reportCardInfo: {
-//     flex: 1,
-//     marginLeft: Spacing.md,
-//   },
-//   reportCardTitle: {
-//     fontSize: Typography.md,
-//     fontWeight: "600",
-//     color: Colors.gray900,
-//   },
-//   reportCardDescription: {
-//     fontSize: Typography.xs,
-//     color: Colors.gray500,
-//     marginTop: 1,
-//   },
-//   reportCardBadge: {
-//     paddingHorizontal: Spacing.sm,
-//     paddingVertical: 2,
-//     borderRadius: BorderRadius.full,
-//     marginRight: Spacing.sm,
-//   },
-//   reportCardBadgeText: {
-//     fontSize: Typography.xs,
-//     color: Colors.white,
-//     fontWeight: "500",
-//   },
-//   footerSpace: { height: Spacing["2xl"] },
-// });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// app/(app)/(stacks)/reports/index.jsx
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useMemo } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
-  BarChart3, Package, DollarSign, FileBarChart, ChevronRight,
+  LayoutDashboard,
+  HeartPulse,
+  BarChart3,
+  FileSpreadsheet,
+  Wallet,
+  Scale,
+  Receipt,
+  Package,
+  ShoppingBag,
+  Users,
+  UserCheck,
+  Store,
+  Truck,
+  CreditCard,
+  Clock,
+  RotateCcw,
+  Landmark,
+  Target,
+  Activity,
+  ShieldAlert,
+  TrendingUp,
+  Sparkles,
+  ChevronRight,
 } from 'lucide-react-native';
-import {
-  colors, spacing, typography, radius, shadows,
-} from '../../../../constants/tokens';
+import { colors, spacing, typography, radius, shadows } from '../../../../constants/tokens';
+import { Permissions } from '../../../../constants/roles';
+import useRole from '../../../../hooks/useRole';
 import Screen from '../../../../components/ui/Screen';
 import ScreenHeader from '../../../../components/ui/ScreenHeader';
 
-const REPORTS = [
+const BI_MODULES = [
   {
-    key: 'sales',
-    title: 'Sales Report',
-    description: 'Revenue, transactions, top products, staff performance',
+    key: 'overview',
+    title: 'Executive Overview',
+    description: 'KPIs, net profit, margins, cash flow & branch snapshot',
+    icon: LayoutDashboard,
+    color: colors.primary,
+    bg: colors.primarySoft,
+    perms: [Permissions.REPORT_BUSINESS_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'business-health',
+    title: 'Business Health',
+    description: 'Measurable financial, sales, cash & stock health scores',
+    icon: HeartPulse,
+    color: '#EC4899',
+    bg: '#FCE7F3',
+    perms: [Permissions.REPORT_BUSINESS_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'ai-assistant',
+    route: '/reports/ai-assistant',
+    title: 'AI Business Adviser',
+    description: 'Ask business questions, automated insights & recommendations',
+    icon: Sparkles,
+    color: '#7C3AED',
+    bg: '#EDE9FE',
+    perms: [Permissions.REPORT_AI_READ, Permissions.REPORT_BUSINESS_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'sales/summary',
+    title: 'Sales Analytics',
+    description: 'Gross/net sales, trends, payment mix & top items',
     icon: BarChart3,
     color: colors.primary,
     bg: colors.primarySoft,
+    perms: [Permissions.REPORT_SALES_READ, Permissions.REPORT_GENERATE],
   },
   {
-    key: 'inventory',
-    title: 'Inventory Report',
-    description: 'Stock levels, low-stock alerts, category breakdown',
+    key: 'financial/profit-loss',
+    title: 'Profit & Loss Statement',
+    description: 'Revenue, COGS, gross margin, operating expenses & net profit',
+    icon: FileSpreadsheet,
+    color: colors.success,
+    bg: colors.successSoft,
+    perms: [Permissions.REPORT_FINANCIAL_READ, Permissions.REPORT_PROFIT_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'financial/cash-flow',
+    title: 'Cash Flow Statement',
+    description: 'Operating, investing & financing cash inflows/outflows',
+    icon: Wallet,
+    color: '#059669',
+    bg: '#D1FAE5',
+    perms: [Permissions.REPORT_FINANCIAL_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'financial/balance-sheet',
+    title: 'Balance Sheet',
+    description: 'Assets, liabilities, equity & general ledger balance check',
+    icon: Scale,
+    color: '#0284C7',
+    bg: '#E0F2FE',
+    perms: [Permissions.REPORT_FINANCIAL_READ, Permissions.ACCOUNTING_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'financial/expenses',
+    title: 'Expense Analytics',
+    description: 'Category breakdown, expense-to-revenue ratio & anomalies',
+    icon: Receipt,
+    color: colors.error,
+    bg: '#FEE2E2',
+    perms: [Permissions.REPORT_FINANCIAL_READ, Permissions.EXPENSE_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'inventory/summary',
+    title: 'Inventory & Reorder',
+    description: 'Stock valuation, turnover, ageing & reorder alerts',
     icon: Package,
     color: colors.warning,
     bg: colors.warningSoft,
+    perms: [Permissions.REPORT_INVENTORY_READ, Permissions.REPORT_GENERATE],
   },
   {
-    key: 'financial',
-    title: 'Financial Report',
-    description: 'Revenue, tax, discounts, payment methods, cash flow',
-    icon: DollarSign,
-    color: colors.success,
-    bg: colors.successSoft,
+    key: 'products/performance',
+    title: 'Products & ABC/XYZ',
+    description: 'Best/worst sellers, profitability & negative-margin alerts',
+    icon: ShoppingBag,
+    color: '#2563EB',
+    bg: '#DBEAFE',
+    perms: [Permissions.REPORT_PRODUCT_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'customers/summary',
+    title: 'Customer Intelligence',
+    description: 'Retention, CLV, segments & overdue customers',
+    icon: Users,
+    color: '#0D9488',
+    bg: '#CCFBF1',
+    perms: [Permissions.REPORT_CUSTOMER_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'employees/performance',
+    title: 'Employee Performance',
+    description: 'Sales per staff, profit contribution & accountability',
+    icon: UserCheck,
+    color: '#4F46E5',
+    bg: '#E0E7FF',
+    perms: [Permissions.REPORT_EMPLOYEE_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'stores/comparison',
+    title: 'Branch Comparison',
+    description: 'Store revenue, net profit, stock & receivables side-by-side',
+    icon: Store,
+    color: '#9333EA',
+    bg: '#F3E8FF',
+    perms: [Permissions.REPORT_STORE_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'purchases/summary',
+    title: 'Purchases & Suppliers',
+    description: 'Purchase orders, supplier spend & accounts payable ageing',
+    icon: Truck,
+    color: '#B45309',
+    bg: '#FEF3C7',
+    perms: [Permissions.REPORT_PURCHASE_READ, Permissions.REPORT_SUPPLIER_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'payments/summary',
+    title: 'Payment Analytics',
+    description: 'Payment methods, success rate, cash vs cashless ratio',
+    icon: CreditCard,
+    color: '#1D4ED8',
+    bg: '#DBEAFE',
+    perms: [Permissions.REPORT_PAYMENT_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'credit/summary',
+    title: 'Credit & Debt',
+    description: 'Accounts receivable, debt ageing & credit limit alerts',
+    icon: Clock,
+    color: '#DC2626',
+    bg: '#FEE2E2',
+    perms: [Permissions.REPORT_CREDIT_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'returns/summary',
+    title: 'Returns & Refunds',
+    description: 'Return reasons, damaged goods & financial impact',
+    icon: RotateCcw,
+    color: '#EA580C',
+    bg: '#FFEDD5',
+    perms: [Permissions.REPORT_SALES_READ, Permissions.REPORT_INVENTORY_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'tax/summary',
+    title: 'Tax & VAT Summary',
+    description: 'Output VAT, input VAT, net VAT payable & exempt sales',
+    icon: Landmark,
+    color: '#374151',
+    bg: '#F3F4F6',
+    perms: [Permissions.REPORT_TAX_READ, Permissions.REPORT_FINANCIAL_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'budgets',
+    title: 'Budgets vs Actual',
+    description: 'Configured revenue, expense & profit target tracking',
+    icon: Target,
+    color: '#0F766E',
+    bg: '#CCFBF1',
+    perms: [Permissions.REPORT_BUDGET_READ, Permissions.REPORT_FINANCIAL_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'operations',
+    title: 'Operations & SLA',
+    description: 'Fulfilment timing, warehouse release queue & transfers',
+    icon: Activity,
+    color: '#4338CA',
+    bg: '#E0E7FF',
+    perms: [Permissions.REPORT_OPERATIONS_READ, Permissions.REPORT_GENERATE],
+  },
+  {
+    key: 'forecast',
+    title: 'Sales & Cash Forecast',
+    description: 'Historical trend forecast with 80% confidence range',
+    icon: TrendingUp,
+    color: '#15803D',
+    bg: '#DCFCE7',
+    perms: [Permissions.REPORT_FORECAST_READ, Permissions.REPORT_BUSINESS_READ, Permissions.REPORT_GENERATE],
   },
   {
     key: 'audit',
-    title: 'Audit Report',
-    description: 'Activity log, user actions, security events',
-    icon: FileBarChart,
+    title: 'Audit & Risk Control',
+    description: 'Activity trail, negative margins & stock anomaly flags',
+    icon: ShieldAlert,
     color: colors.info,
     bg: colors.infoSoft,
+    perms: [Permissions.REPORT_AUDIT_READ, Permissions.AUDIT_READ],
   },
 ];
 
 export default function ReportsHubScreen() {
   const router = useRouter();
+  const { isAdmin, isSuperAdmin, canAny } = useRole();
+
+  const visibleModules = useMemo(() => {
+    if (isAdmin || isSuperAdmin) return BI_MODULES;
+    return BI_MODULES.filter((m) => canAny(m.perms));
+  }, [isAdmin, isSuperAdmin, canAny]);
 
   return (
-    <Screen header={<ScreenHeader title="Reports" showBack />}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.intro}>
-          Generate detailed reports for your business. Filter by date range and
-          export as PDF.
-        </Text>
-
-        {REPORTS.map((r) => {
-          const Icon = r.icon;
+    <Screen scroll={false} padded={false} header={<ScreenHeader title="Business Intelligence" showBack />}>
+      <FlatList
+        data={visibleModules}
+        keyExtractor={(item) => item.key}
+        contentContainerStyle={styles.content}
+        ListHeaderComponent={
+          <Text style={styles.intro}>
+            Centralized, real-time analytics across sales, finance, inventory, customers, operations, and AI advisory.
+          </Text>
+        }
+        renderItem={({ item }) => {
+          const Icon = item.icon;
           return (
             <TouchableOpacity
-              key={r.key}
               style={styles.card}
-              onPress={() => router.push(`/reports/${r.key}`)}
               activeOpacity={0.7}
+              onPress={() => {
+                if (item.route) {
+                  router.push(item.route);
+                } else {
+                  router.push({
+                    pathname: '/reports/bi-detail',
+                    params: { endpoint: item.key, title: item.title },
+                  });
+                }
+              }}
             >
               <View style={styles.row}>
-                <View style={[styles.iconWrap, { backgroundColor: r.bg }]}>
-                  <Icon size={22} color={r.color} />
+                <View style={[styles.iconWrap, { backgroundColor: item.bg }]}>
+                  <Icon size={22} color={item.color} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.title}>{r.title}</Text>
-                  <Text style={styles.subtitle}>{r.description}</Text>
+                  <Text style={styles.title}>{item.title}</Text>
+                  <Text style={styles.subtitle}>{item.description}</Text>
                 </View>
                 <ChevronRight size={18} color={colors.gray[400]} />
               </View>
             </TouchableOpacity>
           );
-        })}
-      </ScrollView>
+        }}
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Text style={styles.emptyText}>No BI modules are permitted for your role.</Text>
+          </View>
+        }
+      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: spacing[4] },
+  content: { padding: spacing[4], paddingBottom: spacing[10] },
   intro: {
     fontSize: typography.size.sm,
     color: colors.gray[600],
     lineHeight: 20,
-    marginBottom: spacing[5],
+    marginBottom: spacing[4],
   },
   card: {
     backgroundColor: colors.white,
@@ -491,8 +311,11 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
   iconWrap: {
-    width: 48, height: 48, borderRadius: radius.md,
-    alignItems: 'center', justifyContent: 'center',
+    width: 46,
+    height: 46,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
     fontSize: typography.size.md,
@@ -505,4 +328,6 @@ const styles = StyleSheet.create({
     marginTop: 2,
     lineHeight: 16,
   },
+  empty: { padding: spacing[8], alignItems: 'center' },
+  emptyText: { fontSize: typography.size.sm, color: colors.gray[500] },
 });

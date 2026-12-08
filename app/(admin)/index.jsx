@@ -124,6 +124,7 @@ export default function AdminDashboard() {
 
   return (
     <Screen
+      scroll={false}
       header={
         <ScreenHeader
           title="Admin Dashboard"

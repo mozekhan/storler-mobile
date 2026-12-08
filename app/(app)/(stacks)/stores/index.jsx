@@ -760,13 +760,16 @@ export default function StoresScreen() {
           </Text>
         )}
 
-        {stats.transactions && (
-          <View style={styles.statsRow}>
-            <Stat icon={Users} label="Staff" value={stats.users || 0} />
-            <Stat icon={Package} label="Products" value={stats.products || 0} />
-            <Stat icon={DollarSign} label="Revenue" value={format(stats.revenue?.today || 0)} small />
-          </View>
-        )}
+        <View style={styles.statsRow}>
+          <Stat icon={Users} label="Staff" value={stats.users || 0} />
+          <Stat icon={Package} label="Products" value={stats.products || 0} />
+          <Stat
+            icon={DollarSign}
+            label="Revenue"
+            value={format(stats.revenue?.total ?? stats.revenue?.today ?? 0)}
+            small
+          />
+        </View>
 
         <View style={styles.footer}>
           <Text style={styles.viewDetails}>View details</Text>
@@ -778,6 +781,7 @@ export default function StoresScreen() {
 
   return (
     <Screen
+      scroll={false}
       header={
         <ScreenHeader
           title="Stores"

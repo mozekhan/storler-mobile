@@ -175,7 +175,10 @@ export default function WarehouseScreen() {
     const init = {};
     tx.items?.forEach((i) => {
       const pid = i.productId?._id || i.productId;
-      if (pid) init[pid] = i.quantity || 0;
+      const purchased = Number(i.quantity || 0);
+      const alreadyReleased = Number(i.releasedQuantity || 0);
+      const remaining = Math.max(0, purchased - alreadyReleased);
+      if (pid) init[pid] = remaining;
     });
     setReleasedItems(init);
     setReleaseModal(true);
@@ -200,15 +203,19 @@ export default function WarehouseScreen() {
       setSelectedTransaction(null);
       fetchData();
 
+      const releasedBatchQty = items.reduce((s, i) => s + Number(i.quantity || 0), 0);
+      const isPartial = Boolean(result.isPartialRelease);
       showAlert(
-        'Stock Released',
-        `Invoice: ${result.invoiceNumber || ''}\nReleased ${result.releaseResults?.length || items.length} item(s).`,
+        isPartial ? 'Partial Release Recorded' : 'Stock Released',
+        isPartial
+          ? `Released ${releasedBatchQty} unit(s) (Batch #${result.releaseBatch || 1}).\n${result.remainingTotalQty} unit(s) remaining — eligible for next release.`
+          : `Invoice: ${result.invoiceNumber || ''}\nReleased ${releasedBatchQty} unit(s). Order fully released!`,
         [
           { text: 'Done', style: 'cancel' },
           ...(result.releaseQR
             ? [
                 {
-                  text: 'Release Receipt',
+                  text: isPartial ? 'Partial Release Receipt' : 'Release Receipt',
                   onPress: () =>
                     router.push({
                       pathname: '/(app)/(modals)/receipt-preview',
@@ -216,7 +223,7 @@ export default function WarehouseScreen() {
                         transactionId: txId,
                         qrData: result.releaseQR,
                         qrType: 'RELEASE',
-                        invoiceNumber: result.invoiceNumber,
+                        invoiceNumber: result.invoiceNumber || '',
                         mode: 'release',
                       },
                     }),
@@ -242,7 +249,7 @@ export default function WarehouseScreen() {
               ]
             : []),
         ],
-        'success',
+        isPartial ? 'warning' : 'success',
       );
     } catch (err) {
       showAlert(
@@ -274,16 +281,16 @@ export default function WarehouseScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchData(); }} />}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.headerRow}>
+        <View style={styles.headerBanner}>
           <View style={{ flex: 1 }}>
             <Text style={styles.title}>Warehouse</Text>
-            <Text style={styles.subtitle}>Manage stock releases and inventory levels</Text>
+            <Text style={styles.subtitle}>Verify payments and release stock orders</Text>
           </View>
           <TouchableOpacity
             style={styles.refreshBtn}
             onPress={() => { setRefreshing(true); fetchData(); }}
           >
-            <RefreshCw size={18} color={colors.gray[700]} />
+            <RefreshCw size={18} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
 
@@ -344,76 +351,49 @@ export default function WarehouseScreen() {
             />
           </Card>
         ) : (
-          releaseQueue.map((tx) => (
-            <Card key={tx._id} onPress={() => openReleaseModal(tx)} style={styles.txCard}>
-              <View style={styles.txRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.txNum}>{tx.transactionNumber}</Text>
-                  <Text style={styles.txMeta}>
-                    {tx.items?.length || 0} items · {format(tx.totalAmount || 0)}
-                  </Text>
-                </View>
-                <View style={styles.readyPill}>
-                  <CheckCircle2 size={12} color={colors.successDark} />
-                  <Text style={styles.readyText}>Paid · Release</Text>
-                </View>
-              </View>
-            </Card>
-          ))
-        )}
-
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Inventory Snapshot</Text>
-          <TouchableOpacity onPress={() => router.push('/(app)/(stacks)/inventory')}>
-            <Text style={styles.viewAll}>View all</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.searchBox}>
-          <Search size={18} color={colors.gray[400]} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search by product name or SKU..."
-            placeholderTextColor={colors.gray[400]}
-            value={searchTerm}
-            onChangeText={setSearchTerm}
-          />
-        </View>
-
-        {filteredInventory.length === 0 ? (
-          <Card style={styles.emptyCard}>
-            <Text style={styles.emptySimple}>No inventory records match your filter.</Text>
-          </Card>
-        ) : (
-          filteredInventory.slice(0, 10).map((item) => {
-            const avail = (item.quantity || 0) - (item.reservedQuantity || 0);
-            const isOut = (item.quantity || 0) <= 0;
-            const isLow = !isOut && (item.quantity || 0) <= (item.reorderPoint || 5);
+          releaseQueue.map((tx) => {
+            const totalPurchased = (tx.items || []).reduce((s, i) => s + Number(i.quantity || 0), 0);
+            const totalReleased = (tx.items || []).reduce((s, i) => s + Number(i.releasedQuantity || 0), 0);
+            const remainingQty = Math.max(0, totalPurchased - totalReleased);
+            const isPartial =
+              tx.status === 'PARTIALLY_RELEASED' ||
+              tx.warehouseStatus === 'PARTIAL' ||
+              tx.isPartialRelease ||
+              (totalReleased > 0 && remainingQty > 0);
+            const unreleasedItems = (tx.items || []).filter(
+              (i) => Math.max(0, Number(i.quantity || 0) - Number(i.releasedQuantity || 0)) > 0,
+            );
             return (
-              <Card
-                key={item._id}
-                onPress={() =>
-                  router.push({
-                    pathname: '/(app)/(stacks)/inventory/[productId]/detail',
-                    params: { productId: item.productId?._id || item.productId },
-                  })
-                }
-                style={styles.invCard}
-              >
+              <Card key={tx._id} onPress={() => openReleaseModal(tx)} style={styles.txCard}>
                 <View style={styles.txRow}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.txNum}>{item.productId?.name || 'Product'}</Text>
-                    <Text style={styles.txMeta}>SKU: {item.productId?.sku || 'N/A'}</Text>
+                    <Text style={styles.txNum}>{tx.transactionNumber}</Text>
+                    <Text style={styles.txMeta}>
+                      {isPartial
+                        ? `Released ${totalReleased}/${totalPurchased} · ${remainingQty} remaining`
+                        : `${tx.items?.length || 0} items · ${format(tx.totalAmount || 0)}`}
+                    </Text>
+                    {isPartial && unreleasedItems.length > 0 && (
+                      <Text style={{ fontSize: 11, color: '#92400E', marginTop: 4 }} numberOfLines={2}>
+                        Unreleased:{' '}
+                        {unreleasedItems
+                          .map((i) => {
+                            const rem = Math.max(0, Number(i.quantity || 0) - Number(i.releasedQuantity || 0));
+                            return `${i.name || i.productId?.name || 'Item'} (${rem} left)`;
+                          })
+                          .join(', ')}
+                      </Text>
+                    )}
                   </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={styles.invQty}>{item.quantity} qty</Text>
-                    <Text
-                      style={[
-                        styles.invAvail,
-                        { color: isOut ? colors.error : isLow ? colors.warningDark : colors.successDark },
-                      ]}
-                    >
-                      Avail: {avail}
+                  <View
+                    style={[
+                      styles.readyPill,
+                      isPartial && { backgroundColor: '#FEF3C7', borderColor: '#F59E0B', borderWidth: 1 },
+                    ]}
+                  >
+                    <CheckCircle2 size={12} color={isPartial ? '#B45309' : colors.successDark} />
+                    <Text style={[styles.readyText, isPartial && { color: '#92400E' }]}>
+                      {isPartial ? `Partial · ${remainingQty} Left` : 'Paid · Release'}
                     </Text>
                   </View>
                 </View>
@@ -448,35 +428,47 @@ export default function WarehouseScreen() {
                 {selectedTransaction.items?.map((item, idx) => {
                   const pid = item.productId?._id || item.productId;
                   const qty = releasedItems[pid] ?? 0;
-                  const maxQty = item.quantity || 0;
+                  const purchasedQty = Number(item.quantity || 0);
+                  const alreadyReleased = Number(item.releasedQuantity || 0);
+                  const remainingQty = Math.max(0, purchasedQty - alreadyReleased);
                   return (
                     <View key={item._id || idx} style={styles.releaseRow}>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.releaseName}>{item.name || item.productId?.name}</Text>
-                        <Text style={styles.txMeta}>Ordered: {maxQty}</Text>
+                        <Text style={styles.txMeta}>
+                          Ordered: {purchasedQty}
+                          {alreadyReleased > 0 ? ` · Released: ${alreadyReleased}` : ''}
+                          {` · Remaining: ${remainingQty}`}
+                        </Text>
                       </View>
-                      <View style={styles.stepper}>
-                        <TouchableOpacity
-                          style={styles.stepBtn}
-                          onPress={() =>
-                            setReleasedItems((prev) => ({ ...prev, [pid]: Math.max(0, qty - 1) }))
-                          }
-                        >
-                          <Minus size={14} color={colors.gray[700]} />
-                        </TouchableOpacity>
-                        <Text style={styles.stepVal}>{qty}</Text>
-                        <TouchableOpacity
-                          style={styles.stepBtn}
-                          onPress={() =>
-                            setReleasedItems((prev) => ({
-                              ...prev,
-                              [pid]: Math.min(maxQty, qty + 1),
-                            }))
-                          }
-                        >
-                          <Plus size={14} color={colors.gray[700]} />
-                        </TouchableOpacity>
-                      </View>
+                      {remainingQty === 0 ? (
+                        <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#166534' }}>Done</Text>
+                        </View>
+                      ) : (
+                        <View style={styles.stepper}>
+                          <TouchableOpacity
+                            style={styles.stepBtn}
+                            onPress={() =>
+                              setReleasedItems((prev) => ({ ...prev, [pid]: Math.max(0, qty - 1) }))
+                            }
+                          >
+                            <Minus size={14} color={colors.gray[700]} />
+                          </TouchableOpacity>
+                          <Text style={styles.stepVal}>{qty}</Text>
+                          <TouchableOpacity
+                            style={styles.stepBtn}
+                            onPress={() =>
+                              setReleasedItems((prev) => ({
+                                ...prev,
+                                [pid]: Math.min(remainingQty, qty + 1),
+                              }))
+                            }
+                          >
+                            <Plus size={14} color={colors.gray[700]} />
+                          </TouchableOpacity>
+                        </View>
+                      )}
                     </View>
                   );
                 })}
@@ -554,20 +546,27 @@ export default function WarehouseScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing[4], paddingBottom: spacing[10] },
-  headerRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing[3] },
+  content: { paddingHorizontal: 10, paddingTop: spacing[3], paddingBottom: spacing[10] },
+  headerBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: radius.xl,
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[4],
+    marginBottom: spacing[3],
+    ...shadows.md,
+  },
   title: {
     fontSize: typography.size.xl,
     fontWeight: typography.weight.bold,
-    color: colors.gray[900],
+    color: '#FFFFFF',
   },
-  subtitle: { fontSize: typography.size.xs, color: colors.gray[500], marginTop: 2 },
+  subtitle: { fontSize: typography.size.xs, color: 'rgba(255,255,255,0.85)', marginTop: 2 },
   refreshBtn: {
     padding: spacing[2],
-    backgroundColor: colors.white,
+    backgroundColor: 'rgba(255,255,255,0.18)',
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
   storeBar: {
     flexDirection: 'row',

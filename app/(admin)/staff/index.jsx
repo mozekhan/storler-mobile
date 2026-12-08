@@ -973,6 +973,7 @@ export default function StaffScreen() {
 
   return (
     <Screen
+      scroll={false}
       header={
         <ScreenHeader
           title="Staff"
@@ -1004,6 +1005,7 @@ export default function StaffScreen() {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        style={{ flexGrow: 0, flexShrink: 0 }}
         contentContainerStyle={styles.chipsScroll}
       >
         <TouchableOpacity

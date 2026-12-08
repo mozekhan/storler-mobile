@@ -20,8 +20,6 @@ export default function ReceiptsLayout() {
           title: "Receipt Details",
         }}
       />
-
-      <Stack.Screen name="[id]/preview" />
     </Stack>
   );
 }

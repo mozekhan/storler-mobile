@@ -3,7 +3,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, Alert,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Plus, Edit, Trash2, Lock, DollarSign } from 'lucide-react-native';
 import api from '../../../../services/api';
 import {
@@ -28,9 +28,11 @@ export default function PricingFieldsScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
 
   const deleteField = (field) => {
     if (field.isSystem) {
@@ -112,6 +114,7 @@ export default function PricingFieldsScreen() {
 
   return (
     <Screen
+      scroll={false}
       header={
         <ScreenHeader
           title="Pricing Fields"

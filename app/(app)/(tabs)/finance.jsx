@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   View,
   Text,
@@ -9,8 +9,8 @@ import {
   Modal,
   StyleSheet,
   RefreshControl,
-} from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+} from "react-native";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import {
   CreditCard,
   CheckCircle2,
@@ -21,25 +21,31 @@ import {
   Store,
   ChevronDown,
   Wallet,
-} from 'lucide-react-native';
-import TransactionService from '../../../services/transactionService';
-import PaymentService from '../../../services/paymentService';
-import StoreService from '../../../services/storeService';
-import AuthService from '../../../services/authService';
-import { useAuth } from '../../../hooks/useAuth';
-import { useCurrency } from '../../../hooks/useCurrency';
-import { colors, spacing, typography, radius, shadows } from '../../../constants/tokens';
-import Button from '../../../components/ui/Button';
-import Card from '../../../components/ui/Card';
-import EmptyState from '../../../components/ui/EmptyState';
-import ConfirmModal from '../../../components/ui/ConfirmModal';
+} from "lucide-react-native";
+import TransactionService from "../../../services/transactionService";
+import PaymentService from "../../../services/paymentService";
+import StoreService from "../../../services/storeService";
+import AuthService from "../../../services/authService";
+import { useAuth } from "../../../hooks/useAuth";
+import { useCurrency } from "../../../hooks/useCurrency";
+import {
+  colors,
+  spacing,
+  typography,
+  radius,
+  shadows,
+} from "../../../constants/tokens";
+import Button from "../../../components/ui/Button";
+import Card from "../../../components/ui/Card";
+import EmptyState from "../../../components/ui/EmptyState";
+import ConfirmModal from "../../../components/ui/ConfirmModal";
 
 const PAYMENT_METHODS = [
-  { id: 'CASH', label: 'Cash' },
-  { id: 'CARD', label: 'Card' },
-  { id: 'TRANSFER', label: 'Transfer' },
-  { id: 'MOBILE_MONEY', label: 'Mobile Money' },
-  { id: 'CREDIT', label: 'Credit' },
+  { id: "CASH", label: "Cash" },
+  { id: "CARD", label: "Card" },
+  { id: "TRANSFER", label: "Transfer" },
+  { id: "MOBILE_MONEY", label: "Mobile Money" },
+  { id: "CREDIT", label: "Credit" },
 ];
 
 export default function FinanceScreen() {
@@ -50,7 +56,9 @@ export default function FinanceScreen() {
 
   const [user, setUser] = useState(null);
   const [stores, setStores] = useState([]);
-  const [selectedStoreId, setSelectedStoreId] = useState(currentStore?._id || null);
+  const [selectedStoreId, setSelectedStoreId] = useState(
+    currentStore?._id || null,
+  );
   const [showStoreDropdown, setShowStoreDropdown] = useState(false);
 
   const [loading, setLoading] = useState(true);
@@ -63,33 +71,39 @@ export default function FinanceScreen() {
 
   const [paymentModal, setPaymentModal] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
-  const [paymentMethod, setPaymentMethod] = useState('CASH');
-  const [amountPaid, setAmountPaid] = useState('');
-  const [paymentReference, setPaymentReference] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState("CASH");
+  const [amountPaid, setAmountPaid] = useState("");
+  const [paymentReference, setPaymentReference] = useState("");
 
   const processedQrDataRef = useRef(null);
 
   const [alertModal, setAlertModal] = useState({
     visible: false,
-    title: '',
-    message: '',
-    tone: 'info',
-    buttons: [{ text: 'OK' }],
+    title: "",
+    message: "",
+    tone: "info",
+    buttons: [{ text: "OK" }],
   });
 
-  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+  const isSuperAdmin = user?.role === "SUPER_ADMIN";
 
-  const showAlert = (title, message, buttons = [{ text: 'OK' }], tone = 'info') => {
+  const showAlert = (
+    title,
+    message,
+    buttons = [{ text: "OK" }],
+    tone = "info",
+  ) => {
     setAlertModal({ visible: true, title, message, tone, buttons });
   };
 
-  const closeAlert = () => setAlertModal((prev) => ({ ...prev, visible: false }));
+  const closeAlert = () =>
+    setAlertModal((prev) => ({ ...prev, visible: false }));
 
   const loadUserAndStores = useCallback(async () => {
     try {
       const currentUser = await AuthService.getCachedUser();
       setUser(currentUser);
-      if (currentUser?.role === 'SUPER_ADMIN') {
+      if (currentUser?.role === "SUPER_ADMIN") {
         const storesData = await StoreService.getStoreOptions();
         setStores(storesData || []);
         const sid =
@@ -101,11 +115,14 @@ export default function FinanceScreen() {
         setSelectedStoreId(sid);
       } else {
         setSelectedStoreId(
-          currentStore?._id || currentUser?.storeId?._id || currentUser?.storeId || null,
+          currentStore?._id ||
+            currentUser?.storeId?._id ||
+            currentUser?.storeId ||
+            null,
         );
       }
     } catch (err) {
-      console.error('Failed to load user/stores:', err);
+      console.error("Failed to load user/stores:", err);
     }
   }, [currentStore?._id]);
 
@@ -115,22 +132,26 @@ export default function FinanceScreen() {
     setStatsLoading(true);
     try {
       const txParams = {
-        status: 'SALES_QR',
+        status: "SALES_QR",
         limit: 20,
-        ...(isSuperAdmin && selectedStoreId ? { storeId: selectedStoreId } : {}),
+        ...(isSuperAdmin && selectedStoreId
+          ? { storeId: selectedStoreId }
+          : {}),
       };
       const [txRes, statsRes] = await Promise.allSettled([
         TransactionService.getTransactions(txParams),
-        selectedStoreId ? PaymentService.getPaymentStats({ storeId: selectedStoreId }) : Promise.resolve({ byMethod: [] }),
+        selectedStoreId
+          ? PaymentService.getPaymentStats({ storeId: selectedStoreId })
+          : Promise.resolve({ byMethod: [] }),
       ]);
-      if (txRes.status === 'fulfilled') {
+      if (txRes.status === "fulfilled") {
         setPendingPayments(txRes.value?.transactions || []);
       }
-      if (statsRes.status === 'fulfilled') {
+      if (statsRes.status === "fulfilled") {
         setMethodSummary(statsRes.value?.byMethod || []);
       }
     } catch (err) {
-      console.error('Finance fetch error:', err);
+      console.error("Finance fetch error:", err);
     } finally {
       setLoading(false);
       setStatsLoading(false);
@@ -149,7 +170,7 @@ export default function FinanceScreen() {
   useEffect(() => {
     if (
       params.transactionId &&
-      params.mode === 'pay' &&
+      params.mode === "pay" &&
       params.qrData &&
       processedQrDataRef.current !== params.qrData
     ) {
@@ -166,30 +187,45 @@ export default function FinanceScreen() {
       }
     } catch (err) {
       showAlert(
-        'Scan Error',
-        err.response?.data?.message || err.message || 'Failed to validate Sales QR',
-        [{ text: 'OK' }],
-        'error',
+        "Scan Error",
+        err.response?.data?.message ||
+          err.message ||
+          "Failed to validate Sales QR",
+        [{ text: "OK" }],
+        "error",
       );
     }
   };
 
   const openPaymentModal = (tx) => {
     setSelectedTransaction(tx);
-    setAmountPaid(String(tx.totalAmount ?? ''));
-    setPaymentReference('');
-    setPaymentMethod('CASH');
+    setAmountPaid(String(tx.totalAmount ?? ""));
+    setPaymentReference("");
+    setPaymentMethod("CASH");
     setPaymentModal(true);
   };
 
   const processPayment = async () => {
     if (!selectedTransaction || !amountPaid) {
-      showAlert('Missing Amount', 'Please enter the amount received.', [{ text: 'OK' }], 'warning');
+      showAlert(
+        "Missing Amount",
+        "Please enter the amount received.",
+        [{ text: "OK" }],
+        "warning",
+      );
       return;
     }
     const amount = parseFloat(amountPaid);
-    if (Number.isNaN(amount) || amount < (selectedTransaction.totalAmount || 0)) {
-      showAlert('Insufficient Amount', 'Amount received is less than the transaction total.', [{ text: 'OK' }], 'warning');
+    if (
+      Number.isNaN(amount) ||
+      amount < (selectedTransaction.totalAmount || 0)
+    ) {
+      showAlert(
+        "Insufficient Amount",
+        "Amount received is less than the transaction total.",
+        [{ text: "OK" }],
+        "warning",
+      );
       return;
     }
 
@@ -209,36 +245,38 @@ export default function FinanceScreen() {
       fetchData();
 
       showAlert(
-        'Payment Processed',
-        `Paid: ${format(amount)}\nChange: ${format(result.change || 0)}\nTransaction: ${result.transaction?.transactionNumber || ''}`,
+        "Payment Processed",
+        `Paid: ${format(amount)}\nChange: ${format(result.change || 0)}\nTransaction: ${result.transaction?.transactionNumber || ""}`,
         [
-          { text: 'Done', style: 'cancel' },
+          { text: "Done", style: "cancel" },
           ...(paymentQR
             ? [
                 {
-                  text: 'View Receipt',
+                  text: "View Receipt",
                   onPress: () =>
                     router.push({
-                      pathname: '/(app)/(modals)/receipt-preview',
+                      pathname: "/(app)/(modals)/receipt-preview",
                       params: {
                         transactionId: txId,
                         qrData: paymentQR,
-                        qrType: 'PAYMENT',
-                        mode: 'payment',
+                        qrType: "PAYMENT",
+                        mode: "payment",
                       },
                     }),
                 },
               ]
             : []),
         ],
-        'success',
+        "success",
       );
     } catch (err) {
       showAlert(
-        'Payment Failed',
-        err.response?.data?.message || err.message || 'Failed to process payment',
-        [{ text: 'OK' }],
-        'error',
+        "Payment Failed",
+        err.response?.data?.message ||
+          err.message ||
+          "Failed to process payment",
+        [{ text: "OK" }],
+        "error",
       );
     } finally {
       setProcessing(false);
@@ -246,7 +284,7 @@ export default function FinanceScreen() {
   };
 
   const selectedStoreLabel =
-    stores.find((s) => s.value === selectedStoreId)?.label || 'Select store...';
+    stores.find((s) => s.value === selectedStoreId)?.label || "Select store...";
   const changeAmount =
     selectedTransaction && amountPaid
       ? (parseFloat(amountPaid) || 0) - (selectedTransaction.totalAmount || 0)
@@ -256,19 +294,32 @@ export default function FinanceScreen() {
     <View style={styles.root}>
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchData(); }} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              fetchData();
+            }}
+          />
+        }
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.headerRow}>
+        <View style={styles.headerBanner}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Finance & Cashier</Text>
-            <Text style={styles.subtitle}>Process pending sales and view payment totals</Text>
+            <Text style={styles.title}>Finance &amp; Cashier</Text>
+            <Text style={styles.subtitle}>
+              Process pending sales and verify payments
+            </Text>
           </View>
           <TouchableOpacity
             style={styles.refreshBtn}
-            onPress={() => { setRefreshing(true); fetchData(); }}
+            onPress={() => {
+              setRefreshing(true);
+              fetchData();
+            }}
           >
-            <RefreshCw size={18} color={colors.gray[700]} />
+            <RefreshCw size={18} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
 
@@ -285,7 +336,7 @@ export default function FinanceScreen() {
           </TouchableOpacity>
         )}
 
-        <View style={styles.actionsRow}>
+        {/* <View style={styles.actionsRow}>
           <Button
             variant="primary"
             style={{ flex: 1 }}
@@ -309,6 +360,37 @@ export default function FinanceScreen() {
           >
             Expenses
           </Button>
+        </View> */}
+        <View style={styles.actionsRow}>
+          <View style={styles.actionItem}>
+            <Button
+              variant="primary"
+              onPress={() => router.push("/(app)/(tabs)/scan")}
+              icon={<Scan size={18} color={colors.white} />}
+            >
+              Scan QR
+            </Button>
+          </View>
+
+          <View style={styles.actionItem}>
+            <Button
+              variant="secondary"
+              onPress={() => router.push("/(app)/(stacks)/payments")}
+              icon={<CreditCard size={18} color={colors.gray[800]} />}
+            >
+              Payments
+            </Button>
+          </View>
+
+          <View style={styles.actionItem}>
+            <Button
+              variant="outline"
+              onPress={() => router.push("/(app)/(stacks)/expenses")}
+              icon={<Wallet size={18} color={colors.primary} />}
+            >
+              Expenses
+            </Button>
+          </View>
         </View>
 
         <Text style={styles.sectionTitle}>
@@ -329,17 +411,24 @@ export default function FinanceScreen() {
           </Card>
         ) : (
           pendingPayments.map((tx) => (
-            <Card key={tx._id} onPress={() => openPaymentModal(tx)} style={styles.txCard}>
+            <Card
+              key={tx._id}
+              onPress={() => openPaymentModal(tx)}
+              style={styles.txCard}
+            >
               <View style={styles.txRow}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.txNum}>{tx.transactionNumber}</Text>
                   <Text style={styles.txMeta}>
-                    {tx.salesAttendantId?.firstName} {tx.salesAttendantId?.lastName} ·{' '}
-                    {tx.items?.length || 0} items
+                    {tx.salesAttendantId?.firstName}{" "}
+                    {tx.salesAttendantId?.lastName} · {tx.items?.length || 0}{" "}
+                    items
                   </Text>
                 </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={styles.txAmount}>{format(tx.totalAmount || 0)}</Text>
+                <View style={{ alignItems: "flex-end" }}>
+                  <Text style={styles.txAmount}>
+                    {format(tx.totalAmount || 0)}
+                  </Text>
                   <View style={styles.pendingPill}>
                     <Clock size={12} color={colors.warningDark} />
                     <Text style={styles.pendingText}>Awaiting Payment</Text>
@@ -348,35 +437,6 @@ export default function FinanceScreen() {
               </View>
             </Card>
           ))
-        )}
-
-        <Text style={[styles.sectionTitle, { marginTop: spacing[4] }]}>
-          Payment Method Summary
-        </Text>
-        {statsLoading ? (
-          <ActivityIndicator size="small" color={colors.primary} />
-        ) : methodSummary.length === 0 ? (
-          <Card style={styles.emptyCard}>
-            <Text style={styles.emptySimple}>No completed payments recorded yet.</Text>
-          </Card>
-        ) : (
-          <Card padded={false}>
-            {methodSummary.map((item, idx) => (
-              <View
-                key={item._id || idx}
-                style={[
-                  styles.methodRow,
-                  idx === methodSummary.length - 1 && { borderBottomWidth: 0 },
-                ]}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.methodName}>{item._id || 'Unknown'}</Text>
-                  <Text style={styles.methodCount}>{item.count} transactions</Text>
-                </View>
-                <Text style={styles.methodTotal}>{format(item.totalAmount || 0)}</Text>
-              </View>
-            ))}
-          </Card>
         )}
       </ScrollView>
 
@@ -442,7 +502,10 @@ export default function FinanceScreen() {
                 <Text
                   style={[
                     styles.changeText,
-                    { color: changeAmount < 0 ? colors.error : colors.successDark },
+                    {
+                      color:
+                        changeAmount < 0 ? colors.error : colors.successDark,
+                    },
                   ]}
                 >
                   Change: {format(Math.max(0, changeAmount))}
@@ -530,28 +593,35 @@ export default function FinanceScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing[4], paddingBottom: spacing[10] },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  content: { paddingHorizontal: 10, paddingTop: spacing[3], paddingBottom: spacing[10] },
+  headerBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.primary,
+    borderRadius: radius.xl,
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[4],
     marginBottom: spacing[3],
+    ...shadows.md,
   },
   title: {
     fontSize: typography.size.xl,
     fontWeight: typography.weight.bold,
-    color: colors.gray[900],
+    color: "#FFFFFF",
   },
-  subtitle: { fontSize: typography.size.xs, color: colors.gray[500], marginTop: 2 },
+  subtitle: {
+    fontSize: typography.size.xs,
+    color: "rgba(255,255,255,0.85)",
+    marginTop: 2,
+  },
   refreshBtn: {
     padding: spacing[2],
-    backgroundColor: colors.white,
+    backgroundColor: "rgba(255,255,255,0.18)",
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
   storeBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: spacing[2],
     backgroundColor: colors.primarySoft,
     padding: spacing[3],
@@ -564,10 +634,21 @@ const styles = StyleSheet.create({
     fontWeight: typography.weight.semibold,
     color: colors.primaryDark,
   },
+  // actionsRow: {
+  //   flexDirection: 'row',
+  //   gap: spacing[2],
+  //   marginBottom: spacing[5],
+  // },
   actionsRow: {
-    flexDirection: 'row',
-    gap: spacing[2],
+    flexDirection: "row",
+    alignItems: "stretch",
+    gap: spacing[1],
     marginBottom: spacing[5],
+  },
+
+  actionItem: {
+    flex: 1,
+    minWidth: 0,
   },
   sectionTitle: {
     fontSize: typography.size.md,
@@ -575,25 +656,29 @@ const styles = StyleSheet.create({
     color: colors.gray[900],
     marginBottom: spacing[3],
   },
-  centerPad: { paddingVertical: spacing[8], alignItems: 'center' },
-  emptyCard: { marginBottom: spacing[4], alignItems: 'center' },
+  centerPad: { paddingVertical: spacing[8], alignItems: "center" },
+  emptyCard: { marginBottom: spacing[4], alignItems: "center" },
   emptySimple: { fontSize: typography.size.sm, color: colors.gray[500] },
   txCard: { marginBottom: spacing[3] },
-  txRow: { flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
+  txRow: { flexDirection: "row", alignItems: "center", gap: spacing[3] },
   txNum: {
     fontSize: typography.size.base,
     fontWeight: typography.weight.semibold,
     color: colors.gray[900],
   },
-  txMeta: { fontSize: typography.size.xs, color: colors.gray[500], marginTop: 2 },
+  txMeta: {
+    fontSize: typography.size.xs,
+    color: colors.gray[500],
+    marginTop: 2,
+  },
   txAmount: {
     fontSize: typography.size.md,
     fontWeight: typography.weight.bold,
     color: colors.primaryDark,
   },
   pendingPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 4,
     backgroundColor: colors.warningSoft,
     paddingHorizontal: spacing[2],
@@ -601,10 +686,14 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     marginTop: 4,
   },
-  pendingText: { fontSize: 11, color: colors.warningDark, fontWeight: typography.weight.medium },
+  pendingText: {
+    fontSize: 11,
+    color: colors.warningDark,
+    fontWeight: typography.weight.medium,
+  },
   methodRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     padding: spacing[4],
     borderBottomWidth: 1,
     borderBottomColor: colors.gray[100],
@@ -614,7 +703,11 @@ const styles = StyleSheet.create({
     fontWeight: typography.weight.semibold,
     color: colors.gray[900],
   },
-  methodCount: { fontSize: typography.size.xs, color: colors.gray[500], marginTop: 2 },
+  methodCount: {
+    fontSize: typography.size.xs,
+    color: colors.gray[500],
+    marginTop: 2,
+  },
   methodTotal: {
     fontSize: typography.size.base,
     fontWeight: typography.weight.bold,
@@ -623,18 +716,18 @@ const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
     backgroundColor: colors.overlay,
-    justifyContent: 'flex-end',
+    justifyContent: "flex-end",
   },
   sheet: {
     backgroundColor: colors.white,
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
-    maxHeight: '85%',
+    maxHeight: "85%",
   },
   sheetHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     padding: spacing[4],
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
@@ -649,12 +742,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primarySoft,
     borderRadius: radius.lg,
     padding: spacing[4],
-    alignItems: 'center',
+    alignItems: "center",
     marginBottom: spacing[4],
   },
   amountHeroLabel: { fontSize: typography.size.xs, color: colors.primaryDark },
   amountHeroValue: {
-    fontSize: typography.size['2xl'],
+    fontSize: typography.size["2xl"],
     fontWeight: typography.weight.bold,
     color: colors.primaryDark,
     marginTop: 2,
@@ -667,8 +760,8 @@ const styles = StyleSheet.create({
     marginTop: spacing[2],
   },
   methodChips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: "row",
+    flexWrap: "wrap",
     gap: spacing[2],
     marginBottom: spacing[2],
   },
@@ -685,7 +778,10 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   methodChipText: { fontSize: typography.size.sm, color: colors.gray[700] },
-  methodChipTextActive: { color: colors.white, fontWeight: typography.weight.semibold },
+  methodChipTextActive: {
+    color: colors.white,
+    fontWeight: typography.weight.semibold,
+  },
   inputBox: {
     borderWidth: 1,
     borderColor: colors.border,
@@ -696,9 +792,13 @@ const styles = StyleSheet.create({
     color: colors.gray[900],
     backgroundColor: colors.white,
   },
-  changeText: { fontSize: typography.size.sm, fontWeight: typography.weight.medium, marginTop: spacing[1] },
+  changeText: {
+    fontSize: typography.size.sm,
+    fontWeight: typography.weight.medium,
+    marginTop: spacing[1],
+  },
   modalFooter: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: spacing[3],
     marginTop: spacing[5],
   },

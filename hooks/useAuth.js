@@ -16,6 +16,11 @@ export const useAuth = () => {
     refreshUser,
   } = useAuthStore();
 
+  const isOwnerRole =
+    user?.role === "BUSINESS_OWNER" ||
+    user?.role === "SUPER_ADMIN" ||
+    user?.effectiveBusinessRole === "BUSINESS_OWNER";
+
   return {
     user,
     token,
@@ -29,8 +34,9 @@ export const useAuth = () => {
     logout,
     switchStore,
     refreshUser,
-    
-    isSuperAdmin: user?.role === "SUPER_ADMIN",
+
+    isBusinessOwner: isOwnerRole,
+    isSuperAdmin: isOwnerRole,
     isAdmin: user?.role === "ADMIN",
     isSalesRole: ["SALES_MANAGER", "SALES_ATTENDANT"].includes(user?.role),
     isFinanceRole: ["FINANCE_MANAGER", "FINANCE_CASHIER"].includes(user?.role),
@@ -39,12 +45,12 @@ export const useAuth = () => {
     ),
     can: (permission) => {
       if (!user) return false;
-      if (user.role === "SUPER_ADMIN") return true;
+      if (isOwnerRole) return true;
       return user.permissions?.includes(permission) || false;
     },
     hasStoreAccess: (storeId) => {
       if (!user) return false;
-      if (user.role === "SUPER_ADMIN") return true;
+      if (isOwnerRole) return true;
       if (user.storeId?.toString() === storeId?.toString()) return true;
       if (
         user.assignedStores?.some((s) => s.toString() === storeId?.toString())

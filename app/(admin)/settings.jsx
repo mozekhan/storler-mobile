@@ -1,474 +1,494 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
-  Switch,
   ActivityIndicator,
   Alert,
   TextInput,
   StyleSheet,
-} from "react-native";
-import { useRouter } from "expo-router";
+} from 'react-native';
+import { useRouter } from 'expo-router';
 import {
-  Settings,
-  Shield,
-  Bell,
-  Database,
+  Building2,
+  Store,
   Globe,
+  Clock,
+  Percent,
+  Sliders,
+  CreditCard,
+  Users,
+  ShieldCheck,
   Lock,
-  Smartphone,
   ChevronRight,
   Save,
-  RefreshCw,
-  HardDrive,
-} from "lucide-react-native";
+  Check,
+} from 'lucide-react-native';
+import { useAuth } from '../../hooks/useAuth';
+import { useBusiness } from '../../hooks/useBusiness';
+import api from '../../services/api';
 import {
-  Colors,
-  Spacing,
-  Typography,
-  BorderRadius,
-  Shadows,
-} from "../../constants/theme";
+  colors,
+  spacing,
+  typography,
+  radius,
+  shadows,
+} from '../../constants/tokens';
+import Screen from '../../components/ui/Screen';
+import ScreenHeader from '../../components/ui/ScreenHeader';
+import Card from '../../components/ui/Card';
+import Button from '../../components/ui/Button';
+
+const CURRENCIES = ['NGN', 'USD', 'GBP', 'EUR', 'GHS', 'KES', 'ZAR'];
+const TIMEZONES = [
+  'Africa/Lagos',
+  'UTC',
+  'Africa/Accra',
+  'Africa/Nairobi',
+  'Europe/London',
+  'America/New_York',
+];
 
 export default function SystemSettings() {
   const router = useRouter();
+  const { currentStore, refreshUser } = useAuth();
+  const { activeBusiness, refresh: refreshBusiness } = useBusiness();
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [settings, setSettings] = useState({
-    general: {
-      appName: "Store Management System",
-      defaultCurrency: "USD",
-      defaultTimezone: "UTC",
-    },
-    security: {
-      maxLoginAttempts: "5",
-      sessionTimeout: "30",
-      twoFactorEnabled: false,
-    },
-    notifications: {
-      emailEnabled: true,
-      pushEnabled: true,
-      dailyReports: true,
-      lowStockAlerts: true,
-    },
-    system: {
-      maintenanceMode: false,
-      debugMode: false,
-      autoBackup: true,
-    },
+
+  const [bizForm, setBizForm] = useState({
+    name: '',
+    currency: 'NGN',
+    timezone: 'Africa/Lagos',
+    phone: '',
+    email: '',
+  });
+
+  const [storeForm, setStoreForm] = useState({
+    taxRate: '0',
+    phone: '',
+    email: '',
   });
 
   useEffect(() => {
-    // In a real app, fetch settings from API
-    setTimeout(() => setLoading(false), 1000);
-  }, []);
+    if (activeBusiness) {
+      setBizForm({
+        name: activeBusiness.name || '',
+        currency: activeBusiness.currency || 'NGN',
+        timezone: activeBusiness.timezone || 'Africa/Lagos',
+        phone: activeBusiness.phone || '',
+        email: activeBusiness.email || '',
+      });
+    }
+    if (currentStore) {
+      setStoreForm({
+        taxRate: String(currentStore.taxRate ?? 0),
+        phone: currentStore.phone || '',
+        email: currentStore.email || '',
+      });
+    }
+    setLoading(false);
+  }, [activeBusiness, currentStore]);
 
   const handleSave = async () => {
+    if (!activeBusiness?._id) {
+      Alert.alert('No Business', 'Select an active business first.');
+      return;
+    }
+    if (!bizForm.name.trim()) {
+      Alert.alert('Validation', 'Business name is required.');
+      return;
+    }
+
+    const taxNum = parseFloat(storeForm.taxRate);
+    if (storeForm.taxRate !== '' && (isNaN(taxNum) || taxNum < 0 || taxNum > 100)) {
+      Alert.alert('Validation', 'Tax rate must be between 0 and 100%.');
+      return;
+    }
+
     setSaving(true);
     try {
-      // In a real app, save settings to API
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      Alert.alert("Success", "Settings saved successfully");
-    } catch (error) {
-      Alert.alert("Error", "Failed to save settings");
+      await api.put(`/businesses/${activeBusiness._id}`, {
+        name: bizForm.name.trim(),
+        currency: bizForm.currency,
+        timezone: bizForm.timezone,
+        phone: bizForm.phone.trim() || undefined,
+        email: bizForm.email.trim() || undefined,
+      });
+
+      if (currentStore?._id) {
+        await api.put(`/stores/${currentStore._id}`, {
+          taxRate: isNaN(taxNum) ? 0 : taxNum,
+          phone: storeForm.phone.trim() || undefined,
+          email: storeForm.email.trim() || undefined,
+        });
+      }
+
+      await Promise.allSettled([
+        refreshBusiness?.(),
+        refreshUser?.(),
+      ]);
+
+      Alert.alert('Saved', 'Business and store settings updated successfully.');
+    } catch (err) {
+      Alert.alert(
+        'Error',
+        err?.response?.data?.message || 'Failed to save settings.',
+      );
     } finally {
       setSaving(false);
     }
   };
 
-  const SettingSection = ({ title, icon: Icon, children }) => (
-    <View style={styles.section}>
-      <View style={styles.sectionHeader}>
-        {Icon && <Icon size={18} color={Colors.primary} />}
-        <Text style={styles.sectionTitle}>{title}</Text>
-      </View>
-      {children}
-    </View>
-  );
-
-  const SettingItem = ({
-    icon: Icon,
-    title,
-    subtitle,
-    value,
-    onValueChange,
-    right,
-    input,
-    inputValue,
-    onInputChange,
-    keyboardType,
-  }) => (
-    <View style={styles.settingItem}>
-      {Icon && (
-        <View style={styles.settingIcon}>
-          <Icon size={18} color={Colors.gray500} />
-        </View>
-      )}
-      <View style={styles.settingInfo}>
-        <Text style={styles.settingTitle}>{title}</Text>
-        {subtitle && <Text style={styles.settingSubtitle}>{subtitle}</Text>}
-        {input && (
-          <TextInput
-            style={styles.settingInput}
-            value={inputValue}
-            onChangeText={onInputChange}
-            keyboardType={keyboardType || "default"}
-            placeholderTextColor={Colors.gray400}
-          />
-        )}
-      </View>
-      {typeof value === "boolean" ? (
-        <Switch
-          value={value}
-          onValueChange={onValueChange}
-          trackColor={{ false: Colors.gray300, true: Colors.primary }}
-        />
-      ) : (
-        right || <ChevronRight size={18} color={Colors.gray400} />
-      )}
-    </View>
-  );
-
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={Colors.primary} />
-      </View>
+      <Screen header={<ScreenHeader title="Business Settings" showBack />}>
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      </Screen>
     );
   }
 
   return (
-    <View style={styles.container}>
+    <Screen
+      scroll={false}
+      padded={false}
+      header={<ScreenHeader title="Business Settings" showBack />}
+    >
       <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>System Settings</Text>
-          <Text style={styles.headerSubtitle}>
-            Configure system preferences
-          </Text>
-        </View>
+        {/* Business Profile & Regional */}
+        <Text style={styles.sectionHeading}>BUSINESS PROFILE & LOCALE</Text>
+        <Card style={[styles.card, shadows.sm]}>
+          <View style={styles.fieldGroup}>
+            <View style={styles.labelRow}>
+              <Building2 size={15} color={colors.primary} />
+              <Text style={styles.label}>Business Name</Text>
+            </View>
+            <TextInput
+              style={styles.input}
+              value={bizForm.name}
+              onChangeText={(v) => setBizForm((f) => ({ ...f, name: v }))}
+              placeholder="Your registered business name"
+              placeholderTextColor={colors.gray[400]}
+            />
+          </View>
 
-        <SettingSection title="General" icon={Globe}>
-          <SettingItem
-            icon={Globe}
-            title="App Name"
-            input
-            inputValue={settings.general.appName}
-            onInputChange={(text) =>
-              setSettings({
-                ...settings,
-                general: { ...settings.general, appName: text },
-              })
-            }
-          />
-          <SettingItem
-            icon={Globe}
-            title="Default Currency"
-            subtitle={settings.general.defaultCurrency}
-            onValueChange={() =>
-              Alert.alert("Currency", "Currency picker coming soon")
-            }
-          />
-          <SettingItem
-            icon={Globe}
-            title="Default Timezone"
-            subtitle={settings.general.defaultTimezone}
-            onValueChange={() =>
-              Alert.alert("Timezone", "Timezone picker coming soon")
-            }
-          />
-        </SettingSection>
+          <View style={styles.fieldGroup}>
+            <View style={styles.labelRow}>
+              <Globe size={15} color={colors.primary} />
+              <Text style={styles.label}>Default Currency</Text>
+            </View>
+            <View style={styles.chipWrap}>
+              {CURRENCIES.map((cur) => {
+                const active = bizForm.currency === cur;
+                return (
+                  <TouchableOpacity
+                    key={cur}
+                    style={[styles.chip, active && styles.chipActive]}
+                    onPress={() => setBizForm((f) => ({ ...f, currency: cur }))}
+                  >
+                    {active && <Check size={12} color={colors.white} />}
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      {cur}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
 
-        <SettingSection title="Security" icon={Shield}>
-          <SettingItem
-            icon={Lock}
-            title="Two-Factor Authentication"
-            subtitle="Require 2FA for admin users"
-            value={settings.security.twoFactorEnabled}
-            onValueChange={(value) =>
-              setSettings({
-                ...settings,
-                security: { ...settings.security, twoFactorEnabled: value },
-              })
-            }
-          />
-          <SettingItem
-            icon={Lock}
-            title="Max Login Attempts"
-            input
-            inputValue={settings.security.maxLoginAttempts}
-            onInputChange={(text) =>
-              setSettings({
-                ...settings,
-                security: { ...settings.security, maxLoginAttempts: text },
-              })
-            }
-            keyboardType="numeric"
-          />
-          <SettingItem
-            icon={Lock}
-            title="Session Timeout"
-            subtitle="Minutes"
-            input
-            inputValue={settings.security.sessionTimeout}
-            onInputChange={(text) =>
-              setSettings({
-                ...settings,
-                security: { ...settings.security, sessionTimeout: text },
-              })
-            }
-            keyboardType="numeric"
-          />
-        </SettingSection>
+          <View style={styles.fieldGroup}>
+            <View style={styles.labelRow}>
+              <Clock size={15} color={colors.primary} />
+              <Text style={styles.label}>Business Timezone</Text>
+            </View>
+            <View style={styles.chipWrap}>
+              {TIMEZONES.map((tz) => {
+                const active = bizForm.timezone === tz;
+                return (
+                  <TouchableOpacity
+                    key={tz}
+                    style={[styles.chip, active && styles.chipActive]}
+                    onPress={() => setBizForm((f) => ({ ...f, timezone: tz }))}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      {tz}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
 
-        <SettingSection title="Notifications" icon={Bell}>
-          <SettingItem
-            icon={Bell}
-            title="Email Notifications"
-            value={settings.notifications.emailEnabled}
-            onValueChange={(value) =>
-              setSettings({
-                ...settings,
-                notifications: {
-                  ...settings.notifications,
-                  emailEnabled: value,
-                },
-              })
-            }
-          />
-          <SettingItem
-            icon={Smartphone}
-            title="Push Notifications"
-            value={settings.notifications.pushEnabled}
-            onValueChange={(value) =>
-              setSettings({
-                ...settings,
-                notifications: {
-                  ...settings.notifications,
-                  pushEnabled: value,
-                },
-              })
-            }
-          />
-          <SettingItem
-            icon={Bell}
-            title="Daily Reports"
-            value={settings.notifications.dailyReports}
-            onValueChange={(value) =>
-              setSettings({
-                ...settings,
-                notifications: {
-                  ...settings.notifications,
-                  dailyReports: value,
-                },
-              })
-            }
-          />
-          <SettingItem
-            icon={Bell}
-            title="Low Stock Alerts"
-            value={settings.notifications.lowStockAlerts}
-            onValueChange={(value) =>
-              setSettings({
-                ...settings,
-                notifications: {
-                  ...settings.notifications,
-                  lowStockAlerts: value,
-                },
-              })
-            }
-          />
-        </SettingSection>
+          <View style={styles.rowFields}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.label}>Contact Phone</Text>
+              <TextInput
+                style={styles.input}
+                value={bizForm.phone}
+                onChangeText={(v) => setBizForm((f) => ({ ...f, phone: v }))}
+                placeholder="+234…"
+                keyboardType="phone-pad"
+                placeholderTextColor={colors.gray[400]}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.label}>Contact Email</Text>
+              <TextInput
+                style={styles.input}
+                value={bizForm.email}
+                onChangeText={(v) => setBizForm((f) => ({ ...f, email: v }))}
+                placeholder="info@company.com"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                placeholderTextColor={colors.gray[400]}
+              />
+            </View>
+          </View>
+        </Card>
 
-        <SettingSection title="System" icon={Database}>
-          <SettingItem
-            icon={HardDrive}
-            title="Maintenance Mode"
-            subtitle="Put the system in maintenance mode"
-            value={settings.system.maintenanceMode}
-            onValueChange={(value) =>
-              setSettings({
-                ...settings,
-                system: { ...settings.system, maintenanceMode: value },
-              })
-            }
-          />
-          <SettingItem
-            icon={Shield}
-            title="Debug Mode"
-            subtitle="Enable debug logging"
-            value={settings.system.debugMode}
-            onValueChange={(value) =>
-              setSettings({
-                ...settings,
-                system: { ...settings.system, debugMode: value },
-              })
-            }
-          />
-          <SettingItem
-            icon={Database}
-            title="Auto Backup"
-            subtitle="Automatically backup data daily"
-            value={settings.system.autoBackup}
-            onValueChange={(value) =>
-              setSettings({
-                ...settings,
-                system: { ...settings.system, autoBackup: value },
-              })
-            }
-          />
-        </SettingSection>
+        {/* Active Store Settings */}
+        {currentStore && (
+          <>
+            <Text style={styles.sectionHeading}>
+              ACTIVE STORE ({currentStore.name?.toUpperCase()})
+            </Text>
+            <Card style={[styles.card, shadows.sm]}>
+              <View style={styles.fieldGroup}>
+                <View style={styles.labelRow}>
+                  <Percent size={15} color={colors.success} />
+                  <Text style={styles.label}>Default Store Tax / VAT Rate (%)</Text>
+                </View>
+                <TextInput
+                  style={styles.input}
+                  value={storeForm.taxRate}
+                  onChangeText={(v) => setStoreForm((f) => ({ ...f, taxRate: v }))}
+                  placeholder="e.g. 7.5"
+                  keyboardType="decimal-pad"
+                  placeholderTextColor={colors.gray[400]}
+                />
+              </View>
 
-        <View style={styles.actionsContainer}>
-          <TouchableOpacity
-            style={[styles.actionButton, styles.refreshButton]}
-            onPress={() => {
-              setLoading(true);
-              setTimeout(() => setLoading(false), 1000);
-            }}
-          >
-            <RefreshCw size={18} color={Colors.primary} />
-            <Text style={styles.refreshButtonText}>Refresh</Text>
-          </TouchableOpacity>
+              <View style={styles.rowFields}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>Store Phone</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={storeForm.phone}
+                    onChangeText={(v) => setStoreForm((f) => ({ ...f, phone: v }))}
+                    placeholder="Branch phone"
+                    keyboardType="phone-pad"
+                    placeholderTextColor={colors.gray[400]}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>Store Email</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={storeForm.email}
+                    onChangeText={(v) => setStoreForm((f) => ({ ...f, email: v }))}
+                    placeholder="branch@company.com"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    placeholderTextColor={colors.gray[400]}
+                  />
+                </View>
+              </View>
+            </Card>
+          </>
+        )}
 
-          <TouchableOpacity
-            style={[
-              styles.actionButton,
-              styles.saveButton,
-              saving && styles.buttonDisabled,
-            ]}
-            onPress={handleSave}
-            disabled={saving}
-          >
-            {saving ? (
-              <ActivityIndicator color={Colors.white} size="small" />
-            ) : (
-              <>
-                <Save size={18} color={Colors.white} />
-                <Text style={styles.saveButtonText}>Save Settings</Text>
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
+        <Button
+          variant="primary"
+          size="lg"
+          fullWidth
+          loading={saving}
+          icon={<Save size={18} color={colors.white} />}
+          onPress={handleSave}
+          style={{ marginBottom: spacing[5] }}
+        >
+          Save Settings
+        </Button>
 
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            Changes may require restart to take effect
-          </Text>
-          <Text style={styles.versionText}>
-            Version 1.0.0 • Store Management System
-          </Text>
-        </View>
+        {/* Real Configuration Shortcuts */}
+        <Text style={styles.sectionHeading}>WORKSPACE & ADMINISTRATION</Text>
+        <Card style={[styles.menuCard, shadows.sm]}>
+          {[
+            {
+              icon: Sliders,
+              color: colors.primary,
+              title: 'Product & Pricing Custom Fields',
+              subtitle: 'Configure custom attributes and price tiers',
+              route: '/product-fields',
+            },
+            {
+              icon: CreditCard,
+              color: colors.success,
+              title: 'Subscription & Plan Limits',
+              subtitle: 'View current plan, usage, and upgrade options',
+              route: '/subscription',
+            },
+            {
+              icon: Store,
+              color: '#0284C7',
+              title: 'Manage Stores',
+              subtitle: 'Add branches, edit addresses, and view store stats',
+              route: '/(admin)/stores',
+            },
+            {
+              icon: Users,
+              color: '#7C3AED',
+              title: 'Staff & Role Permissions',
+              subtitle: 'Manage team accounts and business RBAC roles',
+              route: '/(admin)/staff',
+            },
+            {
+              icon: ShieldCheck,
+              color: colors.warning,
+              title: 'System Integrity Check',
+              subtitle: 'Verify inventory, payment, and ledger consistency',
+              route: '/(admin)/system/integrity',
+            },
+            {
+              icon: Lock,
+              color: colors.error,
+              title: 'Change Account Password',
+              subtitle: 'Update your login password securely',
+              route: '/(auth)/change-password',
+            },
+          ].map((item, idx, arr) => {
+            const Icon = item.icon;
+            return (
+              <TouchableOpacity
+                key={item.title}
+                style={[styles.menuRow, idx < arr.length - 1 && styles.menuRowBorder]}
+                onPress={() => router.push(item.route)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.menuIcon, { backgroundColor: item.color + '18' }]}>
+                  <Icon size={18} color={item.color} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.menuTitle}>{item.title}</Text>
+                  <Text style={styles.menuSub}>{item.subtitle}</Text>
+                </View>
+                <ChevronRight size={18} color={colors.gray[400]} />
+              </TouchableOpacity>
+            );
+          })}
+        </Card>
       </ScrollView>
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.gray50 },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  scrollView: { flex: 1 },
-  scrollContent: {
-    paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing["3xl"],
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  content: { padding: spacing[4], paddingBottom: spacing[10] },
+  sectionHeading: {
+    fontSize: 11,
+    fontWeight: typography.weight.bold,
+    color: colors.gray[500],
+    letterSpacing: 0.7,
+    marginBottom: spacing[2],
+    marginLeft: spacing[1],
   },
-  header: { paddingVertical: Spacing.md },
-  headerTitle: {
-    fontSize: Typography["2xl"],
-    fontWeight: "bold",
-    color: Colors.gray900,
+  card: {
+    padding: spacing[4],
+    marginBottom: spacing[4],
   },
-  headerSubtitle: { fontSize: Typography.sm, color: Colors.gray500 },
-  section: {
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-    ...Shadows.sm,
+  fieldGroup: {
+    marginBottom: spacing[4],
   },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: Spacing.md,
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[2],
+    marginBottom: spacing[2],
   },
-  sectionTitle: {
-    fontSize: Typography.sm,
-    fontWeight: "600",
-    color: Colors.gray700,
-    marginLeft: Spacing.sm,
+  label: {
+    fontSize: typography.size.xs,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[700],
+    marginBottom: spacing[1],
   },
-  settingItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: Spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.gray100,
-  },
-  settingIcon: {
-    width: 32,
-    height: 32,
-    backgroundColor: Colors.gray100,
-    borderRadius: BorderRadius.full,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: Spacing.sm,
-  },
-  settingInfo: { flex: 1 },
-  settingTitle: {
-    fontSize: Typography.sm,
-    fontWeight: "500",
-    color: Colors.gray900,
-  },
-  settingSubtitle: { fontSize: Typography.xs, color: Colors.gray500 },
-  settingInput: {
+  input: {
+    backgroundColor: colors.gray[50],
     borderWidth: 1,
-    borderColor: Colors.gray200,
-    borderRadius: BorderRadius.sm,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    fontSize: Typography.sm,
-    marginTop: Spacing.xs,
-    backgroundColor: Colors.white,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing[3],
+    paddingVertical: spacing[2] + 2,
+    fontSize: typography.size.sm,
+    color: colors.gray[900],
   },
-  actionsContainer: {
-    flexDirection: "row",
-    gap: Spacing.sm,
-    marginTop: Spacing.md,
+  rowFields: {
+    flexDirection: 'row',
+    gap: spacing[3],
   },
-  actionButton: {
-    flex: 1,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.lg,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
+  chipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing[2],
   },
-  refreshButton: { backgroundColor: Colors.gray200 },
-  refreshButtonText: {
-    color: Colors.primary,
-    fontWeight: "600",
-    marginLeft: Spacing.sm,
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing[3],
+    paddingVertical: spacing[1] + 2,
+    borderRadius: radius.full,
+    backgroundColor: colors.gray[100],
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  saveButton: { backgroundColor: Colors.primary },
-  saveButtonText: {
-    color: Colors.white,
-    fontWeight: "600",
-    marginLeft: Spacing.sm,
+  chipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
-  buttonDisabled: { opacity: 0.7 },
-  footer: { marginTop: Spacing["2xl"], alignItems: "center" },
-  footerText: {
-    fontSize: Typography.xs,
-    color: Colors.gray400,
-    textAlign: "center",
+  chipText: {
+    fontSize: typography.size.xs,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[700],
   },
-  versionText: {
-    fontSize: Typography.xs,
-    color: Colors.gray400,
-    marginTop: Spacing.sm,
+  chipTextActive: {
+    color: colors.white,
+  },
+  menuCard: {
+    padding: 0,
+    overflow: 'hidden',
+  },
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[3],
+    padding: spacing[4],
+  },
+  menuRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  menuIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuTitle: {
+    fontSize: typography.size.sm,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
+  },
+  menuSub: {
+    fontSize: typography.size.xs,
+    color: colors.gray[500],
+    marginTop: 2,
   },
 });

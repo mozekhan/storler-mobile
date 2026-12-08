@@ -51,7 +51,7 @@ export default function CategoriesScreen() {
   );
 
   return (
-    <Screen header={<ScreenHeader title="Categories" showBack />}>
+    <Screen scroll={false} padded={false} header={<ScreenHeader title="Categories" showBack />}>
       <FlatList
         data={categories}
         keyExtractor={(c) => c.category || String(c)}

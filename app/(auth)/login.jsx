@@ -6,238 +6,389 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
   TouchableOpacity,
-  Alert,
+  TextInput,
+  ActivityIndicator,
+  StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { LogIn, Mail, Lock, Sparkles } from 'lucide-react-native';
+import {
+  LogIn,
+  Mail,
+  Lock,
+  Sparkles,
+  Eye,
+  EyeOff,
+  ShieldCheck,
+  QrCode,
+  Store,
+} from 'lucide-react-native';
 import { useAuth } from '../../hooks/useAuth';
 import { colors, spacing, typography, radius, shadows } from '../../constants/tokens';
-import Button from '../../components/ui/Button';
-import Input from '../../components/ui/Input';
 
 export default function LoginScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { login } = useAuth();
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // const handleLogin = async () => {
-  //   if (!email.trim() || !password) {
-  //     setError('Enter your email and password');
-  //     return;
-  //   }
-  //   setLoading(true);
-  //   setError(null);
-  //   try {
-  //     const result = await login(email.trim().toLowerCase(), password);
-  //     if (!result.success) {
-  //       setError(result.error || 'Login failed');
-  //     }
-  //     // On success, the root layout will redirect based on auth state
-  //   } finally {
-  //     setLoading(false);
-  //   }
-  // };
-
-
-const handleLogin = async () => {
-  if (!email.trim() || !password) {
-    setError('Enter your email and password');
-    return;
-  }
-
-  setLoading(true);
-  setError(null);
-
-  try {
-    const result = await login(
-      email.trim().toLowerCase(),
-      password
-    );
-
-    if (!result.success) {
-      setError(result.error || 'Login failed');
+  const handleLogin = async () => {
+    if (!email.trim() || !password) {
+      setError('Enter your email and password to continue.');
       return;
     }
 
-    // Authentication and token storage have completed.
-    // Return to the index route for role-based navigation.
-    router.replace('/');
+    setLoading(true);
+    setError(null);
 
-  } catch (error) {
-    console.error('Login navigation error:', error);
-    setError('Unable to complete login. Please try again.');
-  } finally {
-    setLoading(false);
-  }
-};
-
+    try {
+      const result = await login(email.trim().toLowerCase(), password);
+      if (!result.success) {
+        setError(result.error || 'Invalid email or password.');
+        return;
+      }
+      router.replace('/');
+    } catch (err) {
+      console.error('Login error:', err);
+      setError('Unable to sign in right now. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
-    <SafeAreaView style={styles.root}>
+    <View style={styles.root}>
+      <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
+
+      {/* Compact Primary Brand Header */}
+      <View
+        style={[
+          styles.heroBanner,
+          { paddingTop: Math.max(insets.top, 20) + 14 },
+        ]}
+      >
+        <View style={styles.brandRow}>
+          <View style={styles.logoWrap}>
+            <Sparkles size={20} color={colors.primary} />
+          </View>
+          <View>
+            <Text style={styles.brandName}>Storler</Text>
+            <Text style={styles.brandTag}>Smart Business &amp; POS Workspace</Text>
+          </View>
+        </View>
+
+        <View style={styles.highlightsRow}>
+          <View style={styles.highlightChip}>
+            <Store size={12} color="#FFFFFF" />
+            <Text style={styles.highlightText}>Multi-Store</Text>
+          </View>
+          <View style={styles.highlightChip}>
+            <QrCode size={12} color="#FFFFFF" />
+            <Text style={styles.highlightText}>QR Receipts</Text>
+          </View>
+          <View style={styles.highlightChip}>
+            <ShieldCheck size={12} color="#FFFFFF" />
+            <Text style={styles.highlightText}>Secure Sync</Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Main Centered Form — Fits 1 Viewport */}
       <KeyboardAvoidingView
-        style={styles.flex}
+        style={styles.body}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+        <View
+          style={[
+            styles.content,
+            { paddingBottom: Math.max(insets.bottom, 14) + 8 },
+          ]}
         >
-          {/* Brand hero */}
-          <View style={styles.hero}>
-            <View style={styles.logo}>
-              <Sparkles size={32} color={colors.white} />
-            </View>
-            <Text style={styles.title}>Store Management</Text>
-            <Text style={styles.subtitle}>
-              Sign in to manage your business
-            </Text>
-          </View>
-
-          {/* Form card */}
           <View style={styles.card}>
+            <Text style={styles.heading}>Welcome back</Text>
+            <Text style={styles.subheading}>
+              Sign in with your business or staff credentials to access your store.
+            </Text>
+
             {error && (
               <View style={styles.errorBanner}>
                 <Text style={styles.errorText}>{error}</Text>
               </View>
             )}
 
-            <Input
-              label="Email"
-              value={email}
-              onChangeText={setEmail}
-              placeholder="you@example.com"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-              prefixIcon={<Mail size={18} color={colors.gray[400]} />}
-            />
+            {/* Email */}
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>Email address</Text>
+              <View style={styles.inputWrap}>
+                <Mail size={16} color={colors.gray[400]} style={styles.inputIcon} />
+                <TextInput
+                  style={styles.input}
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder="you@company.com"
+                  placeholderTextColor={colors.gray[400]}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoComplete="email"
+                  returnKeyType="next"
+                />
+              </View>
+            </View>
 
-            <Input
-              label="Password"
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Enter your password"
-              secureTextEntry
-              prefixIcon={<Lock size={18} color={colors.gray[400]} />}
-            />
+            {/* Password */}
+            <View style={styles.fieldGroup}>
+              <View style={styles.labelRow}>
+                <Text style={styles.label}>Password</Text>
+                <TouchableOpacity
+                  onPress={() => router.push('/(auth)/forgot-password')}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Text style={styles.forgotText}>Forgot password?</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.inputWrap}>
+                <Lock size={16} color={colors.gray[400]} style={styles.inputIcon} />
+                <TextInput
+                  style={styles.input}
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="Enter your password"
+                  placeholderTextColor={colors.gray[400]}
+                  secureTextEntry={!showPassword}
+                  returnKeyType="done"
+                  onSubmitEditing={handleLogin}
+                />
+                <TouchableOpacity
+                  onPress={() => setShowPassword((v) => !v)}
+                  style={styles.eyeBtn}
+                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? (
+                    <EyeOff size={17} color={colors.gray[400]} />
+                  ) : (
+                    <Eye size={17} color={colors.gray[400]} />
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
 
             <TouchableOpacity
-              style={styles.forgotLink}
-              onPress={() => router.push('/(auth)/forgot-password')}
-            >
-              <Text style={styles.forgotText}>Forgot password?</Text>
-            </TouchableOpacity>
-
-            <Button
-              variant="primary"
-              size="lg"
-              fullWidth
-              loading={loading}
+              style={[styles.primaryBtn, loading && styles.primaryBtnDisabled]}
               onPress={handleLogin}
-              icon={<LogIn size={18} color={colors.white} />}
+              disabled={loading}
+              activeOpacity={0.85}
             >
-              Sign In
-            </Button>
+              {loading ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <>
+                  <LogIn size={17} color="#FFFFFF" />
+                  <Text style={styles.primaryBtnText}>Sign In</Text>
+                </>
+              )}
+            </TouchableOpacity>
+
+            <View style={styles.noteBox}>
+              <ShieldCheck size={14} color={colors.primary} />
+              <Text style={styles.noteText}>
+                Staff members: use the email and password provided by your store admin.
+              </Text>
+            </View>
           </View>
 
-          {/* Sign up prompt */}
+          {/* Footer Link */}
           <View style={styles.footer}>
-            <Text style={styles.footerText}>Don't have an account? </Text>
-            <TouchableOpacity
-              onPress={() => router.push('/(auth)/register')}
-            >
-              <Text style={styles.footerLink}>Create one</Text>
+            <Text style={styles.footerText}>New to Storler? </Text>
+            <TouchableOpacity onPress={() => router.push('/(auth)/register')}>
+              <Text style={styles.footerLink}>Create free account</Text>
             </TouchableOpacity>
           </View>
-        </ScrollView>
+        </View>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
-  flex: { flex: 1 },
-  content: {
-    flexGrow: 1,
-    paddingHorizontal: spacing[6],
-    paddingVertical: spacing[8],
-  },
-  hero: {
-    alignItems: 'center',
-    marginTop: spacing[8],
-    marginBottom: spacing[8],
-  },
-  logo: {
-    width: 72,
-    height: 72,
-    borderRadius: radius.xl,
+  heroBanner: {
     backgroundColor: colors.primary,
+    paddingHorizontal: 18,
+    paddingBottom: 24,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  logoWrap: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing[5],
-    ...shadows.lg,
   },
-  title: {
-    fontSize: typography.size['2xl'],
+  brandName: {
+    fontSize: 22,
     fontWeight: typography.weight.bold,
-    color: colors.gray[900],
-    textAlign: 'center',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
   },
-  subtitle: {
-    fontSize: typography.size.md,
-    color: colors.gray[500],
-    textAlign: 'center',
-    marginTop: spacing[2],
+  brandTag: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.85)',
+    marginTop: 1,
+  },
+  highlightsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 14,
+  },
+  highlightChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.full,
+  },
+  highlightText: {
+    fontSize: 11,
+    fontWeight: typography.weight.semibold,
+    color: '#FFFFFF',
+  },
+
+  body: { flex: 1 },
+  content: {
+    flex: 1,
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingTop: 18,
   },
   card: {
-    backgroundColor: colors.white,
-    borderRadius: radius.xl,
-    padding: spacing[6],
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: colors.gray[100],
     ...shadows.md,
+  },
+  heading: {
+    fontSize: 21,
+    fontWeight: typography.weight.bold,
+    color: colors.gray[900],
+  },
+  subheading: {
+    fontSize: 12.5,
+    color: colors.gray[500],
+    marginTop: 4,
+    marginBottom: 16,
+    lineHeight: 18,
   },
   errorBanner: {
     backgroundColor: colors.errorSoft,
     borderRadius: radius.md,
-    padding: spacing[3],
-    marginBottom: spacing[4],
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 12,
     borderWidth: 1,
-    borderColor: colors.error + '40',
+    borderColor: colors.error + '35',
   },
   errorText: {
-    color: colors.errorDark,
-    fontSize: typography.size.sm,
+    color: colors.errorDark || colors.error,
+    fontSize: 12.5,
+    fontWeight: typography.weight.medium,
   },
-  forgotLink: {
-    alignSelf: 'flex-end',
-    marginBottom: spacing[5],
-    marginTop: -spacing[2],
+  fieldGroup: { marginBottom: 13 },
+  labelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  label: {
+    fontSize: 12.5,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[700],
+    marginBottom: 6,
   },
   forgotText: {
+    fontSize: 12,
+    fontWeight: typography.weight.semibold,
     color: colors.primary,
-    fontSize: typography.size.sm,
-    fontWeight: typography.weight.medium,
+    marginBottom: 6,
+  },
+  inputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 46,
+    borderWidth: 1,
+    borderColor: colors.gray[200],
+    borderRadius: 12,
+    backgroundColor: colors.gray[50],
+    paddingHorizontal: 12,
+  },
+  inputIcon: { marginRight: 9 },
+  input: {
+    flex: 1,
+    fontSize: 14,
+    color: colors.gray[900],
+  },
+  eyeBtn: { padding: 4 },
+  primaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    marginTop: 4,
+    ...shadows.sm,
+  },
+  primaryBtnDisabled: { opacity: 0.65 },
+  primaryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: typography.weight.bold,
+  },
+  noteBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 14,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    borderRadius: 10,
+    backgroundColor: colors.primarySoft,
+  },
+  noteText: {
+    flex: 1,
+    fontSize: 11.5,
+    color: colors.primaryDark || colors.primary,
+    lineHeight: 16,
   },
   footer: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: spacing[8],
+    paddingVertical: 10,
   },
-  footerText: {
-    fontSize: typography.size.md,
-    color: colors.gray[500],
-  },
+  footerText: { fontSize: 13.5, color: colors.gray[500] },
   footerLink: {
-    fontSize: typography.size.md,
+    fontSize: 13.5,
     color: colors.primary,
-    fontWeight: typography.weight.semibold,
+    fontWeight: typography.weight.bold,
   },
 });

@@ -53,12 +53,21 @@ class ReportService {
     const userStr = await AsyncStorage.getItem('user');
 
     let storeId = '';
+    let businessId = '';
     if (userStr) {
       try {
         const user = JSON.parse(userStr);
         storeId = user.currentStoreId?._id || user.currentStoreId || user.storeId?._id || user.storeId || '';
+        businessId = user.currentBusinessId?._id || user.currentBusinessId || '';
       } catch {}
     }
+    try {
+      const bizStr = await AsyncStorage.getItem('activeBusiness');
+      if (bizStr) {
+        const biz = JSON.parse(bizStr);
+        if (biz?._id) businessId = biz._id;
+      }
+    } catch {}
 
     const fullUrl = `${api.defaults.baseURL}${url}`;
     const fileUri = FileSystem.documentDirectory + fileName;
@@ -69,6 +78,7 @@ class ReportService {
       {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(businessId ? { 'X-Business-Id': String(businessId) } : {}),
           ...(storeId ? { 'X-Store-Id': String(storeId) } : {}),
         },
       },
@@ -445,10 +455,63 @@ class ReportService {
         start.setHours(0, 0, 0, 0);
     }
 
-    return {
-      startDate: start.toISOString().split("T")[0],
-      endDate: end.toISOString().split("T")[0],
+    const formatLocalYmd = (d) => {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
     };
+
+    return {
+      startDate: formatLocalYmd(start),
+      endDate: formatLocalYmd(end),
+    };
+  }
+
+  // ============================================================
+  // CENTRAL BI ENGINE v1 (/api/v1/reports/*)
+  // ============================================================
+  async getBiOverview(params = {}) {
+    const res = await api.get('/v1/reports/overview', { params });
+    return res.data.data;
+  }
+
+  async getBiHealth(params = {}) {
+    const res = await api.get('/v1/reports/business-health', { params });
+    return res.data.data;
+  }
+
+  async getBiModule(path, params = {}) {
+    const res = await api.get(`/v1/reports/${path}`, { params });
+    return res.data.data;
+  }
+
+  async getAiInsights(params = {}) {
+    const res = await api.get('/v1/reports/ai/insights', { params });
+    return res.data.data;
+  }
+
+  async queryAiAssistant(question, params = {}) {
+    const res = await api.post('/v1/reports/ai/query', { question, ...params });
+    return res.data.data;
+  }
+
+  async exportAndShareBi(reportType, format = 'PDF', filters = {}) {
+    const params = this.buildParams({ reportType, format, ...filters });
+    const fileName = `storler_${reportType}_${Date.now()}.${format.toLowerCase()}`;
+    const fileUri = await this.downloadFile(`/v1/reports/exports/stream?${params.toString()}`, fileName);
+    const mimeMap = {
+      PDF: 'application/pdf',
+      XLSX: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      CSV: 'text/csv',
+    };
+    if (await Sharing.isAvailableAsync()) {
+      await Sharing.shareAsync(fileUri, {
+        dialogTitle: `Share ${fileName}`,
+        mimeType: mimeMap[format.toUpperCase()] || 'application/octet-stream',
+      });
+    }
+    return fileUri;
   }
 
   /**

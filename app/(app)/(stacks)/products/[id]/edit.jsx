@@ -13,6 +13,7 @@ import Screen from '../../../../../components/ui/Screen';
 import ScreenHeader from '../../../../../components/ui/ScreenHeader';
 import Button from '../../../../../components/ui/Button';
 import Input from '../../../../../components/ui/Input';
+import ProductStudioSection from '../../../../../components/ProductStudioSection';
 
 export default function EditProductScreen() {
   const { id } = useLocalSearchParams();
@@ -46,6 +47,12 @@ export default function EditProductScreen() {
           unitPrice: p.unitPrice || 0,
           costPrice: p.costPrice || 0,
           taxRate: p.taxRate || 0,
+          imageUrl: p.imageUrl || null,
+          originalImageUrl: p.originalImageUrl || p.imageUrl || null,
+          enhancedImageUrl: p.enhancedImageUrl || null,
+          activeImageVersion: p.activeImageVersion || (p.imageUrl ? 'ORIGINAL' : 'NONE'),
+          enhancementStyle: p.enhancementStyle || 'AUTO STUDIO',
+          processingStatus: p.processingStatus || 'NONE',
         });
       } catch {
         Alert.alert('Error', 'Failed to load product');
@@ -101,10 +108,25 @@ export default function EditProductScreen() {
 
   return (
     <Screen
+      scroll={false}
+      padded={false}
       header={<ScreenHeader title="Edit Product" showBack />}
       keyboardAvoiding
     >
       <ScrollView contentContainerStyle={styles.content}>
+        <ProductStudioSection
+          productId={id}
+          productName={form.name}
+          category={form.category}
+          description={form.description}
+          initialOriginalUrl={form.originalImageUrl}
+          initialEnhancedUrl={form.enhancedImageUrl}
+          initialActiveVersion={form.activeImageVersion}
+          initialStyle={form.enhancementStyle}
+          initialStatus={form.processingStatus}
+          onStudioChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
+        />
+
         <Text style={styles.sectionTitle}>Basic information</Text>
 
         <Input

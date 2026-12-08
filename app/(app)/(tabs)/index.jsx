@@ -23,7 +23,6 @@ import {
   Shield,
   ArrowRight,
   Wallet,
-  Bell,
   ChevronRight,
 } from 'lucide-react-native';
 import { useAuth } from '../../../hooks/useAuth';
@@ -34,7 +33,6 @@ import { useCurrency } from '../../../hooks/useCurrency';
 import StoreService from '../../../services/storeService';
 import InventoryService from '../../../services/inventoryService';
 import TransactionService from '../../../services/transactionService';
-import NotificationService from '../../../services/notificationService';
 import { Permissions } from '../../../constants/roles';
 import { colors, spacing, typography, radius, shadows } from '../../../constants/tokens';
 import { formatDate } from '../../../utils/formatters';
@@ -60,7 +58,6 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
-  const [unreadCount, setUnreadCount] = useState(0);
   const [recentTransactions, setRecentTransactions] = useState([]);
   const [stats, setStats] = useState({
     todaySales: 0,
@@ -76,17 +73,15 @@ export default function HomeScreen() {
     setError(null);
     try {
       const storeId = currentStore?._id || user?.storeId?._id || user?.storeId;
-      const [storeStatsRes, lowStockRes, txRes, unreadRes] = await Promise.allSettled([
+      const [storeStatsRes, lowStockRes, txRes] = await Promise.allSettled([
         storeId ? StoreService.getStoreStats(storeId) : Promise.resolve(null),
         storeId ? InventoryService.getLowStockItems(storeId) : Promise.resolve([]),
         TransactionService.getTransactions({ limit: 5, ...(storeId ? { storeId } : {}) }),
-        NotificationService.getUnreadCount(),
       ]);
 
       const sys = storeStatsRes.status === 'fulfilled' && storeStatsRes.value ? storeStatsRes.value : {};
       const lowStockList = lowStockRes.status === 'fulfilled' && Array.isArray(lowStockRes.value) ? lowStockRes.value : [];
       const txList = txRes.status === 'fulfilled' ? txRes.value?.transactions || [] : [];
-      const unread = unreadRes.status === 'fulfilled' ? unreadRes.value?.count || 0 : 0;
 
       const { transactions = {}, revenue = {}, inventory = {} } = sys;
       setStats({
@@ -99,7 +94,6 @@ export default function HomeScreen() {
         products: sys.products || 0,
       });
       setRecentTransactions(txList);
-      setUnreadCount(unread);
     } catch (err) {
       setError(err.message || 'Failed to load dashboard');
     } finally {
@@ -210,8 +204,8 @@ export default function HomeScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       showsVerticalScrollIndicator={false}
     >
-      {/* Header Greeting */}
-      <View style={styles.heroRow}>
+      {/* Header Greeting — Primary Brand Card */}
+      <View style={styles.heroCard}>
         <View style={{ flex: 1 }}>
           <Text style={styles.greeting}>
             {greeting()}, {user?.firstName || 'there'}
@@ -224,7 +218,7 @@ export default function HomeScreen() {
             )}
             {currentStore?.name && (
               <View style={styles.storePill}>
-                <Store size={12} color={colors.primary} />
+                <Store size={12} color="#FFFFFF" />
                 <Text style={styles.storePillText} numberOfLines={1}>
                   {currentStore.name}
                 </Text>
@@ -232,15 +226,6 @@ export default function HomeScreen() {
             )}
           </View>
         </View>
-        {unreadCount > 0 && (
-          <TouchableOpacity
-            style={styles.alertPill}
-            onPress={() => router.push('/(app)/(stacks)/notifications')}
-          >
-            <Bell size={14} color={colors.primary} />
-            <Text style={styles.alertPillText}>{unreadCount}</Text>
-          </TouchableOpacity>
-        )}
       </View>
 
       {/* Upgrade Banner for Free Plan */}
@@ -357,10 +342,7 @@ export default function HomeScreen() {
                 idx === recentTransactions.length - 1 && { borderBottomWidth: 0 },
               ]}
               onPress={() =>
-                router.push({
-                  pathname: '/(app)/(modals)/transaction-detail',
-                  params: { id: tx._id },
-                })
+                router.push(`/(app)/(stacks)/transactions/${tx._id}`)
               }
               activeOpacity={0.7}
             >
@@ -438,16 +420,21 @@ function KpiCard({ label, value, subtitle, icon, iconBg }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing[4], paddingBottom: spacing[10] },
-  heroRow: {
+  content: { paddingHorizontal: 10, paddingTop: spacing[3], paddingBottom: spacing[10] },
+  heroCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: spacing[4],
+    backgroundColor: colors.primary,
+    borderRadius: radius.xl,
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[4],
+    marginBottom: spacing[3],
+    ...shadows.md,
   },
   greeting: {
     fontSize: typography.size.xl,
     fontWeight: typography.weight.bold,
-    color: colors.gray[900],
+    color: '#FFFFFF',
   },
   metaRow: {
     flexDirection: 'row',
@@ -458,13 +445,13 @@ const styles = StyleSheet.create({
   },
   businessName: {
     fontSize: typography.size.sm,
-    color: colors.gray[500],
+    color: 'rgba(255,255,255,0.85)',
     fontWeight: typography.weight.medium,
   },
   storePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.primarySoft,
+    backgroundColor: 'rgba(255,255,255,0.2)',
     paddingHorizontal: spacing[2],
     paddingVertical: 3,
     borderRadius: radius.full,
@@ -472,7 +459,7 @@ const styles = StyleSheet.create({
   },
   storePillText: {
     fontSize: typography.size.xs,
-    color: colors.primaryDark,
+    color: '#FFFFFF',
     fontWeight: typography.weight.semibold,
   },
   alertPill: {

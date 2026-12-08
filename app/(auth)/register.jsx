@@ -6,20 +6,31 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
   TouchableOpacity,
+  TextInput,
+  ActivityIndicator,
+  StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { UserPlus, ArrowLeft } from 'lucide-react-native';
+import {
+  UserPlus,
+  ArrowLeft,
+  User,
+  Mail,
+  Phone,
+  Lock,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+} from 'lucide-react-native';
 import { colors, spacing, typography, radius, shadows } from '../../constants/tokens';
-import Button from '../../components/ui/Button';
-import Input from '../../components/ui/Input';
 import api from '../../services/api';
 import useAuthStore from '../../stores/authStore';
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [form, setForm] = useState({
     firstName: '',
     lastName: '',
@@ -27,20 +38,22 @@ export default function RegisterScreen() {
     phone: '',
     password: '',
   });
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
   const handleRegister = async () => {
-    if (!form.firstName || !form.lastName || !form.email || !form.password) {
-      setError('All fields are required');
+    if (!form.firstName.trim() || !form.lastName.trim() || !form.email.trim() || !form.password) {
+      setError('Please fill in your name, email, and password.');
       return;
     }
     if (form.password.length < 8) {
-      setError('Password must be at least 8 characters');
+      setError('Password must be at least 8 characters.');
       return;
     }
+
     setLoading(true);
     setError(null);
     try {
@@ -62,37 +75,51 @@ export default function RegisterScreen() {
       }
       router.replace('/(onboarding)/welcome');
     } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed');
+      setError(err.response?.data?.message || 'Registration failed. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.root}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={() => router.back()}
-          >
-            <ArrowLeft size={22} color={colors.gray[700]} />
-          </TouchableOpacity>
+    <View style={styles.root}>
+      <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
 
-          <View style={styles.hero}>
-            <Text style={styles.title}>Create your account</Text>
-            <Text style={styles.subtitle}>
-              Set up your business in a few minutes
+      {/* Compact Primary Header with SINGLE back arrow */}
+      <View
+        style={[
+          styles.heroBanner,
+          { paddingTop: Math.max(insets.top, 20) + 10 },
+        ]}
+      >
+        <View style={styles.headerRow}>
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={() => router.back()}
+            accessibilityLabel="Go back"
+          >
+            <ArrowLeft size={19} color="#FFFFFF" />
+          </TouchableOpacity>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroTitle}>Create your account</Text>
+            <Text style={styles.heroSub}>
+              Free forever plan · Set up your store in 2 mins
             </Text>
           </View>
+        </View>
+      </View>
 
+      {/* Main Compact Form — Fits 1 Viewport */}
+      <KeyboardAvoidingView
+        style={styles.body}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <View
+          style={[
+            styles.content,
+            { paddingBottom: Math.max(insets.bottom, 12) + 8 },
+          ]}
+        >
           <View style={styles.card}>
             {error && (
               <View style={styles.errorBanner}>
@@ -100,63 +127,124 @@ export default function RegisterScreen() {
               </View>
             )}
 
+            {/* First & Last Name */}
             <View style={styles.row}>
               <View style={styles.half}>
-                <Input
-                  label="First Name"
-                  value={form.firstName}
-                  onChangeText={(v) => set('firstName', v)}
-                  placeholder="Jane"
-                  autoCapitalize="words"
-                />
+                <Text style={styles.label}>First Name *</Text>
+                <View style={styles.inputWrap}>
+                  <User size={15} color={colors.gray[400]} style={styles.inputIcon} />
+                  <TextInput
+                    style={styles.input}
+                    value={form.firstName}
+                    onChangeText={(v) => set('firstName', v)}
+                    placeholder="Jane"
+                    placeholderTextColor={colors.gray[400]}
+                    autoCapitalize="words"
+                  />
+                </View>
               </View>
+
               <View style={styles.half}>
-                <Input
-                  label="Last Name"
-                  value={form.lastName}
-                  onChangeText={(v) => set('lastName', v)}
-                  placeholder="Doe"
-                  autoCapitalize="words"
+                <Text style={styles.label}>Last Name *</Text>
+                <View style={styles.inputWrap}>
+                  <User size={15} color={colors.gray[400]} style={styles.inputIcon} />
+                  <TextInput
+                    style={styles.input}
+                    value={form.lastName}
+                    onChangeText={(v) => set('lastName', v)}
+                    placeholder="Doe"
+                    placeholderTextColor={colors.gray[400]}
+                    autoCapitalize="words"
+                  />
+                </View>
+              </View>
+            </View>
+
+            {/* Email */}
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>Email address *</Text>
+              <View style={styles.inputWrap}>
+                <Mail size={15} color={colors.gray[400]} style={styles.inputIcon} />
+                <TextInput
+                  style={styles.input}
+                  value={form.email}
+                  onChangeText={(v) => set('email', v)}
+                  placeholder="you@company.com"
+                  placeholderTextColor={colors.gray[400]}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
                 />
               </View>
             </View>
 
-            <Input
-              label="Email"
-              value={form.email}
-              onChangeText={(v) => set('email', v)}
-              placeholder="you@example.com"
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
+            {/* Phone */}
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>Phone number</Text>
+              <View style={styles.inputWrap}>
+                <Phone size={15} color={colors.gray[400]} style={styles.inputIcon} />
+                <TextInput
+                  style={styles.input}
+                  value={form.phone}
+                  onChangeText={(v) => set('phone', v)}
+                  placeholder="+234 801 234 5678"
+                  placeholderTextColor={colors.gray[400]}
+                  keyboardType="phone-pad"
+                />
+              </View>
+            </View>
 
-            <Input
-              label="Phone"
-              value={form.phone}
-              onChangeText={(v) => set('phone', v)}
-              placeholder="+234 801 234 5678"
-              keyboardType="phone-pad"
-            />
+            {/* Password */}
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>Password *</Text>
+              <View style={styles.inputWrap}>
+                <Lock size={15} color={colors.gray[400]} style={styles.inputIcon} />
+                <TextInput
+                  style={styles.input}
+                  value={form.password}
+                  onChangeText={(v) => set('password', v)}
+                  placeholder="At least 8 characters"
+                  placeholderTextColor={colors.gray[400]}
+                  secureTextEntry={!showPassword}
+                  returnKeyType="done"
+                  onSubmitEditing={handleRegister}
+                />
+                <TouchableOpacity
+                  onPress={() => setShowPassword((v) => !v)}
+                  style={styles.eyeBtn}
+                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? (
+                    <EyeOff size={16} color={colors.gray[400]} />
+                  ) : (
+                    <Eye size={16} color={colors.gray[400]} />
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
 
-            <Input
-              label="Password"
-              value={form.password}
-              onChangeText={(v) => set('password', v)}
-              placeholder="At least 8 characters"
-              secureTextEntry
-              helperText="Use a mix of letters, numbers, and symbols"
-            />
+            {/* Short onboarding note */}
+            <View style={styles.noteBox}>
+              <CheckCircle2 size={14} color={colors.primary} />
+              <Text style={styles.noteText}>
+                Next step: add your business name, currency, and first store branch.
+              </Text>
+            </View>
 
-            <Button
-              variant="primary"
-              size="lg"
-              fullWidth
-              loading={loading}
+            <TouchableOpacity
+              style={[styles.primaryBtn, loading && styles.primaryBtnDisabled]}
               onPress={handleRegister}
-              icon={<UserPlus size={18} color={colors.white} />}
+              disabled={loading}
+              activeOpacity={0.85}
             >
-              Create Account
-            </Button>
+              {loading ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <>
+                  <UserPlus size={17} color="#FFFFFF" />
+                  <Text style={styles.primaryBtnText}>Create Account</Text>
+                </>
+              )}
+            </TouchableOpacity>
           </View>
 
           <View style={styles.footer}>
@@ -165,62 +253,143 @@ export default function RegisterScreen() {
               <Text style={styles.footerLink}>Sign in</Text>
             </TouchableOpacity>
           </View>
-        </ScrollView>
+        </View>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
-  flex: { flex: 1 },
-  content: {
-    flexGrow: 1,
-    paddingHorizontal: spacing[6],
-    paddingVertical: spacing[4],
+  heroBanner: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 14,
+    paddingBottom: 18,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
-  backButton: {
-    width: 40, height: 40,
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing[2],
   },
-  hero: { marginBottom: spacing[6] },
-  title: {
-    fontSize: typography.size['2xl'],
+  heroTitle: {
+    fontSize: 20,
     fontWeight: typography.weight.bold,
-    color: colors.gray[900],
+    color: '#FFFFFF',
   },
-  subtitle: {
-    fontSize: typography.size.md,
-    color: colors.gray[500],
-    marginTop: spacing[2],
+  heroSub: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.85)',
+    marginTop: 2,
+  },
+
+  body: { flex: 1 },
+  content: {
+    flex: 1,
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingTop: 14,
   },
   card: {
-    backgroundColor: colors.white,
-    borderRadius: radius.xl,
-    padding: spacing[5],
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.gray[100],
     ...shadows.md,
   },
   errorBanner: {
     backgroundColor: colors.errorSoft,
     borderRadius: radius.md,
-    padding: spacing[3],
-    marginBottom: spacing[4],
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 10,
     borderWidth: 1,
-    borderColor: colors.error + '40',
+    borderColor: colors.error + '35',
   },
-  errorText: { color: colors.errorDark, fontSize: typography.size.sm },
-  row: { flexDirection: 'row', gap: spacing[3] },
+  errorText: {
+    color: colors.errorDark || colors.error,
+    fontSize: 12,
+    fontWeight: typography.weight.medium,
+  },
+  row: { flexDirection: 'row', gap: 10, marginBottom: 11 },
   half: { flex: 1 },
+  fieldGroup: { marginBottom: 11 },
+  label: {
+    fontSize: 12,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[700],
+    marginBottom: 5,
+  },
+  inputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 43,
+    borderWidth: 1,
+    borderColor: colors.gray[200],
+    borderRadius: 11,
+    backgroundColor: colors.gray[50],
+    paddingHorizontal: 10,
+  },
+  inputIcon: { marginRight: 8 },
+  input: {
+    flex: 1,
+    fontSize: 13.5,
+    color: colors.gray[900],
+  },
+  eyeBtn: { padding: 4 },
+  noteBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginTop: 2,
+    marginBottom: 13,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: colors.primarySoft,
+  },
+  noteText: {
+    flex: 1,
+    fontSize: 11.5,
+    color: colors.primaryDark || colors.primary,
+    lineHeight: 16,
+  },
+  primaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    ...shadows.sm,
+  },
+  primaryBtnDisabled: { opacity: 0.65 },
+  primaryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: typography.weight.bold,
+  },
   footer: {
     flexDirection: 'row',
     justifyContent: 'center',
-    marginTop: spacing[6],
+    alignItems: 'center',
+    paddingVertical: 8,
   },
-  footerText: { fontSize: typography.size.md, color: colors.gray[500] },
+  footerText: { fontSize: 13.5, color: colors.gray[500] },
   footerLink: {
-    fontSize: typography.size.md,
+    fontSize: 13.5,
     color: colors.primary,
-    fontWeight: typography.weight.semibold,
+    fontWeight: typography.weight.bold,
   },
 });

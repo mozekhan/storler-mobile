@@ -1169,6 +1169,7 @@ import Card from '../../../../components/ui/Card';
 import EmptyState from '../../../../components/ui/EmptyState';
 import Button from '../../../../components/ui/Button';
 import SkeletonCard from '../../../../components/ui/Skeleton';
+import PaginationBar from '../../../../components/ui/PaginationBar';
 
 export default function ProductsScreen() {
   const router = useRouter();
@@ -1176,6 +1177,8 @@ export default function ProductsScreen() {
   const { format } = useCurrency();
 
   const [products, setProducts] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ total: 0, pages: 1, limit: 20 });
   const [categories, setCategories] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [search, setSearch] = useState('');
@@ -1192,17 +1195,23 @@ export default function ProductsScreen() {
   const load = useCallback(async () => {
     try {
       setError(null);
-      const params = { limit: 100 };
+      const params = { page, limit: 20 };
       if (debouncedSearch) params.search = debouncedSearch;
       if (selectedCategory) params.category = selectedCategory;
       const res = await api.get('/products', { params });
       setProducts(res.data.data.products || []);
+      const pg = res.data.data?.pagination;
+      if (pg) setPagination({ total: pg.total || 0, pages: pg.pages || 1, limit: pg.limit || 20 });
     } catch (err) {
       setError(err?.response?.data?.message || 'Failed to load products');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
+  }, [page, debouncedSearch, selectedCategory]);
+
+  useEffect(() => {
+    setPage(1);
   }, [debouncedSearch, selectedCategory]);
 
   const loadCategories = useCallback(async () => {
@@ -1322,6 +1331,7 @@ export default function ProductsScreen() {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0, flexShrink: 0 }}
           contentContainerStyle={styles.chipScroll}
         >
           <TouchableOpacity
@@ -1364,6 +1374,15 @@ export default function ProductsScreen() {
           contentContainerStyle={styles.list}
           style={styles.flatList}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          ListFooterComponent={
+            <PaginationBar
+              page={page}
+              totalPages={pagination.pages}
+              total={pagination.total}
+              loading={loading}
+              onPageChange={setPage}
+            />
+          }
           ListEmptyComponent={
             error ? (
               <EmptyState

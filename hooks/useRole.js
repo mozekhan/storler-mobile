@@ -236,8 +236,12 @@ export const useRole = () => {
     return RolePermissions[role] || [];
   }, [role]);
 
-  // Role checks
-  const isSuperAdmin = useMemo(() => role === Roles.SUPER_ADMIN, [role]);
+  // Role checks (BUSINESS_OWNER + deprecated SUPER_ADMIN alias mapped to owner capabilities)
+  const isBusinessOwner = useMemo(
+    () => role === Roles.BUSINESS_OWNER || role === Roles.SUPER_ADMIN,
+    [role],
+  );
+  const isSuperAdmin = isBusinessOwner;
   const isAdmin = useMemo(() => role === Roles.ADMIN, [role]);
   const isSalesManager = useMemo(() => role === Roles.SALES_MANAGER, [role]);
   const isSalesAttendant = useMemo(() => role === Roles.SALES_ATTENDANT, [role]);
@@ -271,30 +275,30 @@ export const useRole = () => {
   // Permission checks
   const can = useCallback((permission) => {
     if (!user) return false;
-    if (user.role === Roles.SUPER_ADMIN) return true;
+    if (isBusinessOwner) return true;
     return hasPermission(role, permission);
-  }, [user, role]);
+  }, [user, role, isBusinessOwner]);
 
   const canAny = useCallback((permissionList) => {
     if (!user) return false;
-    if (user.role === Roles.SUPER_ADMIN) return true;
+    if (isBusinessOwner) return true;
     return hasAnyPermission(role, permissionList);
-  }, [user, role]);
+  }, [user, role, isBusinessOwner]);
 
   const canAll = useCallback((permissionList) => {
     if (!user) return false;
-    if (user.role === Roles.SUPER_ADMIN) return true;
+    if (isBusinessOwner) return true;
     return hasAllPermissions(role, permissionList);
-  }, [user, role]);
+  }, [user, role, isBusinessOwner]);
 
   // Store access checks
   const hasStoreAccess = useCallback((storeId) => {
     if (!user) return false;
-    if (user.role === Roles.SUPER_ADMIN) return true;
+    if (isBusinessOwner) return true;
     if (user.storeId?.toString() === storeId?.toString()) return true;
     if (user.assignedStores?.some(s => s.toString() === storeId?.toString())) return true;
     return false;
-  }, [user]);
+  }, [user, isBusinessOwner]);
 
   const storeAccessLevel = useMemo(() => {
     return getStoreAccessLevel(user);
@@ -302,10 +306,10 @@ export const useRole = () => {
 
   const canSwitchStore = useMemo(() => {
     if (!user) return false;
-    if (user.role === Roles.SUPER_ADMIN) return true;
+    if (isBusinessOwner) return true;
     return can(Permissions.STORE_SWITCH) ||
       (user.assignedStores && user.assignedStores.length > 1);
-  }, [user, can]);
+  }, [user, can, isBusinessOwner]);
 
   // Role info
   const roleLabel = useMemo(() => {
@@ -374,6 +378,7 @@ export const useRole = () => {
     hasAdminAccess,
     hasFullAccess,
     can,
+    hasPermission: can,
     canAny,
     canAll,
     getVisibleTabs,

@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Store Management System",
-    "slug": "store-management",
+    "name": "Storler",
+    "slug": "storler-pro",
     "scheme": "store-manager",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -12,10 +12,12 @@
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
     },
-    "assetBundlePatterns": ["**/*"],
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.moxekhan1.storemanagement",
+      "bundleIdentifier": "com.storler",
       "infoPlist": {
         "NSCameraUsageDescription": "This app uses the camera to scan QR codes",
         "NSPrintUsageDescription": "This app uses printing to print receipts",
@@ -40,7 +42,7 @@
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION"
       ],
-      "package": "com.moxekhan1.storemanagement"
+      "package": "com.storler"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -50,15 +52,15 @@
         "origin": false
       },
       "eas": {
-        "projectId": "4c898f38-30ba-4373-b3f8-975de4cdcbfb"
+        "projectId": "b2f1fb0c-0006-4953-a123-f016cd1c3f40"
       }
     },
-
     "plugins": [
       "expo-router",
       "expo-secure-store",
       "expo-camera",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-audio"
     ]
   }
 }

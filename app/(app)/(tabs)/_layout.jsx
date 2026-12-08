@@ -1,6 +1,15 @@
-import React from 'react';
-import { Tabs, useRouter } from 'expo-router';
-import { TouchableOpacity, Platform } from 'react-native';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Tabs, useRouter, useFocusEffect } from 'expo-router';
+import {
+  TouchableOpacity,
+  Platform,
+  View,
+  Text,
+  StyleSheet,
+  Animated,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
 import {
   Home,
   Scan,
@@ -11,11 +20,161 @@ import {
   Bell,
 } from 'lucide-react-native';
 import { useRole } from '../../../hooks/useRole';
-import { colors, typography } from '../../../constants/tokens';
+import { useAuth } from '../../../hooks/useAuth';
+import NotificationService from '../../../services/notificationService';
+import { colors, typography, radius, shadows } from '../../../constants/tokens';
 import StoreSelector from '../../../components/ui/StoreSelector';
+
+function HeaderNotificationBell({ unreadCount, onPress }) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+      style={styles.bellButton}
+      accessibilityLabel={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
+    >
+      <Bell size={21} color={colors.gray[700]} />
+      {unreadCount > 0 && (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>
+            {unreadCount > 99 ? '99+' : unreadCount}
+          </Text>
+        </View>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+function TabButton({ route, descriptor, isFocused, onPress, onLongPress }) {
+  const { options } = descriptor;
+  const label = options.title ?? route.name;
+  const isScan = route.name === 'scan';
+  const scaleAnim = useRef(new Animated.Value(isFocused ? 1 : 0.94)).current;
+
+  useEffect(() => {
+    Animated.spring(scaleAnim, {
+      toValue: isFocused ? 1 : 0.94,
+      useNativeDriver: true,
+      speed: 24,
+      bounciness: 6,
+    }).start();
+  }, [isFocused, scaleAnim]);
+
+  const iconColor = isScan
+    ? isFocused
+      ? '#FFFFFF'
+      : colors.primary
+    : isFocused
+      ? colors.primary
+      : colors.gray[400];
+
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityState={isFocused ? { selected: true } : {}}
+      accessibilityLabel={options.tabBarAccessibilityLabel || label}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      activeOpacity={0.75}
+      style={styles.tabItem}
+    >
+      <Animated.View
+        style={[
+          styles.iconPill,
+          isFocused && !isScan && styles.iconPillActive,
+          isScan && styles.scanPill,
+          isScan && isFocused && styles.scanPillActive,
+          { transform: [{ scale: scaleAnim }] },
+        ]}
+      >
+        {options.tabBarIcon?.({
+          focused: isFocused,
+          color: iconColor,
+          size: isScan ? 20 : 20,
+        })}
+      </Animated.View>
+      <Text
+        numberOfLines={1}
+        style={[
+          styles.tabLabel,
+          isFocused ? styles.tabLabelActive : styles.tabLabelInactive,
+        ]}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+function ModernTabBar({ state, descriptors, navigation }) {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const bottomPad = Math.max(insets.bottom, Platform.OS === 'ios' ? 14 : 10);
+
+  // Filter out tabs disabled for the current user's role (href === null)
+  const visibleRoutes = (state?.routes || []).filter((route) => {
+    const opts = descriptors?.[route.key]?.options;
+    return opts?.href !== null;
+  });
+
+  return (
+    <View style={[styles.tabBarOuter, { paddingBottom: bottomPad }]}>
+      <View style={styles.tabBarInner}>
+        {visibleRoutes.map((route) => {
+          const descriptor = descriptors?.[route.key] || { options: {} };
+          const routeIndex = state.routes.findIndex((r) => r.key === route.key);
+          const isFocused = state.index === routeIndex;
+          const nav = navigation || descriptor.navigation;
+
+          const onPress = () => {
+            Haptics.selectionAsync().catch(() => {});
+            const event = nav?.emit?.({
+              type: 'tabPress',
+              target: route.key,
+              canPreventDefault: true,
+            });
+            if (!isFocused && !event?.defaultPrevented) {
+              if (typeof nav?.navigate === 'function') {
+                nav.navigate(route.name, route.params);
+              } else {
+                const targetHref =
+                  typeof descriptor.options?.href === 'string'
+                    ? descriptor.options.href
+                    : route.name === 'index'
+                      ? '/(app)/(tabs)'
+                      : `/(app)/(tabs)/${route.name}`;
+                router.navigate(targetHref);
+              }
+            }
+          };
+
+          const onLongPress = () => {
+            nav?.emit?.({
+              type: 'tabLongPress',
+              target: route.key,
+            });
+          };
+
+          return (
+            <TabButton
+              key={route.key}
+              route={route}
+              descriptor={descriptor}
+              isFocused={isFocused}
+              onPress={onPress}
+              onLongPress={onLongPress}
+            />
+          );
+        })}
+      </View>
+    </View>
+  );
+}
 
 export default function TabsLayout() {
   const router = useRouter();
+  const { storeVersion } = useAuth();
+  const [unreadCount, setUnreadCount] = useState(0);
   const {
     isSuperAdmin,
     isAdmin,
@@ -24,23 +183,33 @@ export default function TabsLayout() {
     isWarehouseRole,
   } = useRole();
 
+  const fetchUnreadCount = useCallback(async () => {
+    try {
+      const res = await NotificationService.getUnreadCount();
+      setUnreadCount(Number(res?.count ?? res ?? 0) || 0);
+    } catch {
+      // Keep previous count on transient network errors
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchUnreadCount();
+  }, [fetchUnreadCount, storeVersion]);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchUnreadCount();
+    }, [fetchUnreadCount]),
+  );
+
   const canAccessSales = isSalesRole || isAdmin || isSuperAdmin;
   const canAccessFinance = isFinanceRole || isAdmin || isSuperAdmin;
   const canAccessWarehouse = isWarehouseRole || isAdmin || isSuperAdmin;
 
   return (
     <Tabs
+      tabBar={(props) => <ModernTabBar {...props} />}
       screenOptions={{
-        tabBarStyle: {
-          backgroundColor: colors.white,
-          borderTopColor: colors.border,
-          borderTopWidth: 1,
-          height: Platform.OS === 'ios' ? 84 : 68,
-          paddingBottom: Platform.OS === 'ios' ? 24 : 10,
-          paddingTop: 8,
-        },
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.gray[400],
         headerShown: true,
         headerTitle: () => <StoreSelector />,
         headerStyle: {
@@ -52,20 +221,11 @@ export default function TabsLayout() {
         },
         headerTitleAlign: 'center',
         headerRight: () => (
-          <TouchableOpacity
+          <HeaderNotificationBell
+            unreadCount={unreadCount}
             onPress={() => router.push('/(app)/(stacks)/notifications')}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            style={{ marginRight: 16, padding: 6 }}
-            accessibilityLabel="Notifications"
-          >
-            <Bell size={20} color={colors.gray[700]} />
-          </TouchableOpacity>
+          />
         ),
-        tabBarShowLabel: true,
-        tabBarLabelStyle: {
-          fontSize: typography.size.xs,
-          fontWeight: typography.weight.semibold,
-        },
       }}
     >
       <Tabs.Screen
@@ -80,6 +240,7 @@ export default function TabsLayout() {
         name="scan"
         options={{
           title: 'Scan',
+          headerShown: false,
           tabBarIcon: ({ color, size }) => <Scan color={color} size={size} />,
           href: '/scan',
         }}
@@ -119,3 +280,90 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  bellButton: {
+  marginRight: 16,
+  padding: 6,
+  position: 'relative',
+  justifyContent: 'center',
+  alignItems: 'center',
+},
+
+badge: {
+  position: 'absolute',
+  top: -2,
+  right: -4,
+  minWidth: 16,
+  height: 16,
+  borderRadius: 8,
+  backgroundColor: '#EF4444',
+  paddingHorizontal: 3,
+  justifyContent: 'center',
+  alignItems: 'center',
+  borderWidth: 1.5,
+  borderColor: '#FFFFFF',
+  zIndex: 1,
+},
+
+badgeText: {
+  color: '#FFFFFF',
+  fontSize: 9,
+  fontWeight: '700',
+  lineHeight: 11,
+  textAlign: 'center',
+},
+  tabBarOuter: {
+    backgroundColor: colors.white,
+    borderTopWidth: 1,
+    borderTopColor: colors.gray[100],
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingTop: 8,
+    paddingHorizontal: 6,
+    ...shadows.md,
+  },
+  tabBarInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 2,
+  },
+  iconPill: {
+    width: 44,
+    height: 32,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 3,
+  },
+  iconPillActive: {
+    backgroundColor: colors.primarySoft,
+  },
+  scanPill: {
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.primary + '30',
+  },
+  scanPillActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  tabLabel: {
+    fontSize: 11,
+    letterSpacing: 0.1,
+  },
+  tabLabelActive: {
+    color: colors.primary,
+    fontWeight: typography.weight.bold,
+  },
+  tabLabelInactive: {
+    color: colors.gray[500],
+    fontWeight: typography.weight.medium,
+  },
+});

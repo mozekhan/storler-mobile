@@ -13,7 +13,7 @@ const resolveApiUrl = () => {
     const devUrl = process.env.EXPO_PUBLIC_API_URL_DEV;
     if (devUrl) return devUrl;
     // Default dev fallback — physical device needs the LAN IP
-    return 'http://10.73.93.73:5000/api';
+    return 'http://10.79.48.73:5000/api';
   }
 
   // Production fallback (used only if EXPO_PUBLIC_API_URL is not set)
@@ -32,13 +32,91 @@ const api = axios.create({
   },
 });
 
-// Request interceptor - add token and store context
-// services/api.js — request interceptor
+// In-memory session cache eliminates 3 sequential AsyncStorage bridge reads on EVERY HTTP request
+const sessionCache = {
+  hydrated: false,
+  accessToken: null,
+  storeId: null,
+  businessId: null,
+};
+
+let hydratePromise = null;
+
+async function ensureSessionHydrated() {
+  if (sessionCache.hydrated) return;
+  if (!hydratePromise) {
+    hydratePromise = (async () => {
+      try {
+        const pairs = await AsyncStorage.multiGet([
+          "accessToken",
+          "user",
+          "activeBusiness",
+          "currentStore",
+        ]);
+        const map = Object.fromEntries(pairs);
+        sessionCache.accessToken = map.accessToken || null;
+
+        let storeId = null;
+        if (map.currentStore) {
+          try {
+            const st = JSON.parse(map.currentStore);
+            storeId = st?._id || st || null;
+          } catch {}
+        }
+        let user = null;
+        if (map.user) {
+          try {
+            user = JSON.parse(map.user);
+          } catch {}
+        }
+        if (!storeId && user) {
+          storeId = user.currentStoreId?._id || user.currentStoreId || user.storeId?._id || user.storeId || null;
+        }
+        sessionCache.storeId = storeId ? String(storeId) : null;
+
+        let bizId = null;
+        if (map.activeBusiness) {
+          try {
+            const biz = JSON.parse(map.activeBusiness);
+            bizId = biz?._id || null;
+          } catch {}
+        }
+        if (!bizId && user) {
+          bizId = user.currentBusinessId?._id || user.currentBusinessId || null;
+        }
+        sessionCache.businessId = bizId ? String(bizId) : null;
+      } finally {
+        sessionCache.hydrated = true;
+        hydratePromise = null;
+      }
+    })();
+  }
+  await hydratePromise;
+}
+
+export const updateSessionCache = ({ accessToken, storeId, businessId } = {}) => {
+  sessionCache.hydrated = true;
+  if (accessToken !== undefined) sessionCache.accessToken = accessToken || null;
+  if (storeId !== undefined) sessionCache.storeId = storeId ? String(storeId) : null;
+  if (businessId !== undefined) sessionCache.businessId = businessId ? String(businessId) : null;
+};
+
+export const clearSessionCache = () => {
+  sessionCache.hydrated = true;
+  sessionCache.accessToken = null;
+  sessionCache.storeId = null;
+  sessionCache.businessId = null;
+};
+
+// Request interceptor - add token and store context from O(1) memory cache
 api.interceptors.request.use(
   async (config) => {
-    const token = await AsyncStorage.getItem("accessToken");
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+    if (!sessionCache.hydrated) {
+      await ensureSessionHydrated();
+    }
+
+    if (sessionCache.accessToken) {
+      config.headers.Authorization = `Bearer ${sessionCache.accessToken}`;
     }
 
     // ── Skip business/store headers on onboarding/meta routes ──
@@ -50,35 +128,11 @@ api.interceptors.request.use(
     const skipContext = isBusinessRoute || isAuthRoute || isEnterpriseBusinesses || isEnterpriseSwitch;
 
     if (!skipContext) {
-      const userStr = await AsyncStorage.getItem("user");
-      if (userStr) {
-        try {
-          const user = JSON.parse(userStr);
-          const storeId = user.currentStoreId?._id || user.currentStoreId || user.storeId?._id || user.storeId;
-          if (storeId) config.headers["X-Store-Id"] = String(storeId);
-        } catch {}
+      if (sessionCache.storeId && !config.headers["X-Store-Id"]) {
+        config.headers["X-Store-Id"] = sessionCache.storeId;
       }
-
-      let businessIdSet = false;
-      const activeBusiness = await AsyncStorage.getItem("activeBusiness");
-      if (activeBusiness) {
-        try {
-          const biz = JSON.parse(activeBusiness);
-          if (biz?._id) {
-            config.headers["X-Business-Id"] = String(biz._id);
-            businessIdSet = true;
-          }
-        } catch {}
-      }
-
-      if (!businessIdSet && userStr) {
-        try {
-          const user = JSON.parse(userStr);
-          const fallbackBizId = user.currentBusinessId?._id || user.currentBusinessId;
-          if (fallbackBizId) {
-            config.headers["X-Business-Id"] = String(fallbackBizId);
-          }
-        } catch {}
+      if (sessionCache.businessId && !config.headers["X-Business-Id"]) {
+        config.headers["X-Business-Id"] = sessionCache.businessId;
       }
     }
 
@@ -94,6 +148,7 @@ export const setOnSessionExpired = (cb) => {
 };
 
 const clearAuthAndNotify = async () => {
+  clearSessionCache();
   await AsyncStorage.multiRemove([
     "accessToken",
     "refreshToken",
@@ -106,6 +161,8 @@ const clearAuthAndNotify = async () => {
   }
 };
 
+let refreshPromise = null;
+
 // Response interceptor - handle token refresh
 api.interceptors.response.use(
   (response) => response,
@@ -114,37 +171,47 @@ api.interceptors.response.use(
     const isAuthRoute =
       originalRequest?.url?.includes("/auth/login") ||
       originalRequest?.url?.includes("/auth/register") ||
-      originalRequest?.url?.includes("/auth/refresh");
+      originalRequest?.url?.includes("/auth/refresh") ||
+      originalRequest?.url?.includes("/auth/logout");
 
     if (error.response?.status === 401 && !originalRequest?._retry && !isAuthRoute) {
       originalRequest._retry = true;
 
       try {
-        const refreshToken = await AsyncStorage.getItem("refreshToken");
-        if (!refreshToken) {
-          await clearAuthAndNotify();
+        if (!refreshPromise) {
+          refreshPromise = (async () => {
+            const refreshToken = await AsyncStorage.getItem("refreshToken");
+            if (!refreshToken) {
+              await clearAuthAndNotify();
+              return null;
+            }
+            const response = await axios.post(`${API_URL}/auth/refresh`, {
+              refreshToken,
+            });
+            const { accessToken, refreshToken: newRefreshToken } = response.data?.data || {};
+            if (!accessToken) {
+              await clearAuthAndNotify();
+              return null;
+            }
+            await AsyncStorage.setItem("accessToken", accessToken);
+            updateSessionCache({ accessToken });
+            if (newRefreshToken) {
+              await AsyncStorage.setItem("refreshToken", newRefreshToken);
+            }
+            return accessToken;
+          })().finally(() => {
+            refreshPromise = null;
+          });
+        }
+
+        const newAccessToken = await refreshPromise;
+        if (!newAccessToken) {
           return Promise.reject(error);
         }
 
-        const response = await axios.post(`${API_URL}/auth/refresh`, {
-          refreshToken,
-        });
-
-        const { accessToken, refreshToken: newRefreshToken } = response.data.data || {};
-        if (!accessToken) {
-          await clearAuthAndNotify();
-          return Promise.reject(error);
-        }
-
-        await AsyncStorage.setItem("accessToken", accessToken);
-        if (newRefreshToken) {
-          await AsyncStorage.setItem("refreshToken", newRefreshToken);
-        }
-
-        originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
         return api(originalRequest);
       } catch (refreshError) {
-        console.log("Refresh token failed. Logging out user...");
         await clearAuthAndNotify();
         return Promise.reject(refreshError);
       }

@@ -322,6 +322,7 @@ export default function ProductFieldsScreen() {
 
   return (
     <Screen
+      scroll={false}
       header={
         <ScreenHeader
           title="Product Fields"

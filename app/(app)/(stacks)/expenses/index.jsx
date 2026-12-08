@@ -26,6 +26,7 @@ import { useAuth } from '../../../../hooks/useAuth';
 import { useBusiness } from '../../../../hooks/useBusiness';
 import { useCurrency } from '../../../../hooks/useCurrency';
 import { useRole } from '../../../../hooks/useRole';
+import { Permissions } from '../../../../constants/roles';
 import ExpenseService from '../../../../services/expenseService';
 import { formatDate } from '../../../../utils/formatDate';
 import {
@@ -42,6 +43,7 @@ import Button from '../../../../components/ui/Button';
 import EmptyState from '../../../../components/ui/EmptyState';
 import ConfirmModal from '../../../../components/ui/ConfirmModal';
 import SkeletonCard from '../../../../components/ui/Skeleton';
+import PaginationBar from '../../../../components/ui/PaginationBar';
 
 const CATEGORIES = [
   { value: 'rent', label: 'Rent' },
@@ -74,11 +76,13 @@ export default function ExpensesScreen() {
   const { currentStore, accessibleStores } = useAuth();
   const { activeBusiness } = useBusiness();
   const { format } = useCurrency();
-  const { hasPermission } = useRole();
+  const { canAny } = useRole();
 
-  const canManage = hasPermission('canManageExpenses') || hasPermission('canManageStore') || true;
+  const canManage = canAny([Permissions.PAYMENT_PROCESS, Permissions.STORE_MANAGE]);
 
   const [expenses, setExpenses] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ total: 0, pages: 1, limit: 20 });
   const [summary, setSummary] = useState({ total: 0, byCategory: [] });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -86,6 +90,7 @@ export default function ExpensesScreen() {
 
   const [categoryFilter, setCategoryFilter] = useState(null);
   const [search, setSearch] = useState('');
+  const [detailExpense, setDetailExpense] = useState(null);
 
   // Form Modal
   const [modalVisible, setModalVisible] = useState(false);
@@ -125,7 +130,7 @@ export default function ExpensesScreen() {
   const load = useCallback(async () => {
     try {
       setError(null);
-      const params = { limit: 100 };
+      const params = { page, limit: 20 };
       if (categoryFilter) params.category = categoryFilter;
       if (currentStore?._id) params.storeId = currentStore._id;
 
@@ -137,6 +142,8 @@ export default function ExpensesScreen() {
       ]);
 
       setExpenses(listData?.expenses || []);
+      const pg = listData?.pagination;
+      if (pg) setPagination({ total: pg.total || 0, pages: pg.pages || 1, limit: pg.limit || 20 });
       setSummary({
         total: sumData?.total || 0,
         byCategory: sumData?.byCategory || [],
@@ -147,6 +154,10 @@ export default function ExpensesScreen() {
       setLoading(false);
       setRefreshing(false);
     }
+  }, [page, categoryFilter, currentStore?._id]);
+
+  useEffect(() => {
+    setPage(1);
   }, [categoryFilter, currentStore?._id]);
 
   useEffect(() => {
@@ -267,56 +278,59 @@ export default function ExpensesScreen() {
       CATEGORIES.find((c) => c.value === item.category)?.label || item.category;
 
     return (
-      <Card style={[styles.card, shadows.sm]}>
-        <View style={styles.cardTop}>
-          <View style={styles.iconWrap}>
-            <Wallet size={20} color={colors.primary} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <View style={styles.titleRow}>
-              <Text style={styles.desc} numberOfLines={1}>
-                {item.description}
-              </Text>
-              <View style={[styles.badge, { backgroundColor: statusInfo.bg }]}>
-                <Text style={[styles.badgeText, { color: statusInfo.fg }]}>
-                  {statusInfo.label}
-                </Text>
-              </View>
+      <TouchableOpacity activeOpacity={0.75} onPress={() => setDetailExpense(item)}>
+        <Card style={[styles.card, shadows.sm]}>
+          <View style={styles.cardTop}>
+            <View style={styles.iconWrap}>
+              <Wallet size={20} color={colors.primary} />
             </View>
-            <Text style={styles.meta}>
-              {catLabel} · {item.paymentMethod || 'CASH'} · {formatDate(item.date || item.createdAt)}
-            </Text>
-            {item.reference ? (
-              <Text style={styles.refText}>Ref: {item.reference}</Text>
-            ) : null}
+            <View style={{ flex: 1 }}>
+              <View style={styles.titleRow}>
+                <Text style={styles.desc} numberOfLines={1}>
+                  {item.description}
+                </Text>
+                <View style={[styles.badge, { backgroundColor: statusInfo.bg }]}>
+                  <Text style={[styles.badgeText, { color: statusInfo.fg }]}>
+                    {statusInfo.label}
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.meta}>
+                {catLabel} · {item.paymentMethod || 'CASH'} · {formatDate(item.date || item.createdAt)}
+              </Text>
+              {item.reference ? (
+                <Text style={styles.refText}>Ref: {item.reference}</Text>
+              ) : null}
+            </View>
+            <Text style={styles.amount}>{format(item.amount)}</Text>
           </View>
-          <Text style={styles.amount}>{format(item.amount)}</Text>
-        </View>
 
-        {canManage && (
-          <View style={styles.cardActions}>
-            <TouchableOpacity
-              style={styles.actionBtn}
-              onPress={() => openEditModal(item)}
-            >
-              <Edit3 size={15} color={colors.primary} />
-              <Text style={styles.actionText}>Edit</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.actionBtn}
-              onPress={() => confirmDelete(item)}
-            >
-              <Trash2 size={15} color={colors.error} />
-              <Text style={[styles.actionText, { color: colors.error }]}>Delete</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-      </Card>
+          {canManage && (
+            <View style={styles.cardActions}>
+              <TouchableOpacity
+                style={styles.actionBtn}
+                onPress={() => openEditModal(item)}
+              >
+                <Edit3 size={15} color={colors.primary} />
+                <Text style={styles.actionText}>Edit</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.actionBtn}
+                onPress={() => confirmDelete(item)}
+              >
+                <Trash2 size={15} color={colors.error} />
+                <Text style={[styles.actionText, { color: colors.error }]}>Delete</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </Card>
+      </TouchableOpacity>
     );
   };
 
   return (
     <Screen
+      scroll={false}
       header={
         <ScreenHeader
           title="Expenses"
@@ -366,35 +380,37 @@ export default function ExpensesScreen() {
       </View>
 
       {/* Category Filter Chips */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.chipsBar}
-        contentContainerStyle={styles.chipsScroll}
-      >
-        <TouchableOpacity
-          style={[styles.chip, !categoryFilter && styles.chipActive]}
-          onPress={() => setCategoryFilter(null)}
+      <View style={styles.chipsBarWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.chipsBar}
+          contentContainerStyle={styles.chipsScroll}
         >
-          <Text style={[styles.chipText, !categoryFilter && styles.chipTextActive]}>
-            All
-          </Text>
-        </TouchableOpacity>
-        {CATEGORIES.map((c) => {
-          const active = categoryFilter === c.value;
-          return (
-            <TouchableOpacity
-              key={c.value}
-              style={[styles.chip, active && styles.chipActive]}
-              onPress={() => setCategoryFilter(active ? null : c.value)}
-            >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                {c.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+          <TouchableOpacity
+            style={[styles.chip, !categoryFilter && styles.chipActive]}
+            onPress={() => setCategoryFilter(null)}
+          >
+            <Text style={[styles.chipText, !categoryFilter && styles.chipTextActive]}>
+              All
+            </Text>
+          </TouchableOpacity>
+          {CATEGORIES.map((c) => {
+            const active = categoryFilter === c.value;
+            return (
+              <TouchableOpacity
+                key={c.value}
+                style={[styles.chip, active && styles.chipActive]}
+                onPress={() => setCategoryFilter(active ? null : c.value)}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                  {c.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
 
       {loading && expenses.length === 0 ? (
         <View style={styles.list}>
@@ -409,6 +425,15 @@ export default function ExpensesScreen() {
           renderItem={renderExpense}
           contentContainerStyle={styles.list}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          ListFooterComponent={
+            <PaginationBar
+              page={page}
+              totalPages={pagination.pages}
+              total={pagination.total}
+              loading={loading}
+              onPageChange={setPage}
+            />
+          }
           ListEmptyComponent={
             error ? (
               <EmptyState
@@ -577,22 +602,116 @@ export default function ExpensesScreen() {
 
               <View style={styles.modalFooter}>
                 <Button
-                  variant="outline"
-                  title="Cancel"
+                  variant="secondary"
                   onPress={() => setModalVisible(false)}
                   style={{ flex: 1 }}
-                />
+                  textStyle={{ color: colors.gray[800] }}
+                >
+                  Cancel
+                </Button>
                 <Button
                   variant="primary"
-                  title={saving ? 'Saving…' : editingExpense ? 'Update' : 'Save Expense'}
                   onPress={handleSave}
                   disabled={saving}
+                  loading={saving}
                   style={{ flex: 1 }}
-                />
+                  textStyle={{ color: colors.white }}
+                >
+                  {editingExpense ? 'Update Expense' : 'Save Expense'}
+                </Button>
               </View>
             </ScrollView>
           </View>
         </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Expense Detail Modal */}
+      <Modal
+        visible={Boolean(detailExpense)}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setDetailExpense(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Expense Details</Text>
+              <TouchableOpacity onPress={() => setDetailExpense(null)}>
+                <X size={22} color={colors.gray[600]} />
+              </TouchableOpacity>
+            </View>
+            {detailExpense && (
+              <ScrollView showsVerticalScrollIndicator={false}>
+                <View style={styles.detailHero}>
+                  <Text style={styles.detailAmount}>{format(detailExpense.amount || 0)}</Text>
+                  <Text style={styles.detailDesc}>{detailExpense.description}</Text>
+                </View>
+
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Category</Text>
+                  <Text style={styles.detailVal}>
+                    {CATEGORIES.find((c) => c.value === detailExpense.category)?.label || detailExpense.category || '—'}
+                  </Text>
+                </View>
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Payment Method</Text>
+                  <Text style={styles.detailVal}>{detailExpense.paymentMethod || 'CASH'}</Text>
+                </View>
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Status</Text>
+                  <Text style={styles.detailVal}>{detailExpense.status || 'APPROVED'}</Text>
+                </View>
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Date</Text>
+                  <Text style={styles.detailVal}>{formatDate(detailExpense.date || detailExpense.createdAt)}</Text>
+                </View>
+                {detailExpense.storeId?.name ? (
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Store</Text>
+                    <Text style={styles.detailVal}>{detailExpense.storeId.name}</Text>
+                  </View>
+                ) : null}
+                {detailExpense.reference ? (
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Reference / Receipt ID</Text>
+                    <Text style={styles.detailVal}>{detailExpense.reference}</Text>
+                  </View>
+                ) : null}
+                {detailExpense.notes ? (
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Notes</Text>
+                    <Text style={styles.detailVal}>{detailExpense.notes}</Text>
+                  </View>
+                ) : null}
+
+                <View style={[styles.modalFooter, { marginTop: spacing[5] }]}>
+                  {canManage && (
+                    <Button
+                      variant="primary"
+                      style={{ flex: 1 }}
+                      textStyle={{ color: colors.white }}
+                      onPress={() => {
+                        const target = detailExpense;
+                        setDetailExpense(null);
+                        openEditModal(target);
+                      }}
+                    >
+                      Edit
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    style={{ flex: 1 }}
+                    textStyle={{ color: colors.gray[800] }}
+                    onPress={() => setDetailExpense(null)}
+                  >
+                    Close
+                  </Button>
+                </View>
+              </ScrollView>
+            )}
+          </View>
+        </View>
       </Modal>
 
       <ConfirmModal
@@ -681,14 +800,57 @@ const styles = StyleSheet.create({
     fontSize: typography.size.md,
     color: colors.gray[900],
   },
+  chipsBarWrap: {
+    minHeight: 46,
+    marginBottom: spacing[2],
+    justifyContent: 'center',
+  },
   chipsBar: {
     flexGrow: 0,
-    marginBottom: spacing[2],
   },
   chipsScroll: {
     paddingHorizontal: spacing[4],
     gap: spacing[2],
-    paddingBottom: spacing[2],
+    alignItems: 'center',
+    paddingVertical: spacing[1],
+  },
+  detailHero: {
+    alignItems: 'center',
+    paddingVertical: spacing[4],
+    marginBottom: spacing[3],
+    backgroundColor: colors.gray[50],
+    borderRadius: radius.lg,
+  },
+  detailAmount: {
+    fontSize: typography.size['2xl'],
+    fontWeight: typography.weight.bold,
+    color: colors.error,
+  },
+  detailDesc: {
+    fontSize: typography.size.md,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
+    marginTop: spacing[1],
+    textAlign: 'center',
+  },
+  detailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: spacing[3],
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    gap: spacing[3],
+  },
+  detailLabel: {
+    fontSize: typography.size.sm,
+    color: colors.gray[500],
+  },
+  detailVal: {
+    fontSize: typography.size.sm,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[900],
+    flexShrink: 1,
+    textAlign: 'right',
   },
   chip: {
     paddingHorizontal: spacing[3],

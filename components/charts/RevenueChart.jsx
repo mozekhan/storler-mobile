@@ -2,10 +2,12 @@ import React from 'react';
 import { View, Text, StyleSheet, Dimensions } from 'react-native';
 import { LineChart } from 'react-native-chart-kit';
 import { Colors, Spacing, Typography, BorderRadius } from '../../constants/theme';
+import useCurrency from '../../hooks/useCurrency';
 
 const { width } = Dimensions.get('window');
 
 const RevenueChart = ({ data, labels, title = 'Revenue Overview', height = 200 }) => {
+  const { format } = useCurrency();
   if (!data || data.length === 0) {
     return (
       <View style={styles.emptyContainer}>
@@ -52,7 +54,7 @@ const RevenueChart = ({ data, labels, title = 'Revenue Overview', height = 200 }
         chartConfig={chartConfig}
         bezier
         style={styles.chart}
-        formatYLabel={(value) => `$${parseInt(value)}`}
+        formatYLabel={(value) => format(Number(value) || 0, { compact: true })}
       />
     </View>
   );

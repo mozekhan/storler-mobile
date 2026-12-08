@@ -1281,7 +1281,14 @@ import BluetoothPrinterModal from '../../../components/print/BluetoothPrinterMod
 import { usePrinter } from '../../../hooks/usePrinter';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import ViewShot from 'react-native-view-shot';
+import api from '../../../services/api';
+import PrintService from '../../../services/printService';
+import {
+  downloadReceiptPdfFile,
+  promptShareReceiptFormat,
+} from '../../../utils/receiptPrintHelper';
 
 const { width } = Dimensions.get('window');
 
@@ -1682,95 +1689,34 @@ const mode = Array.isArray(params.mode)
   }
 };
 
-  const handleShare = async () => {
-    try {
-      await Share.share({
-        message: getShareMessage(),
-        title: 'Receipt',
-      });
-    } catch (error) {
-      Alert.alert('Error', 'Failed to share receipt');
-    }
-  };
+  const buildExportableReceipt = () => ({
+    ...(receipt || {}),
+    _id: receipt?._id || null,
+    receiptNumber: receipt?.receiptNumber || transaction?.transactionNumber || transactionNumber || 'Receipt',
+    type: receipt?.type || qrType || 'SALES',
+    transactionId: transaction || receipt?.transactionId || {},
+    receiptData: receiptData || transaction?.receiptData || receipt?.receiptData || {},
+    qrCode: qrCodeData || receipt?.qrCode || null,
+    qrCodeImage: qrCode || receipt?.qrCodeImage || null,
+  });
 
-  const getShareMessage = () => {
-    const t = transaction || {};
-    const data = receiptData || {};
-    const store = data.store || {};
-    const summary = data.summary || {};
-    
-    return `
-${store.name || 'Store'}
-${store.address || ''}
-${store.phone ? `Tel: ${store.phone}` : ''}
-${store.email ? `Email: ${store.email}` : ''}
-${'─'.repeat(40)}
-${qrType || 'SALES'} RECEIPT
-${'─'.repeat(40)}
-Transaction: ${t.transactionNumber || transactionNumber || 'N/A'}
-${t.finalInvoiceNumber ? `Invoice: ${t.finalInvoiceNumber}` : ''}
-Date: ${formatDateTime(t.createdAt)}
-Status: ${t.status || 'N/A'}
-${'─'.repeat(40)}
-ITEMS
-${'─'.repeat(40)}
-${formatItemsForShare(data.items || [])}
-${'─'.repeat(40)}
-Subtotal: ${formatCurrency(summary.subtotal || t.subtotal || 0)}
-Tax: ${formatCurrency(summary.taxTotal || t.taxTotal || 0)}
-TOTAL: ${formatCurrency(summary.totalAmount || t.totalAmount || 0)}
-${'─'.repeat(40)}
-${summary.paymentMethod ? `Payment: ${summary.paymentMethod}` : ''}
-${summary.amountPaid ? `Amount Paid: ${formatCurrency(summary.amountPaid)}` : ''}
-${summary.changeAmount ? `Change: ${formatCurrency(summary.changeAmount)}` : ''}
-${'─'.repeat(40)}
-Thank you for your business!
-    `.trim();
-  };
-
-  const formatItemsForShare = (items) => {
-    if (!items || items.length === 0) return 'No items';
-    return items.map(item => {
-      const name = item.name || 'Item';
-      const qty = item.quantity || 0;
-      const price = item.unitPrice || 0;
-      const total = item.totalPrice || (qty * price);
-      return `${name.substring(0, 25)}  ${qty} × ${formatCurrency(price)} = ${formatCurrency(total)}`;
-    }).join('\n');
+  const handleShare = () => {
+    promptShareReceiptFormat({
+      receipt: buildExportableReceipt(),
+      viewShotRef,
+      formatMoney: formatCurrency,
+      onStart: () => setLoading(true),
+      onEnd: () => setLoading(false),
+    });
   };
 
   const handleDownloadPDF = async () => {
     try {
       setLoading(true);
-      
-      const response = await ReceiptService.generateReceipt(transactionId, qrType);
-      
-      if (response && response.downloadUrl) {
-        const fileUri = FileSystem.documentDirectory + `receipt_${transactionNumber || Date.now()}.pdf`;
-        const downloadResult = await FileSystem.downloadAsync(
-          response.downloadUrl,
-          fileUri
-        );
-        
-        if (downloadResult.status === 200) {
-          if (await Sharing.isAvailableAsync()) {
-            await Sharing.shareAsync(fileUri);
-          } else {
-            Alert.alert('Download Complete', `Receipt saved to ${fileUri}`);
-          }
-        }
-      } else {
-        // Fallback: Capture view as image
-        if (viewShotRef.current) {
-          const uri = await viewShotRef.current.capture();
-          if (await Sharing.isAvailableAsync()) {
-            await Sharing.shareAsync(uri);
-          }
-        }
-      }
+      await downloadReceiptPdfFile(buildExportableReceipt(), formatCurrency);
     } catch (error) {
       console.error('Download error:', error);
-      Alert.alert('Error', 'Failed to download receipt');
+      Alert.alert('Error', error?.message || 'Failed to download receipt PDF');
     } finally {
       setLoading(false);
     }
