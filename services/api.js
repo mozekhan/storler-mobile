@@ -17,7 +17,7 @@ const resolveApiUrl = () => {
   }
 
   // Production fallback (used only if EXPO_PUBLIC_API_URL is not set)
-  return 'https://store-management-server-j1us.onrender.com/api';
+  return 'https://storler-server.onrender.com/api';
 };
 
 const API_URL = resolveApiUrl();

@@ -74,13 +74,19 @@ class WarehouseService {
   }
 
   /**
-   * Get release queue (transactions ready for release)
-   * @param {string} storeId - Store ID (required for Super Admin)
+   * Get release queue (transactions ready for release, including PARTIALLY_RELEASED)
+   * @param {string} storeId - Store ID (required for Super Admin / Owner)
    */
   async getReleaseQueue(storeId = null) {
-    const params = { status: 'PAYMENT_QR', ...(storeId ? { storeId } : {}) };
-    const response = await api.get(ENDPOINTS.TRANSACTIONS.LIST, { params });
-    return response.data.data;
+    const params = storeId ? { storeId, limit: 50 } : { limit: 50 };
+    try {
+      const response = await api.get('/warehouse/release-queue', { params });
+      return response.data.data;
+    } catch {
+      // Fallback: fetch from warehouse stats releaseQueue if endpoint unavailable
+      const stats = await this.getStats(storeId);
+      return stats?.releaseQueue || [];
+    }
   }
 }
 

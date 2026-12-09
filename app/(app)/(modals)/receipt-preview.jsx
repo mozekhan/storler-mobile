@@ -1286,6 +1286,7 @@ import ViewShot from 'react-native-view-shot';
 import api from '../../../services/api';
 import PrintService from '../../../services/printService';
 import {
+  buildReceiptPrintPayload,
   downloadReceiptPdfFile,
   promptShareReceiptFormat,
 } from '../../../utils/receiptPrintHelper';
@@ -1723,58 +1724,11 @@ const mode = Array.isArray(params.mode)
   };
 
   const handlePrint = () => {
-    const t = transaction || {};
-    const data = receiptData || {};
-    const store = data.store || {};
-    const summary = data.summary || {};
-    const items = data.items || t?.items || [];
-
-    // Prepare receipt data for printing
-    const printData = {
-      store: {
-        name: store.name || t?.storeId?.name || 'Store',
-        address: store.address || '',
-        phone: store.phone || '',
-        email: store.email || '',
-      },
-      transaction: {
-        number: t?.transactionNumber || transactionNumber || 'N/A',
-        createdAt: t?.createdAt || new Date(),
-        status: t?.status || 'N/A',
-      },
-      items: items.map(item => ({
-        name: item.name || item.productId?.name || 'Item',
-        sku: item.sku || item.productId?.sku || '',
-        quantity: item.quantity || 0,
-        unitPrice: item.unitPrice || 0,
-        totalPrice: item.totalPrice || (item.quantity || 0) * (item.unitPrice || 0),
-        taxAmount: item.taxAmount || 0,
-      })),
-      summary: {
-        subtotal: summary.subtotal || t?.subtotal || 0,
-        taxTotal: summary.taxTotal || t?.taxTotal || 0,
-        discountTotal: summary.discountTotal || 0,
-        totalAmount: summary.totalAmount || t?.totalAmount || 0,
-        amountPaid: summary.amountPaid || t?.amountPaid || 0,
-        changeAmount: summary.changeAmount || t?.changeAmount || 0,
-        paymentMethod: summary.paymentMethod || t?.paymentMethod || '',
-      },
-      payment: {
-        method: t?.paymentMethod || '',
-        reference: t?.paymentReference || '',
-      },
-      invoice: {
-        number: t?.finalInvoiceNumber || '',
-      },
-      qrCode: qrCodeData || null,
-    };
-
-    // Add staff info if available
-    if (data.staff) {
-      printData.staff = data.staff;
-    }
-
-    openPrintModal(printData, qrType || 'SALES');
+    // Use the exact same canonical payload builder as the Receipts page so
+    // releasedQuantity, remainingItems, releaseSummary, and business details match 100%.
+    const exportable = buildExportableReceipt();
+    const printData = buildReceiptPrintPayload(exportable);
+    openPrintModal(printData, exportable.type || qrType || 'SALES');
   };
 
   const getQRTypeLabel = () => {
@@ -2125,8 +2079,23 @@ const mode = Array.isArray(params.mode)
         onClose={closePrintModal}
         receiptData={printReceiptData}
         receiptType={qrType || 'SALES'}
-        onPrintComplete={() => {
+        onPrintComplete={async () => {
           handlePrintComplete();
+          try {
+            let targetReceiptId = receipt?._id;
+            if (!targetReceiptId && transactionId) {
+              const list = await ReceiptService.getReceiptsByTransaction(transactionId).catch(() => []);
+              const arr = Array.isArray(list) ? list : list?.receipts || [];
+              const targetType = String(qrType || 'SALES').toUpperCase();
+              const matched = arr.find((r) => String(r.type || '').toUpperCase() === targetType) || arr[0];
+              targetReceiptId = matched?._id || null;
+            }
+            if (targetReceiptId) {
+              await ReceiptService.markAsPrinted(targetReceiptId);
+            }
+          } catch (e) {
+            console.warn('[ReceiptPreview] markAsPrinted failed:', e?.message);
+          }
           fetchReceipt();
         }}
       />
