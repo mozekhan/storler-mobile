@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useMemo,
 } from "react";
+import StorlerLoader from '../../../components/ui/StorlerLoader';
 import {
   View,
   Text,
@@ -543,7 +544,7 @@ export default function ScanScreen() {
   if (!permission) {
     return (
       <View style={[styles.permissionContainer, { paddingTop: insets.top }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
+        <StorlerLoader />
       </View>
     );
   }
@@ -717,7 +718,7 @@ export default function ScanScreen() {
 
             {loading && (
               <View style={styles.frameLoader}>
-                <ActivityIndicator size="large" color="#FFFFFF" />
+                <StorlerLoader />
                 <Text style={styles.frameLoaderText}>Verifying QR...</Text>
               </View>
             )}

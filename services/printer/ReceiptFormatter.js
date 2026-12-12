@@ -992,8 +992,11 @@ class ReceiptFormatter {
 
   formatCurrency(amount) {
     const number = Number(amount || 0);
-    if (!Number.isFinite(number)) return '0';
-    return `${Math.round(number).toLocaleString('en-US')}`;
+    if (!Number.isFinite(number)) return '0.00';
+    return number.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
   }
 
   formatDate(date) {

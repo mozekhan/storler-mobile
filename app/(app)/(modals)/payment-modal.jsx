@@ -353,6 +353,7 @@
 // });
 
 import React, { useState, useEffect } from "react";
+import StorlerLoader from '../../../components/ui/StorlerLoader';
 import {
   View,
   Text,
@@ -460,7 +461,7 @@ export default function PaymentModal() {
   if (!transaction) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={Colors.primary} />
+        <StorlerLoader />
       </View>
     );
   }

@@ -195,22 +195,34 @@ import AuthService from './authService';
 
 class TransactionService {
   /**
+  /**
    * Create transaction with items - generates Sales QR
-   * @param {Array} items - Array of { productId, quantity }
-   * @param {string} storeId - Store ID (required for Super Admin)
+   * @param {Array} items - Array of { productId, quantity, variantSku?, unitCode?, requestedUnitPrice?, overrideReason? }
+   * @param {string} storeId - Store ID (required for Super Admin / Business Owner)
+   * @param {Object} pricingOptions - Optional { customerId, priceListId, documentDiscount, deliveryFee, additionalCharges, approvalToken }
    */
-  async createTransactionWithItems(items, storeId = null) {
+  async createTransactionWithItems(items, storeId = null, pricingOptions = {}) {
     const user = await AuthService.getCachedUser();
-    const payload = { items };
+    const payload = {
+      items,
+      ...(pricingOptions.customerId ? { customerId: pricingOptions.customerId } : {}),
+      ...(pricingOptions.priceListId ? { priceListId: pricingOptions.priceListId } : {}),
+      ...(pricingOptions.documentDiscount ? { documentDiscount: pricingOptions.documentDiscount } : {}),
+      ...(pricingOptions.deliveryFee ? { deliveryFee: pricingOptions.deliveryFee } : {}),
+      ...(pricingOptions.additionalCharges ? { additionalCharges: pricingOptions.additionalCharges } : {}),
+      ...(pricingOptions.approvalToken ? { approvalToken: pricingOptions.approvalToken } : {}),
+    };
 
-    // Super Admin must provide storeId
-    if (user?.role === 'SUPER_ADMIN') {
+    // Business Owner / Super Admin must provide storeId
+    if (user?.role === 'SUPER_ADMIN' || user?.role === 'BUSINESS_OWNER') {
       if (!storeId) {
         storeId = user.currentStoreId?._id || user.currentStoreId;
       }
       if (!storeId) {
-        throw new Error('Store ID is required for Super Admin. Please select a store.');
+        throw new Error('Store ID is required. Please select a store.');
       }
+      payload.storeId = storeId;
+    } else if (storeId) {
       payload.storeId = storeId;
     }
 

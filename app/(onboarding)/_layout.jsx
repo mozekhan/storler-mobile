@@ -1,5 +1,6 @@
 // app/(onboarding)/_layout.jsx
 import React from 'react';
+import StorlerLoader from '../../components/ui/StorlerLoader';
 import { View, ActivityIndicator } from 'react-native';
 import { Stack, Redirect } from 'expo-router';
 import { useAuth } from '../../hooks/useAuth';
@@ -11,7 +12,7 @@ export default function OnboardingLayout() {
   if (isLoading) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }}>
-        <ActivityIndicator size="large" color={colors.primary} />
+        <StorlerLoader />
       </View>
     );
   }

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import StorlerLoader from '../../../components/ui/StorlerLoader';
 import {
   View,
   Text,
@@ -399,7 +400,7 @@ export default function FinanceScreen() {
 
         {loading && !refreshing ? (
           <View style={styles.centerPad}>
-            <ActivityIndicator size="large" color={colors.primary} />
+            <StorlerLoader />
           </View>
         ) : pendingPayments.length === 0 ? (
           <Card style={styles.emptyCard}>

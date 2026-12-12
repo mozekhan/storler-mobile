@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import socketService from '../services/socket';
+import { usePricingStore } from '../stores/pricingStore';
 
 export function useWebSocket() {
   const [isConnected, setIsConnected] = useState(false);
@@ -18,9 +19,14 @@ export function useWebSocket() {
       setLastMessage(data);
     };
 
+    const handlePricingUpdated = (payload) => {
+      usePricingStore.getState().invalidate(payload || {}).catch(() => {});
+    };
+
     socketService.on('connect', handleConnect);
     socketService.on('disconnect', handleDisconnect);
     socketService.on('notification', handleMessage);
+    socketService.on('pricing:updated', handlePricingUpdated);
 
     // Connect if not already connected
     if (!socketService.isConnected()) {
@@ -31,6 +37,7 @@ export function useWebSocket() {
       socketService.off('connect', handleConnect);
       socketService.off('disconnect', handleDisconnect);
       socketService.off('notification', handleMessage);
+      socketService.off('pricing:updated', handlePricingUpdated);
     };
   }, []);
 

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import StorlerLoader from '../../../components/ui/StorlerLoader';
 import {
   View,
   Text,
@@ -341,7 +342,7 @@ export default function WarehouseScreen() {
 
         <Text style={styles.sectionTitle}>Release Queue ({releaseQueue.length})</Text>
         {loading && !refreshing ? (
-          <ActivityIndicator size="large" color={colors.primary} style={{ marginVertical: spacing[6] }} />
+          <StorlerLoader />
         ) : releaseQueue.length === 0 ? (
           <Card style={styles.emptyCard}>
             <EmptyState

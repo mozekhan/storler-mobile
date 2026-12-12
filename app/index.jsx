@@ -94,12 +94,11 @@
 
 // app/index.jsx
 import React, { useEffect, useState } from 'react';
-import { View, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { useAuth } from '../hooks/useAuth';
 import { useBusiness } from '../hooks/useBusiness';
-import { Colors } from '../constants/theme';
+import StorlerSplashLoader from '../components/ui/StorlerSplashLoader';
 
 export default function Index() {
   const router = useRouter();
@@ -178,16 +177,5 @@ export default function Index() {
     router.replace('/(app)/(tabs)');
   }, [user, isLoading, bizLoading, businesses, isMounted, router]);
 
-  return (
-    <View
-      style={{
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: Colors.white,
-      }}
-    >
-      <ActivityIndicator size="large" color={Colors.primary} />
-    </View>
-  );
+  return <StorlerSplashLoader message="Preparing your workspace…" />;
 }

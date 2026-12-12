@@ -26,6 +26,7 @@ import {
 } from 'lucide-react-native';
 import { useAuth } from '../../hooks/useAuth';
 import { colors, spacing, typography, radius, shadows } from '../../constants/tokens';
+import StorlerLogo from '../../components/ui/StorlerLogo';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -74,13 +75,13 @@ export default function LoginScreen() {
         ]}
       >
         <View style={styles.brandRow}>
-          <View style={styles.logoWrap}>
-            <Sparkles size={20} color={colors.primary} />
-          </View>
-          <View>
-            <Text style={styles.brandName}>Storler</Text>
-            <Text style={styles.brandTag}>Smart Business &amp; POS Workspace</Text>
-          </View>
+          <StorlerLogo
+            variant="icon"
+            size={44}
+            showWordmark
+            subtitle="Smart Business & POS Workspace"
+            theme="dark"
+          />
         </View>
 
         <View style={styles.highlightsRow}>

@@ -1,18 +1,13 @@
 import React from 'react';
 import { Stack, Redirect } from 'expo-router';
 import { useAuth } from '../../hooks/useAuth';
-import { View, ActivityIndicator } from 'react-native';
-import { Colors } from '../../constants/theme';
+import StorlerSplashLoader from '../../components/ui/StorlerSplashLoader';
 
 export default function AppLayout() {
   const { user, isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" color={Colors.primary} />
-      </View>
-    );
+    return <StorlerSplashLoader message="Loading your store…" />;
   }
 
   if (!user || !isAuthenticated) {

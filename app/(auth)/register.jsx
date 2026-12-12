@@ -25,6 +25,7 @@ import {
   CheckCircle2,
 } from 'lucide-react-native';
 import { colors, spacing, typography, radius, shadows } from '../../constants/tokens';
+import StorlerLogo from '../../components/ui/StorlerLogo';
 import api from '../../services/api';
 import useAuthStore from '../../stores/authStore';
 
@@ -106,6 +107,7 @@ export default function RegisterScreen() {
               Free forever plan · Set up your store in 2 mins
             </Text>
           </View>
+          <StorlerLogo variant="icon" size={34} showWordmark={false} theme="dark" />
         </View>
       </View>
 

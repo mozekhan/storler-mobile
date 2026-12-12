@@ -65,29 +65,37 @@ export default function EditProductScreen() {
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   const setCustom = (key, value) =>
     setForm((f) => ({ ...f, customFields: { ...f.customFields, [key]: value } }));
-  const setPricing = (key, value) =>
+  const setPricing = (key, value) => {
+    const cleaned = String(value ?? '').replace(/[^0-9.]/g, '');
     setForm((f) => ({
       ...f,
-      customPricing: { ...f.customPricing, [key]: Number(value) || 0 },
+      customPricing: { ...f.customPricing, [key]: cleaned },
       ...(key === 'unitPrice' || key === 'costPrice' || key === 'taxRate'
-        ? { [key]: Number(value) || 0 }
+        ? { [key]: cleaned }
         : {}),
     }));
+  };
 
   const save = async () => {
     setSaving(true);
     try {
+      const parsedCustomPricing = {};
+      Object.entries(form.customPricing || {}).forEach(([k, v]) => {
+        parsedCustomPricing[k] = Number(v) || 0;
+      });
       await api.put(`/products/${id}`, {
         name: form.name,
         category: form.category,
         description: form.description,
         isActive: form.isActive,
-        unitPrice: form.unitPrice,
-        costPrice: form.costPrice,
-        taxRate: form.taxRate,
+        unitPrice: Number(form.unitPrice) || 0,
+        costPrice: Number(form.costPrice) || 0,
+        taxRate: Number(form.taxRate) || 0,
         customFields: form.customFields,
-        customPricing: form.customPricing,
+        customPricing: parsedCustomPricing,
       });
+      const { usePricingStore } = require('../../../../stores/pricingStore');
+      usePricingStore.getState().invalidate().catch(() => {});
       Alert.alert('Saved', 'Product updated', [
         { text: 'OK', onPress: () => router.back() },
       ]);

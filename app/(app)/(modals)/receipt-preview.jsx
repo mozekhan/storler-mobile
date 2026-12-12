@@ -1257,6 +1257,7 @@
 
 
 import React, { useState, useEffect, useRef } from 'react';
+import StorlerLoader from '../../../components/ui/StorlerLoader';
 import {
   View,
   Text,
@@ -1767,7 +1768,7 @@ const mode = Array.isArray(params.mode)
   if (loading) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={Colors.primary} />
+        <StorlerLoader />
         <Text style={styles.loadingText}>Loading receipt...</Text>
       </SafeAreaView>
     );

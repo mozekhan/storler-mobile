@@ -1466,6 +1466,7 @@
 
 // app/(app)/(stacks)/reports/sales.jsx
 import React, { useState } from 'react';
+import StorlerLoader from '../../../../components/ui/StorlerLoader';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator,
 } from 'react-native';
@@ -1577,7 +1578,7 @@ export default function SalesReportScreen() {
 
         {loading && (
           <View style={styles.loading}>
-            <ActivityIndicator size="large" color={colors.primary} />
+            <StorlerLoader />
             <Text style={styles.loadingText}>Generating report…</Text>
           </View>
         )}

@@ -1,5 +1,6 @@
 // app/(app)/(stacks)/product-fields/product-edit.jsx
 import React, { useState, useEffect } from "react";
+import StorlerLoader from '../../../../components/ui/StorlerLoader';
 import {
   View,
   Text,
@@ -134,7 +135,7 @@ export default function ProductFieldEditScreen() {
       <View style={styles.container}>
         <CustomHeader title={isEdit ? "Edit Field" : "New Field"} showBack />
         <View style={styles.centered}>
-          <ActivityIndicator size="large" color={Colors.primary} />
+          <StorlerLoader />
         </View>
       </View>
     );

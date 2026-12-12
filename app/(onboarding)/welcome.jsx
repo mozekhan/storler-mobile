@@ -6,6 +6,7 @@ import { Sparkles, TrendingUp, Users, Zap } from 'lucide-react-native';
 import { colors, spacing, typography, radius, shadows } from '../../constants/tokens';
 import Screen from '../../components/ui/Screen';
 import Button from '../../components/ui/Button';
+import StorlerLogo from '../../components/ui/StorlerLogo';
 
 export default function OnboardingWelcome() {
   const router = useRouter();
@@ -14,10 +15,8 @@ export default function OnboardingWelcome() {
     <Screen scroll={false}>
       <View style={styles.content}>
         <View style={styles.hero}>
-          <View style={styles.logo}>
-            <Sparkles size={40} color={colors.white} />
-          </View>
-          <Text style={styles.title}>Welcome aboard!</Text>
+          <StorlerLogo variant="icon" size={76} showWordmark={false} style={{ marginBottom: 14 }} />
+          <Text style={styles.title}>Welcome to Storler!</Text>
           <Text style={styles.subtitle}>
             Let's set up your first business in under 2 minutes
           </Text>

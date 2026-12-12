@@ -1,5 +1,6 @@
 // app/(app)/(stacks)/documents/studio.jsx
 import React, { useEffect, useState, useCallback } from 'react';
+import StorlerLoader from '../../../../components/ui/StorlerLoader';
 import {
   View,
   Text,
@@ -177,7 +178,7 @@ export default function MobileDocumentDesignStudio() {
     <Screen scroll={false} padded={false} header={<ScreenHeader title="Document Design Studio" showBack />}>
       {loading || !design ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.primary} />
+          <StorlerLoader />
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>

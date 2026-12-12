@@ -218,6 +218,7 @@
 
 
 import React, { useState, useEffect } from 'react';
+import StorlerLoader from '../../../components/ui/StorlerLoader';
 import {
   View,
   Text,
@@ -321,7 +322,7 @@ export default function ProductSearch() {
 
       {loading ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={Colors.primary} />
+          <StorlerLoader />
         </View>
       ) : products.length === 0 ? (
         <View style={styles.emptyContainer}>

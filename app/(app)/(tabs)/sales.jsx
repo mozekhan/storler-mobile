@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import StorlerLoader from '../../../components/ui/StorlerLoader';
 import {
   View,
   Text,
@@ -13,7 +14,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import {
   Plus,
   Minus,
@@ -27,6 +28,10 @@ import {
   Send,
   Store,
   ChevronDown,
+  Users,
+  Tags,
+  Edit3,
+  ShieldAlert,
 } from 'lucide-react-native';
 import { useAuth } from '../../../hooks/useAuth';
 import { useCurrency } from '../../../hooks/useCurrency';
@@ -34,6 +39,8 @@ import TransactionService from '../../../services/transactionService';
 import ProductService from '../../../services/productService';
 import StoreService from '../../../services/storeService';
 import AuthService from '../../../services/authService';
+import PricingService from '../../../services/pricingService';
+import { usePricingStore } from '../../../stores/pricingStore';
 import { colors, spacing, typography, radius, shadows } from '../../../constants/tokens';
 import Button from '../../../components/ui/Button';
 import Card from '../../../components/ui/Card';
@@ -58,6 +65,30 @@ export default function SalesScreen() {
   const [searchTerm, setSearchTerm] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  // Universal Pricing Engine POS state
+  const [customers, setCustomers] = useState([]);
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [showCustomerModal, setShowCustomerModal] = useState(false);
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [priceLists, setPriceLists] = useState([]);
+  const [selectedPriceList, setSelectedPriceList] = useState(null);
+  const [showPriceListModal, setShowPriceListModal] = useState(false);
+  const [pricingEval, setPricingEval] = useState(null);
+  const [evaluating, setEvaluating] = useState(false);
+  const [pricingError, setPricingError] = useState('');
+  const [negotiateItem, setNegotiateItem] = useState(null);
+  const [negotiatePriceInput, setNegotiatePriceInput] = useState('');
+  const [negotiateReasonInput, setNegotiateReasonInput] = useState('');
+  const [approvalToken, setApprovalToken] = useState('');
+  const [requestingApproval, setRequestingApproval] = useState(false);
+
+  const pricingSettings = usePricingStore((s) => s.settings);
+  const storePriceLists = usePricingStore((s) => s.priceLists);
+  const pricingRevision = usePricingStore((s) => s.revision);
+  const fetchPricingConfig = usePricingStore((s) => s.fetchPricingConfig);
+
+  const negotiationEnabled = pricingSettings?.negotiation?.mode !== 'DISABLED';
+
   const [alertModal, setAlertModal] = useState({
     visible: false,
     title: '',
@@ -66,7 +97,9 @@ export default function SalesScreen() {
     buttons: [{ text: 'OK' }],
   });
 
-  const isSuperAdmin = (user?.role || authUser?.role) === 'SUPER_ADMIN';
+  const isSuperAdmin =
+    (user?.role || authUser?.role) === 'SUPER_ADMIN' ||
+    (user?.role || authUser?.role) === 'BUSINESS_OWNER';
 
   const showAlert = (title, message, buttons = [{ text: 'OK' }], tone = 'info') => {
     setAlertModal({ visible: true, title, message, tone, buttons });
@@ -80,7 +113,7 @@ export default function SalesScreen() {
     try {
       const currentUser = await AuthService.getCachedUser();
       setUser(currentUser);
-      if (currentUser?.role === 'SUPER_ADMIN') {
+      if (currentUser?.role === 'SUPER_ADMIN' || currentUser?.role === 'BUSINESS_OWNER') {
         const storesData = await StoreService.getStoreOptions();
         setStores(storesData || []);
         const sid =
@@ -132,9 +165,90 @@ export default function SalesScreen() {
     fetchProducts();
   }, [fetchProducts]);
 
+  // Sync authoritative Pricing Settings, Price Lists & Customers on focus, store switch, or settings change
+  useFocusEffect(
+    useCallback(() => {
+      fetchPricingConfig(selectedStoreId, { force: true }).catch(() => {});
+    }, [selectedStoreId, fetchPricingConfig]),
+  );
+
+  useEffect(() => {
+    if (Array.isArray(storePriceLists) && storePriceLists.length > 0) {
+      setPriceLists(storePriceLists);
+    }
+  }, [storePriceLists]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [lists, custs] = await Promise.all([
+          PricingService.listPriceLists().catch(() => []),
+          PricingService.listCustomers().catch(() => []),
+        ]);
+        if (!active) return;
+        setPriceLists(lists || []);
+        setCustomers(custs || []);
+      } catch (_) {}
+    })();
+    return () => {
+      active = false;
+    };
+  }, [storeVersion, pricingRevision]);
+
+  // Live server-authoritative pricing evaluation whenever cart, customer, price list, token, or pricing settings change
+  useEffect(() => {
+    if (cartItems.length === 0) {
+      setPricingEval(null);
+      setPricingError('');
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setEvaluating(true);
+      setPricingError('');
+      try {
+        const result = await PricingService.evaluateCart({
+          storeId: selectedStoreId,
+          customerId: selectedCustomer?._id || null,
+          priceListId: selectedPriceList?._id || null,
+          approvalToken: approvalToken.trim() || null,
+          items: cartItems.map((i) => ({
+            productId: i.productId,
+            quantity: i.quantity,
+            unitCode: i.unitCode || 'BASE',
+            ...(i.requestedUnitPrice != null ? { requestedUnitPrice: i.requestedUnitPrice } : {}),
+            ...(i.overrideReason ? { overrideReason: i.overrideReason } : {}),
+          })),
+        });
+        if (!cancelled) {
+          setPricingEval(result);
+          setPricingError('');
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setPricingEval(null);
+          setPricingError(
+            err?.response?.data?.message || 'Unable to verify prices with server. Please retry before checkout.',
+          );
+        }
+      } finally {
+        if (!cancelled) setEvaluating(false);
+      }
+    }, 180);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [cartItems, selectedCustomer, selectedPriceList, selectedStoreId, approvalToken, pricingRevision]);
+
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([fetchProducts(), loadUserAndStores()]);
+    await Promise.all([
+      fetchProducts(),
+      loadUserAndStores(),
+      fetchPricingConfig(selectedStoreId, { force: true }),
+    ]);
   };
 
   const filteredProducts = searchTerm.trim()
@@ -169,6 +283,16 @@ export default function SalesScreen() {
     });
   };
 
+  const updateUnitCode = (productId, unitCode) => {
+    setCartItems((prev) =>
+      prev.map((i) =>
+        i.productId === productId
+          ? { ...i, unitCode: unitCode || 'BASE', requestedUnitPrice: undefined, overrideReason: '' }
+          : i,
+      ),
+    );
+  };
+
   const updateQuantity = (productId, nextQty) => {
     if (nextQty <= 0) {
       setCartItems((prev) => prev.filter((i) => i.productId !== productId));
@@ -192,12 +316,88 @@ export default function SalesScreen() {
     );
   };
 
-  const subtotal = cartItems.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
-  const taxTotal = cartItems.reduce(
-    (sum, i) => sum + (i.unitPrice * i.quantity * (i.taxRate || 0)) / 100,
+  const localSubtotal = cartItems.reduce((sum, i) => sum + (i.requestedUnitPrice ?? i.unitPrice) * i.quantity, 0);
+  const localTaxTotal = cartItems.reduce(
+    (sum, i) => sum + ((i.requestedUnitPrice ?? i.unitPrice) * i.quantity * (i.taxRate || 0)) / 100,
     0,
   );
-  const grandTotal = subtotal + taxTotal;
+  const subtotal = pricingEval?.summary?.subtotal ?? localSubtotal;
+  const discountTotal = pricingEval?.summary?.discountTotal ?? 0;
+  const taxTotal = pricingEval?.summary?.taxTotal ?? localTaxTotal;
+  const grandTotal = pricingEval?.summary?.totalAmount ?? (localSubtotal + localTaxTotal);
+  const requiresApproval = Boolean(pricingEval?.summary?.requiresApproval);
+  const pricingViolations = pricingEval?.summary?.violations || [];
+
+  const evalByProductId = new Map(
+    (pricingEval?.items || []).map((l) => [String(l.productId), l]),
+  );
+
+  const openNegotiateModal = (item) => {
+    const evaluated = evalByProductId.get(String(item.productId));
+    setNegotiateItem(item);
+    setNegotiatePriceInput(
+      String(item.requestedUnitPrice ?? evaluated?.unitPrice ?? item.unitPrice ?? ''),
+    );
+    setNegotiateReasonInput(item.overrideReason || '');
+  };
+
+  const applyNegotiatedPrice = () => {
+    if (!negotiateItem) return;
+    const parsed = Number(negotiatePriceInput);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      showAlert('Invalid Price', 'Please enter a valid price.', [{ text: 'OK' }], 'warning');
+      return;
+    }
+    setCartItems((prev) =>
+      prev.map((i) =>
+        i.productId === negotiateItem.productId
+          ? {
+              ...i,
+              requestedUnitPrice: parsed,
+              overrideReason: negotiateReasonInput.trim() || 'Negotiated at POS',
+            }
+          : i,
+      ),
+    );
+    setNegotiateItem(null);
+  };
+
+  const handleRequestApproval = async () => {
+    setRequestingApproval(true);
+    try {
+      const approval = await PricingService.requestApproval({
+        storeId: selectedStoreId,
+        customerId: selectedCustomer?._id || null,
+        priceListId: selectedPriceList?._id || null,
+        contextType: 'POS_SALE',
+        reason:
+          cartItems.find((i) => i.overrideReason)?.overrideReason ||
+          'Customer price negotiation at POS',
+        items: cartItems.map((i) => ({
+          productId: i.productId,
+          quantity: i.quantity,
+          unitCode: i.unitCode || 'BASE',
+          ...(i.requestedUnitPrice != null ? { requestedUnitPrice: i.requestedUnitPrice } : {}),
+          ...(i.overrideReason ? { overrideReason: i.overrideReason } : {}),
+        })),
+      });
+      showAlert(
+        'Approval Requested',
+        `Request sent to your manager for approval.\nOnce approved, enter the Approval Token to complete the sale.\n\nRequest ID: ${String(approval?._id || '').slice(-6).toUpperCase()}`,
+        [{ text: 'OK' }],
+        'success',
+      );
+    } catch (err) {
+      showAlert(
+        'Request Failed',
+        err.response?.data?.message || err.message || 'Could not request approval.',
+        [{ text: 'OK' }],
+        'error',
+      );
+    } finally {
+      setRequestingApproval(false);
+    }
+  };
 
   const submitTransaction = () => {
     if (cartItems.length === 0) {
@@ -230,15 +430,43 @@ export default function SalesScreen() {
   };
 
   const proceedWithSubmission = async () => {
+    if (requiresApproval) {
+      showAlert(
+        'Manager Approval Required',
+        pricingViolations[0] ||
+          'One or more negotiated prices exceed your authorization. Request manager approval first.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Request Approval', onPress: handleRequestApproval },
+        ],
+        'warning',
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const items = cartItems.map((i) => ({ productId: i.productId, quantity: i.quantity }));
+      const items = cartItems.map((i) => ({
+        productId: i.productId,
+        quantity: i.quantity,
+        unitCode: i.unitCode || 'BASE',
+        ...(i.requestedUnitPrice != null ? { requestedUnitPrice: i.requestedUnitPrice } : {}),
+        ...(i.overrideReason ? { overrideReason: i.overrideReason } : {}),
+      }));
       const transaction = await TransactionService.createTransactionWithItems(
         items,
         isSuperAdmin ? selectedStoreId : null,
+        {
+          customerId: selectedCustomer?._id || null,
+          priceListId: selectedPriceList?._id || null,
+          approvalToken: approvalToken.trim() || null,
+        },
       );
 
       setCartItems([]);
+      setSelectedCustomer(null);
+      setApprovalToken('');
+      setPricingEval(null);
       showAlert(
         'Sale Created',
         `Transaction: ${transaction.transactionNumber}\nTotal: ${format(transaction.totalAmount || grandTotal)}\n\nSales QR is ready for payment.`,
@@ -324,6 +552,35 @@ export default function SalesScreen() {
         </TouchableOpacity>
       )}
 
+      {/* Customer & Price List Selector Bar */}
+      <View style={styles.pricingBar}>
+        <TouchableOpacity
+          style={styles.pricingPill}
+          onPress={() => setShowCustomerModal(true)}
+          activeOpacity={0.75}
+        >
+          <Users size={14} color={colors.primary} />
+          <Text style={styles.pricingPillText} numberOfLines={1}>
+            {selectedCustomer ? selectedCustomer.name : 'Walk-in Customer'}
+          </Text>
+          <ChevronDown size={14} color={colors.gray[400]} />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.pricingPill}
+          onPress={() => setShowPriceListModal(true)}
+          activeOpacity={0.75}
+        >
+          <Tags size={14} color={colors.primary} />
+          <Text style={styles.pricingPillText} numberOfLines={1}>
+            {selectedPriceList
+              ? selectedPriceList.name
+              : pricingEval?.summary?.priceListName || 'Default Price List'}
+          </Text>
+          <ChevronDown size={14} color={colors.gray[400]} />
+        </TouchableOpacity>
+      </View>
+
       {/* Cart Body */}
       {cartItems.length === 0 ? (
         <View style={styles.emptyWrap}>
@@ -352,6 +609,9 @@ export default function SalesScreen() {
             {cartItems.map((item) => {
               const inv = item.product?.inventory;
               const isLow = inv && inv.quantity < item.quantity;
+              const evalLine = evalByProductId.get(String(item.productId));
+              const displayUnitPrice = evalLine?.unitPrice ?? item.requestedUnitPrice ?? item.unitPrice;
+              const displayLineTotal = evalLine?.lineTotal ?? displayUnitPrice * item.quantity;
               return (
                 <Card key={item.productId} style={styles.cartCard}>
                   <View style={styles.cartRow}>
@@ -360,8 +620,61 @@ export default function SalesScreen() {
                         {item.name}
                       </Text>
                       <Text style={styles.itemMeta}>
-                        SKU: {item.sku || 'N/A'} · {format(item.unitPrice)} each
+                        SKU: {item.sku || 'N/A'} · {format(displayUnitPrice)}/{evalLine?.unitName || item.unitCode || 'unit'}
+                        {evalLine?.pricingSnapshot?.priceListName ? ` · ${evalLine.pricingSnapshot.priceListName}` : ''}
+                        {evalLine?.pricingSnapshot?.appliedTier ? ` · Tier ${evalLine.pricingSnapshot.appliedTier.minQty}+` : ''}
+                        {evalLine?.discountAmount > 0 ? ` · -${format(evalLine.discountAmount)}` : ''}
                       </Text>
+                      {Array.isArray(item.product?.sellingUnits) && item.product.sellingUnits.length > 0 && (
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          style={{ marginTop: 6 }}
+                          contentContainerStyle={{ gap: 6 }}
+                        >
+                          {[
+                            { code: 'BASE', name: item.product?.baseUnit?.name || item.product?.unitOfMeasure || 'Unit' },
+                            ...item.product.sellingUnits.map((u) => ({
+                              code: String(u.code || u.unitCode || '').toUpperCase(),
+                              name: `${u.name || u.unitName || u.code} (×${u.conversionFactor || 1})`,
+                            })),
+                          ].map((u) => {
+                            const active = (item.unitCode || 'BASE').toUpperCase() === u.code;
+                            return (
+                              <TouchableOpacity
+                                key={u.code}
+                                onPress={() => updateUnitCode(item.productId, u.code)}
+                                style={{
+                                  paddingHorizontal: 8,
+                                  paddingVertical: 3,
+                                  borderRadius: 6,
+                                  borderWidth: 1,
+                                  borderColor: active ? colors.primary : colors.border,
+                                  backgroundColor: active ? colors.primarySoft || '#EEF2FF' : colors.white,
+                                }}
+                              >
+                                <Text
+                                  style={{
+                                    fontSize: 11,
+                                    fontWeight: active ? '700' : '500',
+                                    color: active ? colors.primary : colors.gray[600],
+                                  }}
+                                >
+                                  {u.name}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </ScrollView>
+                      )}
+                      {evalLine?.requiresApproval && (
+                        <View style={styles.warnBadge}>
+                          <ShieldAlert size={12} color={colors.errorDark} />
+                          <Text style={styles.warnText} numberOfLines={2}>
+                            {evalLine.violations?.[0] || 'Requires manager approval'}
+                          </Text>
+                        </View>
+                      )}
                       {isLow && (
                         <View style={styles.warnBadge}>
                           <AlertCircle size={12} color={colors.errorDark} />
@@ -372,7 +685,7 @@ export default function SalesScreen() {
                       )}
                     </View>
                     <Text style={styles.itemTotal}>
-                      {format(item.unitPrice * item.quantity)}
+                      {format(displayLineTotal)}
                     </Text>
                   </View>
 
@@ -394,13 +707,27 @@ export default function SalesScreen() {
                         <Plus size={16} color={colors.gray[700]} />
                       </TouchableOpacity>
                     </View>
-                    <TouchableOpacity
-                      onPress={() => updateQuantity(item.productId, 0)}
-                      disabled={submitting}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    >
-                      <Trash2 size={18} color={colors.error} />
-                    </TouchableOpacity>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      {negotiationEnabled && (
+                        <TouchableOpacity
+                          style={styles.negotiateBtn}
+                          onPress={() => openNegotiateModal(item)}
+                          disabled={submitting}
+                        >
+                          <Edit3 size={13} color={colors.primary} />
+                          <Text style={styles.negotiateBtnText}>
+                            {item.requestedUnitPrice != null ? 'Edited' : 'Negotiate'}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                      <TouchableOpacity
+                        onPress={() => updateQuantity(item.productId, 0)}
+                        disabled={submitting}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        <Trash2 size={18} color={colors.error} />
+                      </TouchableOpacity>
+                    </View>
                   </View>
                 </Card>
               );
@@ -409,11 +736,68 @@ export default function SalesScreen() {
 
           {/* Sticky Checkout Bar */}
           <View style={styles.checkoutBar}>
+            {Boolean(pricingError) && (
+              <View style={[styles.approvalBanner, { backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}>
+                <AlertCircle size={16} color="#DC2626" />
+                <Text style={[styles.approvalBannerSub, { flex: 1, color: '#991B1B', marginLeft: 6 }]}>
+                  {pricingError}
+                </Text>
+              </View>
+            )}
+            {requiresApproval && (
+              <View style={styles.approvalBanner}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.approvalBannerTitle}>Manager Approval Required</Text>
+                  <Text style={styles.approvalBannerSub} numberOfLines={2}>
+                    {pricingViolations[0] || 'Price exceeds your discount limit.'}
+                  </Text>
+                  <TextInput
+                    style={{
+                      marginTop: 6,
+                      backgroundColor: '#FFFFFF',
+                      borderWidth: 1,
+                      borderColor: '#FCD34D',
+                      borderRadius: 6,
+                      paddingHorizontal: 8,
+                      paddingVertical: 4,
+                      fontSize: 12,
+                      color: '#0F172A',
+                    }}
+                    placeholder="Paste manager PA-... approval token"
+                    placeholderTextColor="#94A3B8"
+                    value={approvalToken}
+                    onChangeText={setApprovalToken}
+                    autoCapitalize="none"
+                  />
+                </View>
+                <TouchableOpacity
+                  style={styles.approvalBtn}
+                  onPress={handleRequestApproval}
+                  disabled={requestingApproval}
+                >
+                  <Text style={styles.approvalBtnText}>
+                    {requestingApproval ? 'Sending…' : 'Request'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
             <View style={styles.summaryRows}>
               <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Subtotal</Text>
+                <Text style={styles.summaryLabel}>
+                  Subtotal {evaluating ? '(calculating…)' : ''}
+                </Text>
                 <Text style={styles.summaryVal}>{format(subtotal)}</Text>
               </View>
+              {discountTotal > 0 && (
+                <View style={styles.summaryRow}>
+                  <Text style={[styles.summaryLabel, { color: colors.successDark || '#15803d' }]}>
+                    Discount Savings
+                  </Text>
+                  <Text style={[styles.summaryVal, { color: colors.successDark || '#15803d' }]}>
+                    -{format(discountTotal)}
+                  </Text>
+                </View>
+              )}
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Tax</Text>
                 <Text style={styles.summaryVal}>{format(taxTotal)}</Text>
@@ -472,7 +856,7 @@ export default function SalesScreen() {
 
             {loadingProducts ? (
               <View style={styles.centerPad}>
-                <ActivityIndicator size="large" color={colors.primary} />
+                <StorlerLoader />
               </View>
             ) : (
               <FlatList
@@ -584,6 +968,158 @@ export default function SalesScreen() {
         </View>
       </Modal>
 
+      {/* Customer Picker Modal */}
+      <Modal
+        visible={showCustomerModal}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowCustomerModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Select Customer</Text>
+              <TouchableOpacity onPress={() => setShowCustomerModal(false)}>
+                <X size={22} color={colors.gray[500]} />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.searchBox}>
+              <Search size={16} color={colors.gray[400]} />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Search customer..."
+                value={customerSearch}
+                onChangeText={setCustomerSearch}
+              />
+            </View>
+            <ScrollView style={{ maxHeight: 340 }}>
+              <TouchableOpacity
+                style={styles.storeOption}
+                onPress={() => {
+                  setSelectedCustomer(null);
+                  setShowCustomerModal(false);
+                }}
+              >
+                <Text style={styles.storeOptionText}>Walk-in Customer (No Account)</Text>
+              </TouchableOpacity>
+              {customers
+                .filter((c) =>
+                  !customerSearch.trim() ||
+                  c.name?.toLowerCase().includes(customerSearch.toLowerCase()) ||
+                  c.phone?.includes(customerSearch),
+                )
+                .map((c) => (
+                  <TouchableOpacity
+                    key={c._id}
+                    style={styles.storeOption}
+                    onPress={() => {
+                      setSelectedCustomer(c);
+                      setShowCustomerModal(false);
+                    }}
+                  >
+                    <Text style={styles.storeOptionText}>
+                      {c.name} {c.phone ? `(${c.phone})` : ''}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Price List Picker Modal */}
+      <Modal
+        visible={showPriceListModal}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowPriceListModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Select Price List</Text>
+              <TouchableOpacity onPress={() => setShowPriceListModal(false)}>
+                <X size={22} color={colors.gray[500]} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 320 }}>
+              <TouchableOpacity
+                style={styles.storeOption}
+                onPress={() => {
+                  setSelectedPriceList(null);
+                  setShowPriceListModal(false);
+                }}
+              >
+                <Text style={styles.storeOptionText}>Auto / Business Default</Text>
+              </TouchableOpacity>
+              {priceLists.map((pl) => (
+                <TouchableOpacity
+                  key={pl._id}
+                  style={styles.storeOption}
+                  onPress={() => {
+                    setSelectedPriceList(pl);
+                    setShowPriceListModal(false);
+                  }}
+                >
+                  <Text style={styles.storeOptionText}>
+                    {pl.name} ({pl.code})
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Negotiate / Override Price Modal */}
+      <Modal
+        visible={Boolean(negotiateItem)}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setNegotiateItem(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.sheet, { paddingBottom: spacing[5] }]}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Negotiate Price</Text>
+              <TouchableOpacity onPress={() => setNegotiateItem(null)}>
+                <X size={22} color={colors.gray[500]} />
+              </TouchableOpacity>
+            </View>
+            <Text style={{ fontSize: 13, color: colors.gray[600], marginBottom: 10 }}>
+              {negotiateItem?.name}
+            </Text>
+            <TextInput
+              style={styles.modalInput}
+              keyboardType="numeric"
+              placeholder="Proposed Unit Price"
+              value={negotiatePriceInput}
+              onChangeText={setNegotiatePriceInput}
+            />
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Reason (e.g. Bulk customer bargain)"
+              value={negotiateReasonInput}
+              onChangeText={setNegotiateReasonInput}
+            />
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Manager Approval Token (optional)"
+              value={approvalToken}
+              onChangeText={setApprovalToken}
+            />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+              <Button variant="ghost" style={{ flex: 1 }} onPress={() => setNegotiateItem(null)}>
+                Cancel
+              </Button>
+              <Button variant="primary" style={{ flex: 1 }} onPress={applyNegotiatedPrice}>
+                Apply Price
+              </Button>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <ConfirmModal
         visible={alertModal.visible}
         title={alertModal.title}
@@ -634,6 +1170,89 @@ const styles = StyleSheet.create({
     fontSize: typography.size.sm,
     fontWeight: typography.weight.semibold,
     color: colors.primaryDark,
+  },
+  pricingBar: {
+    flexDirection: 'row',
+    gap: spacing[2],
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[2],
+    backgroundColor: colors.white,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  pricingPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.gray[50],
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  pricingPillText: {
+    flex: 1,
+    fontSize: typography.size.xs,
+    fontWeight: typography.weight.semibold,
+    color: colors.gray[800],
+  },
+  negotiateBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.md,
+    backgroundColor: colors.primarySoft,
+  },
+  negotiateBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.primary,
+  },
+  approvalBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FEF3C7',
+    borderColor: '#F59E0B',
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: 10,
+    marginBottom: 10,
+  },
+  approvalBannerTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  approvalBannerSub: {
+    fontSize: 11,
+    color: '#B45309',
+  },
+  approvalBtn: {
+    backgroundColor: '#D97706',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+  },
+  approvalBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  modalInput: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 10,
+    fontSize: 14,
+    color: colors.gray[900],
+    backgroundColor: colors.gray[50],
   },
   emptyWrap: { flex: 1, justifyContent: 'center' },
   cartList: { flex: 1 },

@@ -1173,6 +1173,7 @@
 
 // app/(app)/(stacks)/reports/inventory.jsx
 import React, { useState } from 'react';
+import StorlerLoader from '../../../../components/ui/StorlerLoader';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator,
 } from 'react-native';
@@ -1262,7 +1263,7 @@ export default function InventoryReportScreen() {
 
         {loading && (
           <View style={styles.loading}>
-            <ActivityIndicator size="large" color={colors.primary} />
+            <StorlerLoader />
           </View>
         )}
 

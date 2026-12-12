@@ -1,5 +1,6 @@
 // app/(app)/(stacks)/receipts/[id]/index.jsx
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import StorlerLoader from '../../../../../components/ui/StorlerLoader';
 import {
   View,
   Text,
@@ -158,7 +159,7 @@ export default function ReceiptDetailScreen() {
     return (
       <Screen header={<ScreenHeader title="Receipt" showBack />}>
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.primary} />
+          <StorlerLoader />
         </View>
       </Screen>
     );
@@ -177,6 +178,8 @@ export default function ReceiptDetailScreen() {
   const typeColor = TYPE_COLORS[receipt.type] || colors.gray[500];
   const txn = receipt.transactionId || {};
   const data = receipt.receiptData || {};
+  const receiptCurrency = data.store?.currency || txn.currency || null;
+  const fmt = (val) => format(val, receiptCurrency);
   const items = Array.isArray(data.items) && data.items.length > 0 ? data.items : txn.items || [];
   const qrImg =
     receipt.qrCodeImage ||
@@ -248,10 +251,28 @@ export default function ReceiptDetailScreen() {
           <Text style={styles.sectionTitle}>Transaction</Text>
           <DetailRow label="Transaction #" value={txn.transactionNumber || data.transaction?.number || '—'} />
           <DetailRow label="Status" value={(txn.status || data.transaction?.status || '—').replace(/_/g, ' ')} />
+          {(data.pricingSummarySnapshot?.priceListName || txn.pricingSummarySnapshot?.priceListName) && (
+            <DetailRow
+              label="Price List"
+              value={data.pricingSummarySnapshot?.priceListName || txn.pricingSummarySnapshot?.priceListName}
+            />
+          )}
+          {(data.summary?.subtotal !== undefined || txn.subtotal !== undefined) && (
+            <DetailRow label="Subtotal" value={fmt(data.summary?.subtotal ?? txn.subtotal ?? 0)} />
+          )}
+          {Number(data.summary?.discountTotal ?? txn.discountTotal ?? 0) > 0 && (
+            <DetailRow
+              label="Discount"
+              value={`-${fmt(data.summary?.discountTotal ?? txn.discountTotal ?? 0)}`}
+            />
+          )}
+          {Number(data.summary?.taxTotal ?? txn.taxTotal ?? 0) > 0 && (
+            <DetailRow label="Tax" value={fmt(data.summary?.taxTotal ?? txn.taxTotal ?? 0)} />
+          )}
           {(data.summary?.totalAmount !== undefined || txn.totalAmount !== undefined) && (
             <DetailRow
               label="Total"
-              value={format(data.summary?.totalAmount ?? txn.totalAmount ?? 0)}
+              value={fmt(data.summary?.totalAmount ?? txn.totalAmount ?? 0)}
               bold
             />
           )}
@@ -277,7 +298,8 @@ export default function ReceiptDetailScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={styles.itemName}>{item.name || item.productId?.name || 'Item'}</Text>
                     <Text style={styles.itemMeta}>
-                      {qty} × {format(item.unitPrice || 0)}
+                      {qty} {item.unitName || (item.unitCode && item.unitCode !== 'BASE' ? item.unitCode : '×')} {fmt(item.unitPrice || 0)}
+                      {Number(item.discountAmount || 0) > 0 ? ` · -${fmt(item.discountAmount)}` : ''}
                     </Text>
                     {(data.releaseSummary?.isPartialRelease || rel > 0) && (
                       <Text style={{ fontSize: 11, fontWeight: '600', color: rem > 0 ? '#B45309' : '#047857', marginTop: 2 }}>
@@ -286,7 +308,7 @@ export default function ReceiptDetailScreen() {
                     )}
                   </View>
                   <Text style={styles.itemTotal}>
-                    {format(item.totalPrice ?? qty * (item.unitPrice || 0))}
+                    {fmt(item.totalPrice ?? qty * (item.unitPrice || 0))}
                   </Text>
                 </View>
               );

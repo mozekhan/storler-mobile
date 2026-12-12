@@ -1,0 +1,149 @@
+import { Platform } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import * as Device from 'expo-device';
+import Constants from 'expo-constants';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import api from './api';
+
+const PUSH_TOKEN_STORAGE_KEY = 'storler_expo_push_token';
+
+// Configure foreground notification display globally
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+  }),
+});
+
+async function ensureAndroidChannels() {
+  if (Platform.OS !== 'android') return;
+  await Promise.all([
+    Notifications.setNotificationChannelAsync('default', {
+      name: 'General Notifications',
+      importance: Notifications.AndroidImportance.DEFAULT,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: '#4F46E5',
+    }),
+    Notifications.setNotificationChannelAsync('alerts', {
+      name: 'Security & Critical Alerts',
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 300, 150, 300],
+      lightColor: '#DC2626',
+    }),
+    Notifications.setNotificationChannelAsync('approvals', {
+      name: 'Price & Discount Approvals',
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 250, 200, 250],
+      lightColor: '#D97706',
+    }),
+    Notifications.setNotificationChannelAsync('sales', {
+      name: 'Sales & Inventory Updates',
+      importance: Notifications.AndroidImportance.HIGH,
+      lightColor: '#059669',
+    }),
+  ]);
+}
+
+export async function getPushPermissionStatus() {
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    return status;
+  } catch (_) {
+    return 'undetermined';
+  }
+}
+
+/**
+ * Request push permissions (on physical devices), obtain Expo push token,
+ * and register it with the authenticated Storler backend.
+ */
+export async function registerForPushNotifications() {
+  try {
+    if (!Device.isDevice) {
+      return { skipped: true, reason: 'PHYSICAL_DEVICE_REQUIRED' };
+    }
+
+    await ensureAndroidChannels();
+
+    const { status: existingStatus } = await Notifications.getPermissionsAsync();
+    let finalStatus = existingStatus;
+    if (existingStatus !== 'granted') {
+      const { status } = await Notifications.requestPermissionsAsync();
+      finalStatus = status;
+    }
+    if (finalStatus !== 'granted') {
+      return { granted: false, status: finalStatus };
+    }
+
+    const projectId =
+      Constants?.expoConfig?.extra?.eas?.projectId ||
+      Constants?.easConfig?.projectId;
+    if (!projectId) {
+      return { skipped: true, reason: 'MISSING_EAS_PROJECT_ID' };
+    }
+
+    const tokenRes = await Notifications.getExpoPushTokenAsync({ projectId });
+    const expoPushToken = tokenRes?.data;
+    if (!expoPushToken) return { skipped: true, reason: 'NO_TOKEN' };
+
+    await AsyncStorage.setItem(PUSH_TOKEN_STORAGE_KEY, expoPushToken);
+
+    await api.post('/notifications/devices/register', {
+      expoPushToken,
+      platform: Platform.OS,
+      deviceName: Device.deviceName || Device.modelName || Platform.OS,
+      appVersion: Constants?.expoConfig?.version || '1.0.0',
+    });
+
+    return { granted: true, expoPushToken };
+  } catch (err) {
+    console.warn('[PushNotificationService] Registration skipped/failed:', err?.message);
+    return { error: err?.message || 'Registration failed' };
+  }
+}
+
+/**
+ * Deactivate this device's push token on logout BEFORE clearing auth tokens.
+ */
+export async function unregisterPushNotifications() {
+  try {
+    const token = await AsyncStorage.getItem(PUSH_TOKEN_STORAGE_KEY);
+    if (token) {
+      await api.post('/notifications/devices/unregister', { expoPushToken: token }).catch(() => {});
+      await AsyncStorage.removeItem(PUSH_TOKEN_STORAGE_KEY);
+    }
+  } catch (_) {}
+}
+
+/**
+ * Resolve deep-link target route from a tapped push notification payload.
+ */
+export function resolveNotificationRoute(data = {}) {
+  if (!data || typeof data !== 'object') return '/(app)/(stacks)/notifications';
+  if (data.eventType === 'PRICE_OVERRIDE_REQUESTED' || data.eventType === 'PRICE_OVERRIDE_DECIDED') {
+    return '/(app)/(stacks)/pricing';
+  }
+  if (data.entityType === 'Transaction' && data.entityId) {
+    return `/(app)/(stacks)/transactions/${data.entityId}`;
+  }
+  if (data.entityType === 'Product' && data.entityId) {
+    return `/(app)/(stacks)/products/${data.entityId}`;
+  }
+  if (data.entityType === 'Inventory' && data.entityId) {
+    return `/(app)/(stacks)/inventory/${data.entityId}/detail`;
+  }
+  if (data.category === 'BILLING') {
+    return '/(app)/(stacks)/subscription';
+  }
+  return '/(app)/(stacks)/notifications';
+}
+
+export default {
+  getPushPermissionStatus,
+  registerForPushNotifications,
+  unregisterPushNotifications,
+  resolveNotificationRoute,
+};

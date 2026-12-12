@@ -992,6 +992,7 @@
 
 
 import React, { useState, useEffect } from 'react';
+import StorlerLoader from '../../../components/ui/StorlerLoader';
 import {
   View,
   Text,
@@ -1368,7 +1369,7 @@ Thank you for your business!
   if (loading) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={Colors.primary} />
+        <StorlerLoader />
         <Text style={styles.loadingText}>Loading receipt...</Text>
       </SafeAreaView>
     );

@@ -20,6 +20,8 @@ export default function StacksLayout() {
       <Stack.Screen name="expenses/index" options={{ title: 'Expenses' }} />
       <Stack.Screen name="subscription" options={{ headerShown: false }} />
       <Stack.Screen name="product-fields" options={{ headerShown: false }} />
+      <Stack.Screen name="pricing/index" options={{ headerShown: false }} />
+      <Stack.Screen name="customers/index" options={{ headerShown: false }} />
       <Stack.Screen name="documents/index" options={{ headerShown: false }} />
       <Stack.Screen name="documents/studio" options={{ headerShown: false }} />
       <Stack.Screen name="documents/catalogues" options={{ headerShown: false }} />

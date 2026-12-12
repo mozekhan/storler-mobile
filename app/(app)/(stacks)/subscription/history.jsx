@@ -1,5 +1,6 @@
 // app/(app)/(stacks)/subscription/history.jsx
 import React, { useState, useEffect } from "react";
+import StorlerLoader from '../../../../components/ui/StorlerLoader';
 import {
   View,
   Text,
@@ -38,7 +39,7 @@ export default function SubscriptionHistoryScreen() {
       <CustomHeader title="Billing History" showBack />
       {loading ? (
         <View style={styles.centered}>
-          <ActivityIndicator size="large" color={Colors.primary} />
+          <StorlerLoader />
         </View>
       ) : (
         <FlatList

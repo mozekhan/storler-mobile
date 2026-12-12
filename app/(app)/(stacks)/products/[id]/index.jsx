@@ -980,18 +980,27 @@ export default function ProductDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await api.get(`/products/${id}`);
-        setProduct(res.data.data);
-      } catch {
-        Alert.alert('Error', 'Failed to load product');
-      } finally {
-        setLoading(false);
-      }
-    })();
+  const loadProduct = React.useCallback(async () => {
+    try {
+      const res = await api.get(`/products/${id}`);
+      setProduct(res.data.data);
+    } catch {
+      Alert.alert('Error', 'Failed to load product');
+    } finally {
+      setLoading(false);
+    }
   }, [id]);
+
+  useEffect(() => {
+    loadProduct();
+  }, [loadProduct]);
+
+  const { useFocusEffect } = require('expo-router');
+  useFocusEffect(
+    React.useCallback(() => {
+      loadProduct();
+    }, [loadProduct]),
+  );
 
   const handleDelete = () => {
     Alert.alert(
@@ -1170,6 +1179,16 @@ export default function ProductDetailScreen() {
           {product.updatedAt && <DetailRow label="Updated" value={formatDate(product.updatedAt)} />}
           <DetailRow label="Status" value={product.isActive ? 'Active' : 'Inactive'} />
         </Card>
+
+        {/* Universal Pricing Engine shortcut */}
+        <Button
+          variant="primary"
+          fullWidth
+          onPress={() => router.push(`/(app)/(stacks)/products/${id}/pricing`)}
+          style={{ marginTop: spacing[3] }}
+        >
+          Configure Universal Pricing
+        </Button>
 
         {/* Danger zone */}
         <Button

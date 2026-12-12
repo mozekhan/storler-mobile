@@ -1,5 +1,6 @@
 // app/(app)/(stacks)/receipts/[id]/preview.jsx
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import StorlerLoader from '../../../../../components/ui/StorlerLoader';
 import {
   View,
   Text,
@@ -136,7 +137,7 @@ export default function ReceiptPreviewScreen() {
       <Screen header={<ScreenHeader title="Receipt Preview" showBack />}>
         <View style={styles.center}>
           {loading ? (
-            <ActivityIndicator size="large" color={colors.primary} />
+            <StorlerLoader />
           ) : (
             <Text>Receipt not found</Text>
           )}

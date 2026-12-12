@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import StorlerLoader from '../../components/ui/StorlerLoader';
 import { Stack, router } from 'expo-router';
 import { useAuth } from '../../hooks/useAuth';
 import { useRole } from '../../hooks/useRole';
@@ -20,7 +21,7 @@ export default function AdminLayout() {
   if (isLoading) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" color={Colors.primary} />
+        <StorlerLoader />
       </View>
     );
   }

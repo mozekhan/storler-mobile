@@ -157,6 +157,9 @@ const authStore = (set, get) => ({
     try {
       const token = await AsyncStorage.getItem("accessToken");
       if (token) {
+        // Deactivate Expo push token BEFORE clearing auth credentials
+        const { unregisterPushNotifications } = require("../services/pushNotificationService");
+        await unregisterPushNotifications().catch(() => {});
         await api.post("/auth/logout");
       }
     } catch (error) {

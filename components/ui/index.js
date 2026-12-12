@@ -10,6 +10,8 @@ export { default as FilterChips } from './FilterChips';
 export { default as StoreSelector } from './StoreSelector';
 export { default as Divider } from './Divider';
 export { default as LoadingSpinner } from './LoadingSpinner';
+export { default as StorlerLoader } from './StorlerLoader';
+export { default as StorlerSplashLoader } from './StorlerSplashLoader';
 export { default as EmptyState } from './EmptyState';
 export { default as SectionHeader } from './SectionHeader';
 export { default as CustomHeader } from './CustomHeader';

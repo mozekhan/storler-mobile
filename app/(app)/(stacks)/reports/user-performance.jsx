@@ -1,5 +1,6 @@
 // app/reports/user-performance.jsx
 import React, { useState, useEffect, useCallback } from "react";
+import StorlerLoader from '../../../../components/ui/StorlerLoader';
 import {
   View,
   Text,
@@ -272,7 +273,7 @@ export default function UserPerformanceReport() {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={Colors.primary} />
+        <StorlerLoader />
       </View>
     );
   }

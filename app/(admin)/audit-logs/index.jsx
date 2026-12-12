@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import StorlerLoader from '../../../components/ui/StorlerLoader';
 import {
   View,
   Text,
@@ -347,7 +348,7 @@ export default function AuditLogs() {
 
       {loading && !refreshing && logs.length === 0 ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.primary} />
+          <StorlerLoader />
         </View>
       ) : (
         <FlatList

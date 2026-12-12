@@ -1,21 +1,15 @@
 import React from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
-import { Colors } from '../../constants/theme';
+import StorlerLoader from './StorlerLoader';
 
-const LoadingSpinner = ({ size = 'large', color = Colors.primary }) => {
+const LoadingSpinner = ({ size = 'large', message = 'Loading…', style }) => {
   return (
-    <View style={styles.container}>
-      <ActivityIndicator size={size} color={color} />
-    </View>
+    <StorlerLoader
+      compact={size === 'small'}
+      fullScreen={size !== 'small'}
+      message={message}
+      style={style}
+    />
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-});
 
 export default LoadingSpinner;

@@ -1,5 +1,6 @@
 // app/(app)/(stacks)/notifications/index.jsx
 import React, { useState, useEffect, useCallback } from 'react';
+import StorlerLoader from '../../../../components/ui/StorlerLoader';
 import {
   View,
   Text,
@@ -335,7 +336,7 @@ export default function NotificationsScreen() {
 
       {loading && !refreshing ? (
         <View style={styles.loaderWrap}>
-          <ActivityIndicator size="large" color={colors.primary} />
+          <StorlerLoader />
         </View>
       ) : (
         <FlatList

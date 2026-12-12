@@ -1132,6 +1132,7 @@
 
 // app/(app)/(stacks)/reports/financial.jsx
 import React, { useState } from 'react';
+import StorlerLoader from '../../../../components/ui/StorlerLoader';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator,
 } from 'react-native';
@@ -1231,7 +1232,7 @@ export default function FinancialReportScreen() {
 
         {loading && (
           <View style={styles.loading}>
-            <ActivityIndicator size="large" color={colors.primary} />
+            <StorlerLoader />
           </View>
         )}
 

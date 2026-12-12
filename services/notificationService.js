@@ -49,6 +49,21 @@ class NotificationService {
     const response = await api.delete(ENDPOINTS.NOTIFICATIONS.DELETE_ALL);
     return response.data.data;
   }
+
+  async acknowledgeNotification(notificationId) {
+    const response = await api.put(`/notifications/${notificationId}/acknowledge`);
+    return response.data.data;
+  }
+
+  async getPreferences() {
+    const response = await api.get('/notifications/preferences');
+    return response.data.data;
+  }
+
+  async updatePreferences(payload) {
+    const response = await api.put('/notifications/preferences', payload);
+    return response.data.data;
+  }
 }
 
 export default new NotificationService();

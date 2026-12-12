@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import StorlerLoader from '../../../../../components/ui/StorlerLoader';
 import { View, Text, FlatList, ActivityIndicator, TouchableOpacity, StyleSheet } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Users, Mail, Phone } from 'lucide-react-native';
@@ -34,7 +35,7 @@ export default function StoreStaff() {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={Colors.primary} />
+        <StorlerLoader />
       </View>
     );
   }

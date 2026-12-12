@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { colors, spacing, radius, typography } from '../../constants/tokens';
+import InfoLabel from './InfoLabel';
 
 /**
  * Form input with label, error, prefix/suffix, secure-text toggle.
@@ -29,6 +30,8 @@ export default function Input({
   autoComplete,
   editable = true,
   required = false,
+  infoKey = null,
+  info = null,
   style,
   inputStyle,
   ...rest
@@ -39,10 +42,14 @@ export default function Input({
   return (
     <View style={[styles.container, style]}>
       {label && (
-        <Text style={styles.label}>
-          {label}
-          {required && <Text style={styles.required}> *</Text>}
-        </Text>
+        infoKey || info ? (
+          <InfoLabel label={label} required={required} infoKey={infoKey} info={info} />
+        ) : (
+          <Text style={styles.label}>
+            {label}
+            {required && <Text style={styles.required}> *</Text>}
+          </Text>
+        )
       )}
       <View
         style={[

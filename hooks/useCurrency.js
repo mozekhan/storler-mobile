@@ -1,41 +1,53 @@
 // hooks/useCurrency.js
-import { useMemo } from 'react';
+import { useMemo, useCallback } from 'react';
 import { useAuth } from './useAuth';
+import { usePricingStore } from '../stores/pricingStore';
 
 /**
- * Currency formatting hook. Reads currency from the user's active store
- * so all amounts render in that store's configured currency, not hardcoded NGN.
- *
- * Usage:
- *   const { format, currency } = useCurrency();
- *   <Text>{format(item.totalAmount)}</Text>
+ * Currency formatting hook.
+ * Precedence: pricingSettings.currency > activeBusiness.currency > currentStore.currency > user store currency > 'NGN'.
+ * Supports optional overrideCurrency per call so historical transactions/receipts always render in their original currency.
  */
 export const useCurrency = () => {
-  const { currentStore, user } = useAuth();
+  const { currentStore, user, activeBusiness } = useAuth();
+  const pricingCurrency = usePricingStore((s) => s.settings?.currency);
 
   const currency =
+    pricingCurrency ||
+    activeBusiness?.currency ||
     currentStore?.currency ||
     user?.currentStoreId?.currency ||
     user?.storeId?.currency ||
     'NGN';
 
-  const formatter = useMemo(
-    () =>
-      new Intl.NumberFormat(currency === 'NGN' ? 'en-NG' : 'en-US', {
+  const makeFormatter = useCallback((curr) => {
+    const code = String(curr || 'NGN').toUpperCase();
+    try {
+      return new Intl.NumberFormat(code === 'NGN' ? 'en-NG' : 'en-US', {
         style: 'currency',
-        currency,
+        currency: code,
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
-      }),
-    [currency],
-  );
-
-  const format = (amount) => {
-    if (amount === undefined || amount === null || Number.isNaN(Number(amount))) {
-      return formatter.format(0);
+      });
+    } catch {
+      return {
+        format: (n) => `${code} ${Number(n || 0).toFixed(2)}`,
+      };
     }
-    return formatter.format(Number(amount));
-  };
+  }, []);
+
+  const formatter = useMemo(() => makeFormatter(currency), [currency, makeFormatter]);
+
+  const format = useCallback(
+    (amount, overrideCurrency = null) => {
+      const val = amount === undefined || amount === null || Number.isNaN(Number(amount)) ? 0 : Number(amount);
+      if (overrideCurrency && String(overrideCurrency).toUpperCase() !== String(currency).toUpperCase()) {
+        return makeFormatter(overrideCurrency).format(val);
+      }
+      return formatter.format(val);
+    },
+    [formatter, currency, makeFormatter],
+  );
 
   return { format, currency, formatter };
 };

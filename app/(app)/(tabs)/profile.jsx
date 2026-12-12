@@ -196,6 +196,24 @@ export default function ProfileScreen() {
           />
           <MenuItem
             icon={Settings}
+            label="Customers"
+            subtitle="Manage customers & pricing groups"
+            onPress={() => router.push('/(app)/(stacks)/customers')}
+          />
+          <MenuItem
+            icon={Settings}
+            label="Pricing Engine & Approvals"
+            subtitle="Price lists, negotiation limits & approvals"
+            onPress={() => router.push('/(app)/(stacks)/pricing')}
+          />
+          <MenuItem
+            icon={Settings}
+            label="Notification Preferences"
+            subtitle="Email, in-app & marketing preferences"
+            onPress={() => router.push('/(app)/(stacks)/notifications/preferences')}
+          />
+          <MenuItem
+            icon={Settings}
             label="Product Fields"
             onPress={() => router.push('/(app)/(stacks)/product-fields')}
           />

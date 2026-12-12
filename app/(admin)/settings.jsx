@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import StorlerLoader from '../../components/ui/StorlerLoader';
 import {
   View,
   Text,
@@ -146,7 +147,7 @@ export default function SystemSettings() {
     return (
       <Screen header={<ScreenHeader title="Business Settings" showBack />}>
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.primary} />
+          <StorlerLoader />
         </View>
       </Screen>
     );
