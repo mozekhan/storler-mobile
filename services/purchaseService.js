@@ -39,19 +39,29 @@ class PurchaseService {
    * plans come from our /subscriptions/plans endpoint.
    */
   async getAvailableProducts(appUserId) {
-    await ensureInitialized(appUserId);
+    // Always fetch backend plans independently so the plans screen never blanks out
+    // when RevenueCat keys are missing or store billing is temporarily unavailable.
+    const plansPromise = api
+      .get('/subscriptions/plans')
+      .then((res) => (Array.isArray(res.data?.data) ? res.data.data : []))
+      .catch(() => []);
 
-    const [offerings, plansRes] = await Promise.all([
-      Purchases.getOfferings(),
-      api.get('/subscriptions/plans'),
-    ]);
-
-    const current = offerings.current;
-    if (!current) {
-      return { products: [], plans: plansRes.data.data };
+    let offerings = null;
+    try {
+      await ensureInitialized(appUserId);
+      offerings = await Purchases.getOfferings();
+    } catch (rcErr) {
+      if (__DEV__) {
+        console.warn('[PurchaseService] Store offerings unavailable:', rcErr?.message);
+      }
     }
 
-    // Map RevenueCat packages to our plans by product ID
+    const plans = await plansPromise;
+    const current = offerings?.current;
+    if (!current) {
+      return { products: {}, plans, packages: [] };
+    }
+
     const productMap = {};
     for (const pkg of current.availablePackages || []) {
       productMap[pkg.product.identifier] = {
@@ -66,7 +76,7 @@ class PurchaseService {
 
     return {
       products: productMap,
-      plans: plansRes.data.data,
+      plans,
       packages: current.availablePackages || [],
     };
   }
@@ -103,12 +113,13 @@ class PurchaseService {
         customerInfo,
       };
     } catch (error) {
-      if (error.userCancelled) {
+      if (error?.userCancelled) {
         return { success: false, cancelled: true };
       }
       return {
         success: false,
-        error: error.message || 'Purchase failed',
+        error:
+          'We couldn’t confirm your payment. Your subscription has not been changed yet — you can safely try again.',
       };
     }
   }
@@ -126,7 +137,10 @@ class PurchaseService {
 
       return { success: true, customerInfo };
     } catch (error) {
-      return { success: false, error: error.message };
+      return {
+        success: false,
+        error: 'We couldn’t restore your purchases right now. Please try again shortly.',
+      };
     }
   }
 

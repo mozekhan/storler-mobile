@@ -6,6 +6,8 @@ import {
 import { useRouter } from 'expo-router';
 import { Store } from 'lucide-react-native';
 import api from '../../../services/api';
+import { UsageLimitIndicator } from '../../../components/subscription';
+import { getUserFriendlyErrorMessage, isUpgradeHandled } from '../../../utils/errorNormalizer';
 import {
   colors, spacing, typography,
 } from '../../../constants/tokens';
@@ -62,7 +64,9 @@ export default function NewStoreScreen() {
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (err) {
-      Alert.alert('Error', err.response?.data?.message || 'Failed to create store');
+      if (!isUpgradeHandled(err)) {
+        Alert.alert('Unable to Create Store', getUserFriendlyErrorMessage(err, 'Could not create store. Please try again.'));
+      }
     } finally {
       setSaving(false);
     }
@@ -74,6 +78,7 @@ export default function NewStoreScreen() {
       keyboardAvoiding
     >
       <ScrollView contentContainerStyle={styles.content}>
+        <UsageLimitIndicator limitKey="stores" label="Stores" returnTo="/(admin)/stores/new" />
         <Text style={styles.sectionTitle}>Basic info</Text>
 
         <Input

@@ -12,6 +12,10 @@ class SubscriptionService {
     return response.data.data;
   }
 
+  async getPlans() {
+    return this.getAvailablePlans();
+  }
+
   async getUsage() {
     const response = await api.get('/subscriptions/usage');
     return response.data.data;

@@ -13,6 +13,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Download, TrendingUp, TrendingDown, Minus, AlertCircle } from 'lucide-react-native';
 import { colors, spacing, typography, radius, shadows } from '../../../../constants/tokens';
 import reportService from '../../../../services/reportService';
+import { normalizeError, isUpgradeHandled } from '../../../../utils/errorNormalizer';
+import { LockedFeatureCard } from '../../../../components/subscription';
+import { FriendlyErrorState, PermissionDeniedState } from '../../../../components/ui/ErrorStates';
 import useCurrency from '../../../../hooks/useCurrency';
 import Screen from '../../../../components/ui/Screen';
 import ScreenHeader from '../../../../components/ui/ScreenHeader';
@@ -58,13 +61,13 @@ export default function BiDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [error, setError] = useState('');
+  const [errorInfo, setErrorInfo] = useState(null);
 
   const load = useCallback(
     async (isRefresh = false) => {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
-      setError('');
+      setErrorInfo(null);
       try {
         const res = await reportService.getBiModule(String(endpoint), {
           period,
@@ -72,12 +75,7 @@ export default function BiDetailScreen() {
         });
         setData(res);
       } catch (err) {
-        const status = err?.response?.status;
-        if (status === 403) {
-          setError('You do not have permission to view this report.');
-        } else {
-          setError(err?.response?.data?.message || err?.message || 'Failed to load report');
-        }
+        setErrorInfo(normalizeError(err, 'Unable to load this report right now.'));
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -96,7 +94,10 @@ export default function BiDetailScreen() {
       const exportType = EXPORT_MAP[String(endpoint)] || 'overview';
       await reportService.exportAndShareBi(exportType, fmt, { period });
     } catch (err) {
-      Alert.alert('Export Failed', err?.message || 'Could not export report');
+      if (!isUpgradeHandled(err)) {
+        const norm = normalizeError(err, 'Could not export this report. Please try again.');
+        Alert.alert(norm.title, norm.userMessage);
+      }
     } finally {
       setExporting(false);
     }
@@ -188,7 +189,7 @@ export default function BiDetailScreen() {
       }
     >
       <FlatList
-        data={loading || error ? [] : listItems}
+        data={loading || errorInfo ? [] : listItems}
         keyExtractor={(item, idx) => String(item.key || item._id || item.productId || item.storeId || idx)}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}
@@ -234,7 +235,7 @@ export default function BiDetailScreen() {
               </View>
             )}
 
-            {!loading && !error && summaryPairs.length > 0 && (
+            {!loading && !errorInfo && summaryPairs.length > 0 && (
               <View style={styles.summaryGrid}>
                 {summaryPairs.map(([k, v]) => (
                   <View key={k} style={styles.summaryCard}>
@@ -255,13 +256,25 @@ export default function BiDetailScreen() {
               </View>
             )}
 
-            {!loading && Boolean(error) && (
-              <EmptyState
-                icon={<AlertCircle size={36} color={colors.error} />}
-                title="Unable to load report"
-                description={error}
-                action={<Button title="Retry" variant="primary" onPress={() => load(false)} />}
-              />
+            {!loading && Boolean(errorInfo) && (
+              errorInfo.category === 'SUBSCRIPTION' ? (
+                <LockedFeatureCard
+                  featureKey="advancedReports"
+                  title="Advanced Business Reports"
+                  description={errorInfo.userMessage}
+                  requiredPlan={errorInfo.upgradeMeta?.requiredPlan || 'PRO'}
+                />
+              ) : errorInfo.category === 'AUTHORIZATION' ? (
+                <PermissionDeniedState message={errorInfo.userMessage} />
+              ) : (
+                <FriendlyErrorState
+                  variant={errorInfo.category === 'NETWORK' ? 'network' : 'error'}
+                  title={errorInfo.title}
+                  message={errorInfo.userMessage}
+                  requestId={errorInfo.requestId}
+                  onRetry={() => load(false)}
+                />
+              )
             )}
           </View>
         }
@@ -385,7 +398,7 @@ export default function BiDetailScreen() {
           );
         }}
         ListEmptyComponent={
-          !loading && !error && summaryPairs.length === 0 ? (
+          !loading && !errorInfo && summaryPairs.length === 0 ? (
             <EmptyState
               title="No data for this period"
               description="Try selecting a wider date range or another store."

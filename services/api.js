@@ -13,7 +13,7 @@ const resolveApiUrl = () => {
     const devUrl = process.env.EXPO_PUBLIC_API_URL_DEV;
     if (devUrl) return devUrl;
     // Default dev fallback — physical device needs the LAN IP
-    return 'http://10.79.48.73:5000/api';
+    return 'http://10.121.20.73:5000/api';
   }
 
   // Production fallback (used only if EXPO_PUBLIC_API_URL is not set)
@@ -216,6 +216,44 @@ api.interceptors.response.use(
         return Promise.reject(refreshError);
       }
     }
+
+    // Trigger unified UpgradeModal on any subscription/plan entitlement 402/403 block
+    const status = error.response?.status;
+    const errData = error.response?.data || {};
+    const errCode = String(errData.code || errData.error || '').toUpperCase();
+    const UPGRADE_CODES = [
+      'FEATURE_NOT_INCLUDED',
+      'FEATURE_NOT_AVAILABLE',
+      'LIMIT_EXCEEDED',
+      'SUBSCRIPTION_EXPIRED',
+      'SUBSCRIPTION_INACTIVE',
+      'NO_SUBSCRIPTION',
+      'PLAN_UPGRADE_REQUIRED',
+      'QUOTA_EXCEEDED',
+    ];
+    if (
+      (status === 402 || status === 403) &&
+      (UPGRADE_CODES.includes(errCode) || errData.category === 'SUBSCRIPTION')
+    ) {
+      try {
+        const useUpgradePromptStore = require('../stores/upgradePromptStore').default;
+        const details = errData.details || {};
+        useUpgradePromptStore.getState().showUpgrade({
+          code: errCode || 'PLAN_UPGRADE_REQUIRED',
+          message: errData.message,
+          feature: details.featureKey || errData.feature || details.feature || null,
+          featureLabel: details.featureLabel || null,
+          limitKey: details.limitKey || null,
+          requiredPlan: details.requiredPlan || errData.requiredPlan || null,
+          currentPlan: details.currentPlan || errData.currentPlan || null,
+          limit: details.limit ?? errData.limit ?? null,
+          current: details.currentUsage ?? details.current ?? errData.current ?? null,
+        });
+        // Mark error so calling screens don't fire a redundant Alert.alert behind the modal
+        error.handledByUpgradeModal = true;
+      } catch (_) {}
+    }
+
     return Promise.reject(error);
   }
 );

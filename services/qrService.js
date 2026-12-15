@@ -49,42 +49,6 @@ class QRService {
   }
 
   /**
-   * Generate QR data - matches backend format
-   * The backend handles encryption and validation
-   */
-  async generateQR(data) {
-    try {
-      const key = await this.getSecretKey();
-      
-      const payload = {
-        version: '1.0',
-        type: data.type, // SALES, PAYMENT, RELEASE, INVOICE
-        transactionId: data.transactionId,
-        storeId: data.storeId,
-        timestamp: Date.now(),
-        expiresAt: Date.now() + 24 * 60 * 60 * 1000,
-      };
-
-      // Generate checksum
-      const checksumData = `${data.type}:${data.transactionId}:${data.storeId}:${key}`;
-      const checksum = await Crypto.digestStringAsync(
-        Crypto.CryptoDigestAlgorithm.SHA256,
-        checksumData
-      );
-      payload.checksum = checksum;
-
-      const jsonString = JSON.stringify(payload);
-      
-      // Return the payload directly - backend will encrypt
-      // We just need to pass the data to the backend
-      return jsonString;
-    } catch (error) {
-      console.error('QR generation error:', error);
-      throw error;
-    }
-  }
-
-  /**
    * Validate QR - delegates to backend
    * Frontend only passes the QR data to backend
    */

@@ -21,6 +21,8 @@ import {
 import StudioAndDocumentsService from '../services/studioAndDocumentsService';
 import useSubscription from '../hooks/useSubscription';
 import { colors, spacing, typography, radius } from '../constants/tokens';
+import { getUserFriendlyErrorMessage, isUpgradeHandled } from '../utils/errorNormalizer';
+import { PremiumFeatureBadge } from './subscription';
 
 const STYLES_LIST = [
   'AUTO STUDIO',
@@ -173,7 +175,9 @@ export default function ProductStudioSection({
         setNote(uploaded.aiIneligibleReason);
       }
     } catch (err) {
-      Alert.alert('Upload Failed', err.response?.data?.message || err.message || 'Could not upload image');
+      if (!isUpgradeHandled(err)) {
+        Alert.alert('Upload Failed', getUserFriendlyErrorMessage(err, 'Could not upload image. Please try again.'));
+      }
     } finally {
       setUploading(false);
     }
@@ -181,7 +185,16 @@ export default function ProductStudioSection({
 
   const handleRegenerate = async () => {
     if (!hasStudioFeature) {
-      Alert.alert('Upgrade Plan', 'AI Product Studio is available on PRO and ENTERPRISE plans.');
+      const useUpgradePromptStore = require('../stores/upgradePromptStore').default;
+      useUpgradePromptStore.getState().showUpgrade({
+        code: 'FEATURE_NOT_INCLUDED',
+        title: 'Unlock AI Product Studio',
+        message:
+          'Transform ordinary product photos into studio-grade marketing visuals with AI Product Studio on the PRO plan.',
+        feature: 'aiProductStudio',
+        featureLabel: 'AI Product Studio',
+        requiredPlan: 'PRO',
+      });
       return;
     }
     try {
@@ -367,10 +380,11 @@ export default function ProductStudioSection({
                 <Text style={styles.reviewBtnText}>Restore Original</Text>
               </TouchableOpacity>
             )}
-            {originalUrl && hasStudioFeature && (
+            {originalUrl && (
               <TouchableOpacity style={styles.reviewBtn} onPress={handleRegenerate} disabled={isProcessing}>
                 <RefreshCw size={14} color={colors.primary} />
                 <Text style={[styles.reviewBtnText, { color: colors.primary }]}>Regenerate</Text>
+                {!hasStudioFeature && <PremiumFeatureBadge plan="PRO" locked />}
               </TouchableOpacity>
             )}
             <TouchableOpacity style={styles.reviewBtn} onPress={handleDelete}>

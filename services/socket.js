@@ -14,7 +14,7 @@ const getSocketBaseURL = () => {
   // falling back to the same hardcoded host for now.
   const apiBase =
     process.env.EXPO_PUBLIC_API_URL ||
-    'https://store-management-server-j1us.onrender.com/api';
+    'https://storler-server.onrender.com/api';
 
   return apiBase.replace(/\/api\/?$/, '');
 };

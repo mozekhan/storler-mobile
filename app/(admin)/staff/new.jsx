@@ -7,6 +7,8 @@ import { useRouter } from 'expo-router';
 import { UserPlus } from 'lucide-react-native';
 import { useAuth } from '../../../hooks/useAuth';
 import api from '../../../services/api';
+import { UsageLimitIndicator } from '../../../components/subscription';
+import { getUserFriendlyErrorMessage, isUpgradeHandled } from '../../../utils/errorNormalizer';
 import {
   colors, spacing, typography, radius,
 } from '../../../constants/tokens';
@@ -44,7 +46,7 @@ export default function NewStaffScreen() {
   });
 
   const availableRoles = ALL_ROLES.filter((r) => {
-    if (me?.role === 'SUPER_ADMIN') return true;
+    if (me?.role === 'SUPER_ADMIN' || me?.role === 'BUSINESS_OWNER') return true;
     if (me?.role === 'ADMIN') return !SUPER_ADMIN_ONLY_ROLES.includes(r.value);
     // Managers can only create staff in their own domain
     if (me?.role === 'SALES_MANAGER') return ['SALES_ATTENDANT'].includes(r.value);
@@ -93,7 +95,9 @@ export default function NewStaffScreen() {
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (err) {
-      Alert.alert('Error', err.response?.data?.message || 'Failed to create staff');
+      if (!isUpgradeHandled(err)) {
+        Alert.alert('Unable to Add Staff', getUserFriendlyErrorMessage(err, 'Could not add staff member. Please try again.'));
+      }
     } finally {
       setSaving(false);
     }
@@ -105,6 +109,7 @@ export default function NewStaffScreen() {
       keyboardAvoiding
     >
       <ScrollView contentContainerStyle={styles.content}>
+        <UsageLimitIndicator limitKey="staff" label="Staff Members" returnTo="/(admin)/staff/new" />
         <Text style={styles.sectionTitle}>Basic info</Text>
 
         <View style={styles.row}>

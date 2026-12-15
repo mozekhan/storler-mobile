@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -7,6 +8,9 @@ import { Buffer } from 'buffer';
 
 import { ThemeProvider } from '../context/ThemeContext';
 import useAuthStore from '../stores/authStore';
+import StorlerLogo from '../components/ui/StorlerLogo';
+import UpgradeModal from '../components/ui/UpgradeModal';
+import ToastHost from '../components/ui/ToastHost';
 import {
   registerForPushNotifications,
   resolveNotificationRoute,
@@ -14,28 +18,96 @@ import {
 
 global.Buffer = global.Buffer || Buffer;
 
+/**
+ * Global Expo Router ErrorBoundary — prevents uncaught render errors from hard-crashing to OS home.
+ */
+export function ErrorBoundary({ error, retry }) {
+  return (
+    <View style={ebStyles.root}>
+      <StatusBar style="light" />
+      <StorlerLogo variant="icon" size={64} theme="dark" />
+      <Text style={ebStyles.title}>Something went wrong</Text>
+      <Text style={ebStyles.body}>
+        {__DEV__ && error?.message
+          ? error.message
+          : 'An unexpected error occurred. Tap below to reload your workspace safely.'}
+      </Text>
+      <TouchableOpacity style={ebStyles.btn} onPress={retry} accessibilityRole="button">
+        <Text style={ebStyles.btnText}>Reload App</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+const ebStyles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: '#0F172A',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 28,
+    gap: 12,
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    marginTop: 8,
+  },
+  body: {
+    fontSize: 13.5,
+    color: '#CBD5E1',
+    textAlign: 'center',
+    lineHeight: 20,
+    maxWidth: 320,
+  },
+  btn: {
+    marginTop: 12,
+    backgroundColor: '#10B981',
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  btnText: {
+    color: '#0F172A',
+    fontWeight: '800',
+    fontSize: 14,
+  },
+});
+
 export default function RootLayout() {
   const router = useRouter();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const pendingNotificationRouteRef = useRef(null);
 
   useEffect(() => {
     useAuthStore.getState().initialize();
   }, []);
 
-  // Register device push token whenever authenticated session is ready
+  // Register device push token & flush any cold-start notification route once authenticated
   useEffect(() => {
     if (isAuthenticated) {
       registerForPushNotifications().catch(() => {});
+      if (pendingNotificationRouteRef.current) {
+        const target = pendingNotificationRouteRef.current;
+        pendingNotificationRouteRef.current = null;
+        setTimeout(() => {
+          router.push(target);
+        }, 250);
+      }
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, router]);
 
   // Listen for notification taps (background & cold start) and deep-link safely
   useEffect(() => {
     const responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
       const data = response?.notification?.request?.content?.data || {};
       const target = resolveNotificationRoute(data);
-      if (target && useAuthStore.getState().isAuthenticated) {
+      if (!target) return;
+      if (useAuthStore.getState().isAuthenticated) {
         router.push(target);
+      } else {
+        pendingNotificationRouteRef.current = target;
       }
     });
 
@@ -44,8 +116,12 @@ export default function RootLayout() {
         if (!lastResponse) return;
         const data = lastResponse?.notification?.request?.content?.data || {};
         const target = resolveNotificationRoute(data);
-        if (target && useAuthStore.getState().isAuthenticated) {
+        if (!target) return;
+        if (useAuthStore.getState().isAuthenticated) {
           router.push(target);
+        } else {
+          // Queue until authStore.initialize() resolves isAuthenticated
+          pendingNotificationRouteRef.current = target;
         }
       })
       .catch(() => {});
@@ -58,16 +134,16 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        {/* <AuthProvider> */}
-          <StatusBar style="auto" />
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="index" />
-            <Stack.Screen name="(auth)" />
-            <Stack.Screen name="(onboarding)" />
-            <Stack.Screen name="(app)" />
-            <Stack.Screen name="(admin)" />
-          </Stack>
-        {/* </AuthProvider> */}
+        <StatusBar style="auto" />
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="(auth)" />
+          <Stack.Screen name="(onboarding)" />
+          <Stack.Screen name="(app)" />
+          <Stack.Screen name="(admin)" />
+        </Stack>
+        <UpgradeModal />
+        <ToastHost />
       </ThemeProvider>
     </SafeAreaProvider>
   );

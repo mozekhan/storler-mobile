@@ -168,6 +168,16 @@ const authStore = (set, get) => ({
       }
     } finally {
       clearSessionCache();
+      try {
+        const useSubscriptionStore = require("./subscriptionStore").default;
+        useSubscriptionStore.getState().reset();
+      } catch (_) {}
+      try {
+        const purchaseService = require("../services/purchaseService").default;
+        if (typeof purchaseService?.logout === "function") {
+          await purchaseService.logout().catch(() => {});
+        }
+      } catch (_) {}
       await AsyncStorage.multiRemove([
         "accessToken",
         "refreshToken",

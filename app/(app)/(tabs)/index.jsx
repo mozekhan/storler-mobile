@@ -29,6 +29,8 @@ import { useAuth } from '../../../hooks/useAuth';
 import { useRole } from '../../../hooks/useRole';
 import { useBusiness } from '../../../hooks/useBusiness';
 import { useSubscription } from '../../../hooks/useSubscription';
+import { PlanRequiredBanner } from '../../../components/subscription';
+import { getUserFriendlyErrorMessage } from '../../../utils/errorNormalizer';
 import { useCurrency } from '../../../hooks/useCurrency';
 import StoreService from '../../../services/storeService';
 import InventoryService from '../../../services/inventoryService';
@@ -95,7 +97,7 @@ export default function HomeScreen() {
       });
       setRecentTransactions(txList);
     } catch (err) {
-      setError(err.message || 'Failed to load dashboard');
+      setError(getUserFriendlyErrorMessage(err, 'Unable to load dashboard right now. Pull down to retry.'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -227,6 +229,8 @@ export default function HomeScreen() {
           </View>
         </View>
       </View>
+
+      <PlanRequiredBanner style={{ marginHorizontal: spacing[4], marginTop: spacing[3] }} />
 
       {/* Upgrade Banner for Free Plan */}
       {plan?.code === 'FREE' && (

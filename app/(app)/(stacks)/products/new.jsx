@@ -17,6 +17,8 @@ import ScreenHeader from '../../../../components/ui/ScreenHeader';
 import Button from '../../../../components/ui/Button';
 import Input from '../../../../components/ui/Input';
 import ProductStudioSection from '../../../../components/ProductStudioSection';
+import { UsageLimitIndicator } from '../../../../components/subscription';
+import { getUserFriendlyErrorMessage, isUpgradeHandled } from '../../../../utils/errorNormalizer';
 import api from '../../../../services/api';
 
 export default function NewProductScreen() {
@@ -91,7 +93,9 @@ export default function NewProductScreen() {
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (err) {
-      Alert.alert('Error', err.response?.data?.message || 'Failed to create product');
+      if (!isUpgradeHandled(err)) {
+        Alert.alert('Unable to Create Product', getUserFriendlyErrorMessage(err, 'Could not create product. Please check your details and try again.'));
+      }
     } finally {
       setSaving(false);
     }
@@ -105,6 +109,7 @@ export default function NewProductScreen() {
       keyboardAvoiding
     >
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <UsageLimitIndicator limitKey="products" label="Products" returnTo="/(app)/(stacks)/products/new" />
         <ProductStudioSection
           productName={form.name || ''}
           category={form.category || ''}

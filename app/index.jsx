@@ -128,12 +128,17 @@ export default function Index() {
       return;
     }
 
-    // ── 3. Completed onboarding: fast-path to the app ──────────
-    // `onboardingStep` comes from the JWT decoded in useAuth and is
-    // available immediately from AsyncStorage — no extra API call.
-    // Trusting it here avoids a startup race where a slow/failing
-    // businesses API call would otherwise bounce the user to onboarding.
-    if (user.onboardingStep === 'completed') {
+    // ── 3. Completed onboarding OR already has business + store: fast-path to the app ──
+    const hasExistingStore = Boolean(
+      user.storeId ||
+        user.currentStoreId ||
+        (Array.isArray(user.assignedStores) && user.assignedStores.length > 0),
+    );
+    const hasExistingBusiness = Boolean(
+      user.currentBusinessId || (Array.isArray(businesses) && businesses.length > 0),
+    );
+
+    if (user.onboardingStep === 'completed' || (hasExistingBusiness && hasExistingStore)) {
       router.replace('/(app)/(tabs)');
       return;
     }

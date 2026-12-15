@@ -80,7 +80,7 @@ export default function BusinessDocumentsHub() {
             </View>
             <Text style={styles.upgradeBody}>
               {subError
-                ? (subError?.response?.data?.message || subError?.message || 'Could not load your active subscription. Tap Refresh to try again.')
+                ? (subError?.userMessage || 'Could not load your active subscription. Tap Refresh to try again.')
                 : `Product Catalogue Generator & Sales Quotation Management are included exclusively on the Storler Enterprise plan.${plan?.name ? ` Current plan: ${plan.name}.` : ''}`}
             </Text>
             <Button

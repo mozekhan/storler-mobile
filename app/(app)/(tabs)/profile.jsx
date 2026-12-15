@@ -35,13 +35,17 @@ import { colors, spacing, typography, radius } from '../../../constants/tokens';
 import Screen from '../../../components/ui/Screen';
 import Card from '../../../components/ui/Card';
 import Button from '../../../components/ui/Button';
+import { PremiumFeatureBadge } from '../../../components/subscription';
+import useUpgradePromptStore from '../../../stores/upgradePromptStore';
+import { getUserFriendlyErrorMessage } from '../../../utils/errorNormalizer';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const { user, logout, currentStore, accessibleStores, switchStore } = useAuth();
   const { isSuperAdmin, isAdmin, isFinanceRole, can } = useRole();
   const { businesses, activeBusiness, switchBusiness } = useBusiness();
-  const { plan } = useSubscription();
+  const { plan, hasFeature, getRequiredPlan } = useSubscription();
+  const showUpgrade = useUpgradePromptStore((s) => s.showUpgrade);
 
   const [showBizSwitcher, setShowBizSwitcher] = useState(false);
   const [showStoreSwitcher, setShowStoreSwitcher] = useState(false);
@@ -70,7 +74,7 @@ export default function ProfileScreen() {
       await switchBusiness(businessId);
       setShowBizSwitcher(false);
     } catch (err) {
-      Alert.alert('Error', err.message || 'Failed to switch business');
+      Alert.alert('Unable to Switch Business', getUserFriendlyErrorMessage(err, 'Could not switch business right now.'));
     } finally {
       setSwitching(null);
     }
@@ -191,7 +195,8 @@ export default function ProfileScreen() {
           <MenuItem
             icon={FileText}
             label="Business Documents"
-            subtitle="Catalogues & Quotations (Enterprise)"
+            subtitle="Catalogues & Quotations"
+            badge={!hasFeature('productCatalogue') ? <PremiumFeatureBadge plan={getRequiredPlan('productCatalogue')} locked /> : null}
             onPress={() => router.push('/(app)/(stacks)/documents')}
           />
           <MenuItem
@@ -204,7 +209,23 @@ export default function ProfileScreen() {
             icon={Settings}
             label="Pricing Engine & Approvals"
             subtitle="Price lists, negotiation limits & approvals"
-            onPress={() => router.push('/(app)/(stacks)/pricing')}
+            badge={!hasFeature('customPricing') ? <PremiumFeatureBadge plan={getRequiredPlan('customPricing')} locked /> : null}
+            onPress={() => {
+              if (!hasFeature('customPricing')) {
+                showUpgrade({
+                  code: 'FEATURE_NOT_INCLUDED',
+                  title: 'Unlock Universal Pricing Engine',
+                  message: 'Configure retail/wholesale price lists, quantity tiers, negotiation limits, and customer contracts.',
+                  feature: 'customPricing',
+                  featureLabel: 'Universal Pricing Engine',
+                  requiredPlan: getRequiredPlan('customPricing'),
+                  currentPlan: plan?.code,
+                  returnTo: '/(app)/(stacks)/pricing',
+                });
+                return;
+              }
+              router.push('/(app)/(stacks)/pricing');
+            }}
           />
           <MenuItem
             icon={Settings}
@@ -215,7 +236,23 @@ export default function ProfileScreen() {
           <MenuItem
             icon={Settings}
             label="Product Fields"
-            onPress={() => router.push('/(app)/(stacks)/product-fields')}
+            badge={!hasFeature('customProductFields') ? <PremiumFeatureBadge plan={getRequiredPlan('customProductFields')} locked /> : null}
+            onPress={() => {
+              if (!hasFeature('customProductFields')) {
+                showUpgrade({
+                  code: 'FEATURE_NOT_INCLUDED',
+                  title: 'Unlock Custom Product Fields',
+                  message: 'Add custom product attributes like batch numbers, expiry dates, sizes, or serial numbers.',
+                  feature: 'customProductFields',
+                  featureLabel: 'Custom Product Fields',
+                  requiredPlan: getRequiredPlan('customProductFields'),
+                  currentPlan: plan?.code,
+                  returnTo: '/(app)/(stacks)/product-fields',
+                });
+                return;
+              }
+              router.push('/(app)/(stacks)/product-fields');
+            }}
           />
           <MenuItem
             icon={Bell}
@@ -329,7 +366,7 @@ export default function ProfileScreen() {
   );
 }
 
-function MenuItem({ icon: Icon, label, subtitle, onPress, last }) {
+function MenuItem({ icon: Icon, label, subtitle, badge, onPress, last }) {
   return (
     <TouchableOpacity
       style={[styles.menuItem, last && { borderBottomWidth: 0 }]}
@@ -340,7 +377,10 @@ function MenuItem({ icon: Icon, label, subtitle, onPress, last }) {
         <Icon size={18} color={colors.gray[600]} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={styles.menuLabel}>{label}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text style={styles.menuLabel}>{label}</Text>
+          {badge}
+        </View>
         {subtitle && <Text style={styles.menuSubtitle}>{subtitle}</Text>}
       </View>
       <ChevronRight size={18} color={colors.gray[400]} />

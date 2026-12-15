@@ -1,142 +1,71 @@
 // hooks/useSubscription.js
-import { useState, useEffect, useCallback } from 'react';
-import SubscriptionService from '../services/subscriptionService';
+// Thin React hook backed by the global Zustand subscriptionStore so all mounted screens
+// stay in sync immediately after plan upgrades or business switches.
+
+import { useEffect, useCallback } from 'react';
 import useAuthStore from '../stores/authStore';
-
-const FEATURE_ALIASES = {
-  enterprise_dashboard: 'enterpriseDashboard',
-  advanced_reports: 'advancedReports',
-  warehouse_management: 'warehouseManagement',
-  multi_store: 'multiStore',
-  custom_product_fields: 'customProductFields',
-  custom_pricing: 'customPricing',
-  api_access: 'apiAccess',
-  ai_product_studio: 'aiProductStudio',
-  product_catalogue: 'productCatalogue',
-  catalogue_pdf_export: 'cataloguePdfExport',
-  quotation_management: 'quotationManagement',
-  quotation_pdf_export: 'quotationPdfExport',
-  custom_document_templates: 'customDocumentTemplates',
-};
-
-const ENTERPRISE_DEFAULT_FEATURES = new Set([
-  'enterpriseDashboard',
-  'productCatalogue',
-  'cataloguePdfExport',
-  'quotationManagement',
-  'quotationPdfExport',
-  'customDocumentTemplates',
-  'aiProductStudio',
-  'warehouseManagement',
-  'multiStore',
-  'advancedReports',
-  'customProductFields',
-  'customPricing',
-  'apiAccess',
-]);
+import useSubscriptionStore from '../stores/subscriptionStore';
 
 export const useSubscription = () => {
-  const activeBusinessId = useAuthStore((s) => s.activeBusiness?._id || s.user?.currentBusinessId || null);
+  const activeBusinessId = useAuthStore(
+    (s) => s.activeBusiness?._id || s.user?.currentBusinessId || null,
+  );
   const storeVersion = useAuthStore((s) => s.storeVersion);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [data, setData] = useState(null);
+  const data = useSubscriptionStore((s) => s.data);
+  const plans = useSubscriptionStore((s) => s.plans);
+  const catalog = useSubscriptionStore((s) => s.catalog);
+  const loading = useSubscriptionStore((s) => s.loading);
+  const error = useSubscriptionStore((s) => s.error);
+  const fetchCurrent = useSubscriptionStore((s) => s.fetchCurrent);
+  const fetchPlans = useSubscriptionStore((s) => s.fetchPlans);
+  const reset = useSubscriptionStore((s) => s.reset);
+  const hasFeature = useSubscriptionStore((s) => s.hasFeature);
+  const getLimit = useSubscriptionStore((s) => s.getLimit);
+  const getUsage = useSubscriptionStore((s) => s.getUsage);
+  const getUsageInfo = useSubscriptionStore((s) => s.getUsageInfo);
+  const canAdd = useSubscriptionStore((s) => s.canAdd);
+  const getRequiredPlan = useSubscriptionStore((s) => s.getRequiredPlan);
+  const getPlanByCode = useSubscriptionStore((s) => s.getPlanByCode);
 
-  const fetch = useCallback(async () => {
-    if (!isAuthenticated) {
-      setData(null);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await SubscriptionService.getCurrent();
-      setData(result);
-    } catch (err) {
-      setError(err);
-    } finally {
-      setLoading(false);
-    }
-  }, [isAuthenticated, activeBusinessId, storeVersion]);
+  const cacheKey = isAuthenticated ? `${activeBusinessId || 'default'}:${storeVersion}` : null;
 
   useEffect(() => {
-    fetch();
-  }, [fetch]);
+    if (!isAuthenticated) {
+      reset();
+      return;
+    }
+    fetchCurrent({ cacheKey });
+    if (plans.length === 0) {
+      fetchPlans();
+    }
+  }, [isAuthenticated, cacheKey, fetchCurrent, fetchPlans, reset, plans.length]);
 
-  const hasFeature = useCallback(
-    (key) => {
-      const subscription = data?.subscription;
-      const plan = data?.plan;
-      if (!subscription || !plan) return false;
-      if (!['ACTIVE', 'TRIAL', 'PAST_DUE'].includes(subscription.status)) return false;
-
-      const canonical = FEATURE_ALIASES[key] || key;
-      if (plan.features?.[canonical] === true || plan.features?.[key] === true) {
-        return true;
-      }
-
-      const normCode = String(plan.code || subscription.planCode || '').trim().toUpperCase();
-      if (normCode === 'ENTERPRISE' || normCode.startsWith('ENTERPRISE')) {
-        if (ENTERPRISE_DEFAULT_FEATURES.has(canonical) && plan.features?.[canonical] !== false) {
-          return true;
-        }
-      } else if (normCode === 'PRO' || normCode.startsWith('PRO')) {
-        if (canonical === 'aiProductStudio' && plan.features?.[canonical] !== false) {
-          return true;
-        }
-      }
-      return false;
-    },
-    [data],
-  );
-
-  const getLimit = useCallback(
-    (key) => {
-      const plan = data?.plan;
-      const normCode = String(plan?.code || data?.subscription?.planCode || '').trim().toUpperCase();
-      const raw = plan?.limits?.[key];
-      if (typeof raw === 'number') {
-        if ((normCode === 'ENTERPRISE' || normCode.startsWith('ENTERPRISE')) && ['cataloguesPerMonth', 'quotationsPerMonth'].includes(key) && raw === 0) {
-          return -1;
-        }
-        return raw;
-      }
-      if ((normCode === 'ENTERPRISE' || normCode.startsWith('ENTERPRISE')) && ['cataloguesPerMonth', 'quotationsPerMonth'].includes(key)) {
-        return -1;
-      }
-      return 0;
-    },
-    [data],
-  );
-
-  const getUsage = useCallback(
-    (key) => data?.usage?.[key] ?? 0,
-    [data],
-  );
-
-  const canAdd = useCallback(
-    (key) => {
-      const limit = getLimit(key);
-      if (limit === -1) return true;
-      return getUsage(key) < limit;
-    },
-    [getLimit, getUsage],
-  );
+  const refresh = useCallback(async () => {
+    if (!isAuthenticated) return null;
+    await fetchPlans({ force: false });
+    return fetchCurrent({ force: true, cacheKey });
+  }, [isAuthenticated, fetchCurrent, fetchPlans, cacheKey]);
 
   return {
-    subscription: data?.subscription,
-    plan: data?.plan,
-    usage: data?.usage,
+    subscription: data?.subscription || null,
+    plan: data?.plan || null,
+    usage: data?.usage || null,
+    usageDetails: data?.usageDetails || null,
+    featureRequirements: data?.featureRequirements || null,
+    catalog: catalog || data?.catalog || null,
+    plans,
     loading,
     error,
-    refresh: fetch,
+    refresh,
     hasFeature,
     getLimit,
     getUsage,
+    getUsageInfo,
     canAdd,
+    getRequiredPlan,
+    getPlanByCode,
   };
 };
 
