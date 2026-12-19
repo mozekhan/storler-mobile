@@ -32,6 +32,9 @@ import {
   Tags,
   Edit3,
   ShieldAlert,
+  Check,
+  Sparkles,
+  UserCheck,
 } from 'lucide-react-native';
 import { useAuth } from '../../../hooks/useAuth';
 import { useCurrency } from '../../../hooks/useCurrency';
@@ -555,28 +558,44 @@ export default function SalesScreen() {
       {/* Customer & Price List Selector Bar */}
       <View style={styles.pricingBar}>
         <TouchableOpacity
-          style={styles.pricingPill}
+          style={[
+            styles.pricingPill,
+            selectedCustomer && styles.pricingPillSelected,
+          ]}
           onPress={() => setShowCustomerModal(true)}
           activeOpacity={0.75}
         >
-          <Users size={14} color={colors.primary} />
-          <Text style={styles.pricingPillText} numberOfLines={1}>
-            {selectedCustomer ? selectedCustomer.name : 'Walk-in Customer'}
-          </Text>
+          <View style={[styles.pricingPillIcon, selectedCustomer && styles.pricingPillIconSelected]}>
+            <Users size={14} color={selectedCustomer ? '#FFFFFF' : colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.pricingPillMicro}>CUSTOMER</Text>
+            <Text style={styles.pricingPillText} numberOfLines={1}>
+              {selectedCustomer ? selectedCustomer.name : 'Walk-in Customer'}
+            </Text>
+          </View>
           <ChevronDown size={14} color={colors.gray[400]} />
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.pricingPill}
+          style={[
+            styles.pricingPill,
+            selectedPriceList && styles.pricingPillSelected,
+          ]}
           onPress={() => setShowPriceListModal(true)}
           activeOpacity={0.75}
         >
-          <Tags size={14} color={colors.primary} />
-          <Text style={styles.pricingPillText} numberOfLines={1}>
-            {selectedPriceList
-              ? selectedPriceList.name
-              : pricingEval?.summary?.priceListName || 'Default Price List'}
-          </Text>
+          <View style={[styles.pricingPillIcon, selectedPriceList && styles.pricingPillIconSelected]}>
+            <Tags size={14} color={selectedPriceList ? '#FFFFFF' : colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.pricingPillMicro}>PRICE LIST</Text>
+            <Text style={styles.pricingPillText} numberOfLines={1}>
+              {selectedPriceList
+                ? selectedPriceList.name
+                : pricingEval?.summary?.priceListName || 'Business Default'}
+            </Text>
+          </View>
           <ChevronDown size={14} color={colors.gray[400]} />
         </TouchableOpacity>
       </View>
@@ -976,52 +995,145 @@ export default function SalesScreen() {
         onRequestClose={() => setShowCustomerModal(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.sheet}>
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Select Customer</Text>
-              <TouchableOpacity onPress={() => setShowCustomerModal(false)}>
-                <X size={22} color={colors.gray[500]} />
+          <View style={styles.pickerSheet}>
+            <View style={styles.sheetHandle} />
+            <View style={styles.pickerHeader}>
+              <View>
+                <Text style={styles.sheetTitle}>Select Customer</Text>
+                <Text style={styles.pickerSubtitle}>
+                  {customers.length} saved customer{customers.length === 1 ? '' : 's'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.pickerCloseBtn}
+                onPress={() => setShowCustomerModal(false)}
+              >
+                <X size={18} color={colors.gray[600]} />
               </TouchableOpacity>
             </View>
-            <View style={styles.searchBox}>
+
+            <View style={styles.pickerSearchWrap}>
               <Search size={16} color={colors.gray[400]} />
               <TextInput
-                style={styles.searchInput}
-                placeholder="Search customer..."
+                style={styles.pickerSearchInput}
+                placeholder="Search by name, phone, or email..."
+                placeholderTextColor={colors.gray[400]}
                 value={customerSearch}
                 onChangeText={setCustomerSearch}
               />
+              {customerSearch.length > 0 && (
+                <TouchableOpacity onPress={() => setCustomerSearch('')}>
+                  <X size={15} color={colors.gray[400]} />
+                </TouchableOpacity>
+              )}
             </View>
-            <ScrollView style={{ maxHeight: 340 }}>
+
+            <ScrollView
+              style={styles.pickerScroll}
+              contentContainerStyle={{ paddingBottom: spacing[4], gap: 8 }}
+              showsVerticalScrollIndicator={false}
+            >
+              {/* Walk-in Customer Card */}
               <TouchableOpacity
-                style={styles.storeOption}
+                style={[
+                  styles.pickerOptionCard,
+                  !selectedCustomer && styles.pickerOptionCardActive,
+                ]}
+                activeOpacity={0.75}
                 onPress={() => {
                   setSelectedCustomer(null);
                   setShowCustomerModal(false);
                 }}
               >
-                <Text style={styles.storeOptionText}>Walk-in Customer (No Account)</Text>
+                <View style={[styles.pickerAvatar, !selectedCustomer && styles.pickerAvatarActive]}>
+                  <Users size={18} color={!selectedCustomer ? '#FFFFFF' : '#5B4FE9'} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.pickerOptionTitle}>Walk-in Customer</Text>
+                  <Text style={styles.pickerOptionMeta}>Standard retail sale · No customer account</Text>
+                </View>
+                {!selectedCustomer && (
+                  <View style={styles.pickerCheckCircle}>
+                    <Check size={13} color="#FFFFFF" strokeWidth={3} />
+                  </View>
+                )}
               </TouchableOpacity>
-              {customers
-                .filter((c) =>
-                  !customerSearch.trim() ||
-                  c.name?.toLowerCase().includes(customerSearch.toLowerCase()) ||
-                  c.phone?.includes(customerSearch),
-                )
-                .map((c) => (
-                  <TouchableOpacity
-                    key={c._id}
-                    style={styles.storeOption}
-                    onPress={() => {
-                      setSelectedCustomer(c);
-                      setShowCustomerModal(false);
-                    }}
-                  >
-                    <Text style={styles.storeOptionText}>
-                      {c.name} {c.phone ? `(${c.phone})` : ''}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+
+              {(() => {
+                const q = customerSearch.trim().toLowerCase();
+                const filtered = customers.filter(
+                  (c) =>
+                    !q ||
+                    c.name?.toLowerCase().includes(q) ||
+                    c.phone?.toLowerCase().includes(q) ||
+                    c.email?.toLowerCase().includes(q),
+                );
+                if (filtered.length === 0) {
+                  return (
+                    <View style={styles.pickerEmpty}>
+                      <Text style={styles.pickerEmptyText}>
+                        No customers match "{customerSearch}"
+                      </Text>
+                    </View>
+                  );
+                }
+                return filtered.map((c) => {
+                  const isSelected = selectedCustomer?._id === c._id;
+                  const initials = String(c.name || '?')
+                    .split(' ')
+                    .map((w) => w[0])
+                    .join('')
+                    .slice(0, 2)
+                    .toUpperCase();
+                  return (
+                    <TouchableOpacity
+                      key={c._id}
+                      style={[
+                        styles.pickerOptionCard,
+                        isSelected && styles.pickerOptionCardActive,
+                      ]}
+                      activeOpacity={0.75}
+                      onPress={() => {
+                        setSelectedCustomer(c);
+                        setShowCustomerModal(false);
+                      }}
+                    >
+                      <View style={[styles.pickerAvatar, isSelected && styles.pickerAvatarActive]}>
+                        <Text
+                          style={[
+                            styles.pickerAvatarText,
+                            isSelected && { color: '#FFFFFF' },
+                          ]}
+                        >
+                          {initials}
+                        </Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <View style={styles.pickerTitleRow}>
+                          <Text style={styles.pickerOptionTitle} numberOfLines={1}>
+                            {c.name}
+                          </Text>
+                          {c.customerGroupId?.name ? (
+                            <View style={styles.pickerTagPill}>
+                              <Text style={styles.pickerTagText}>
+                                {c.customerGroupId.name}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        <Text style={styles.pickerOptionMeta} numberOfLines={1}>
+                          {[c.phone, c.email].filter(Boolean).join(' · ') || 'Saved customer'}
+                        </Text>
+                      </View>
+                      {isSelected && (
+                        <View style={styles.pickerCheckCircle}>
+                          <Check size={13} color="#FFFFFF" strokeWidth={3} />
+                        </View>
+                      )}
+                    </TouchableOpacity>
+                  );
+                });
+              })()}
             </ScrollView>
           </View>
         </View>
@@ -1035,37 +1147,115 @@ export default function SalesScreen() {
         onRequestClose={() => setShowPriceListModal(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.sheet}>
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Select Price List</Text>
-              <TouchableOpacity onPress={() => setShowPriceListModal(false)}>
-                <X size={22} color={colors.gray[500]} />
+          <View style={styles.pickerSheet}>
+            <View style={styles.sheetHandle} />
+            <View style={styles.pickerHeader}>
+              <View>
+                <Text style={styles.sheetTitle}>Select Price List</Text>
+                <Text style={styles.pickerSubtitle}>
+                  Choose pricing tier for this transaction
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.pickerCloseBtn}
+                onPress={() => setShowPriceListModal(false)}
+              >
+                <X size={18} color={colors.gray[600]} />
               </TouchableOpacity>
             </View>
-            <ScrollView style={{ maxHeight: 320 }}>
+
+            <ScrollView
+              style={styles.pickerScroll}
+              contentContainerStyle={{ paddingBottom: spacing[4], gap: 8 }}
+              showsVerticalScrollIndicator={false}
+            >
+              {/* Auto / Business Default */}
               <TouchableOpacity
-                style={styles.storeOption}
+                style={[
+                  styles.pickerOptionCard,
+                  !selectedPriceList && styles.pickerOptionCardActive,
+                ]}
+                activeOpacity={0.75}
                 onPress={() => {
                   setSelectedPriceList(null);
                   setShowPriceListModal(false);
                 }}
               >
-                <Text style={styles.storeOptionText}>Auto / Business Default</Text>
-              </TouchableOpacity>
-              {priceLists.map((pl) => (
-                <TouchableOpacity
-                  key={pl._id}
-                  style={styles.storeOption}
-                  onPress={() => {
-                    setSelectedPriceList(pl);
-                    setShowPriceListModal(false);
-                  }}
-                >
-                  <Text style={styles.storeOptionText}>
-                    {pl.name} ({pl.code})
+                <View style={[styles.pickerAvatar, !selectedPriceList && styles.pickerAvatarActive]}>
+                  <Sparkles size={18} color={!selectedPriceList ? '#FFFFFF' : '#5B4FE9'} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.pickerTitleRow}>
+                    <Text style={styles.pickerOptionTitle}>Auto / Business Default</Text>
+                    <View style={styles.pickerTagPill}>
+                      <Text style={styles.pickerTagText}>AUTO</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.pickerOptionMeta}>
+                    Applies customer group, contract, or store default pricing automatically
                   </Text>
-                </TouchableOpacity>
-              ))}
+                </View>
+                {!selectedPriceList && (
+                  <View style={styles.pickerCheckCircle}>
+                    <Check size={13} color="#FFFFFF" strokeWidth={3} />
+                  </View>
+                )}
+              </TouchableOpacity>
+
+              {priceLists.length === 0 ? (
+                <View style={styles.pickerEmpty}>
+                  <Text style={styles.pickerEmptyText}>
+                    No custom price lists configured yet. Using business default pricing.
+                  </Text>
+                </View>
+              ) : (
+                priceLists.map((pl) => {
+                  const isSelected = selectedPriceList?._id === pl._id;
+                  return (
+                    <TouchableOpacity
+                      key={pl._id}
+                      style={[
+                        styles.pickerOptionCard,
+                        isSelected && styles.pickerOptionCardActive,
+                      ]}
+                      activeOpacity={0.75}
+                      onPress={() => {
+                        setSelectedPriceList(pl);
+                        setShowPriceListModal(false);
+                      }}
+                    >
+                      <View style={[styles.pickerAvatar, isSelected && styles.pickerAvatarActive]}>
+                        <Tags size={17} color={isSelected ? '#FFFFFF' : '#5B4FE9'} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <View style={styles.pickerTitleRow}>
+                          <Text style={styles.pickerOptionTitle} numberOfLines={1}>
+                            {pl.name}
+                          </Text>
+                          {pl.code ? (
+                            <View style={styles.pickerCodePill}>
+                              <Text style={styles.pickerCodeText}>{pl.code}</Text>
+                            </View>
+                          ) : null}
+                          {pl.isDefault ? (
+                            <View style={styles.pickerTagPill}>
+                              <Text style={styles.pickerTagText}>DEFAULT</Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        <Text style={styles.pickerOptionMeta} numberOfLines={1}>
+                          {pl.description || pl.type || 'Custom price list'}
+                        </Text>
+                      </View>
+                      {isSelected && (
+                        <View style={styles.pickerCheckCircle}>
+                          <Check size={13} color="#FFFFFF" strokeWidth={3} />
+                        </View>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })
+              )}
             </ScrollView>
           </View>
         </View>
@@ -1418,5 +1608,167 @@ const styles = StyleSheet.create({
     padding: spacing[4],
     borderTopWidth: 1,
     borderTopColor: colors.border,
+  },
+  pricingPillSelected: {
+    borderColor: '#5B4FE9',
+    backgroundColor: '#F5F3FF',
+  },
+  pricingPillIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#EEF2FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pricingPillIconSelected: {
+    backgroundColor: '#5B4FE9',
+  },
+  pricingPillMicro: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.6,
+  },
+  pickerSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 10,
+    paddingHorizontal: 16,
+    maxHeight: '80%',
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
+  pickerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  pickerSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  pickerCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickerSearchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 42,
+    marginBottom: 12,
+  },
+  pickerSearchInput: {
+    flex: 1,
+    fontSize: 13.5,
+    color: '#0F172A',
+  },
+  pickerScroll: {
+    maxHeight: 400,
+  },
+  pickerOptionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E8ECF4',
+    backgroundColor: '#FFFFFF',
+  },
+  pickerOptionCardActive: {
+    borderColor: '#5B4FE9',
+    backgroundColor: '#F5F3FF',
+  },
+  pickerAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#EEF2FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickerAvatarActive: {
+    backgroundColor: '#5B4FE9',
+  },
+  pickerAvatarText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#5B4FE9',
+  },
+  pickerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  pickerOptionTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  pickerOptionMeta: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  pickerTagPill: {
+    backgroundColor: '#D1FAE5',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  pickerTagText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#065F46',
+  },
+  pickerCodePill: {
+    backgroundColor: '#EEF2FF',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  pickerCodeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#4338CA',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+  },
+  pickerCheckCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#5B4FE9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickerEmpty: {
+    paddingVertical: 28,
+    alignItems: 'center',
+  },
+  pickerEmptyText: {
+    fontSize: 13,
+    color: '#64748B',
+    textAlign: 'center',
   },
 });

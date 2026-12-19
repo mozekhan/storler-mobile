@@ -307,6 +307,8 @@ export default function FinanceScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.headerBanner}>
+          <View style={styles.headerOrbTop} pointerEvents="none" />
+          <View style={styles.headerOrbBottom} pointerEvents="none" />
           <View style={{ flex: 1 }}>
             <Text style={styles.title}>Finance &amp; Cashier</Text>
             <Text style={styles.subtitle}>
@@ -598,27 +600,56 @@ const styles = StyleSheet.create({
   headerBanner: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.primary,
-    borderRadius: radius.xl,
-    paddingHorizontal: spacing[4],
-    paddingVertical: spacing[4],
-    marginBottom: spacing[3],
-    ...shadows.md,
+    backgroundColor: "#5B4FE9",
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    paddingHorizontal: 18,
+    paddingTop: spacing[2],
+    paddingBottom: 22,
+    marginHorizontal: -10,
+    marginTop: -spacing[3],
+    marginBottom: spacing[4],
+    overflow: "hidden",
+    position: "relative",
+  },
+  headerOrbTop: {
+    position: "absolute",
+    top: -36,
+    right: -28,
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+    backgroundColor: "rgba(255, 255, 255, 0.1)",
+  },
+  headerOrbBottom: {
+    position: "absolute",
+    bottom: -40,
+    left: -24,
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: "rgba(167, 139, 250, 0.2)",
   },
   title: {
-    fontSize: typography.size.xl,
-    fontWeight: typography.weight.bold,
+    fontSize: 21,
+    fontWeight: "800",
     color: "#FFFFFF",
+    letterSpacing: -0.3,
   },
   subtitle: {
     fontSize: typography.size.xs,
     color: "rgba(255,255,255,0.85)",
-    marginTop: 2,
+    marginTop: 3,
   },
   refreshBtn: {
-    padding: spacing[2],
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: "rgba(255,255,255,0.18)",
-    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.25)",
+    alignItems: "center",
+    justifyContent: "center",
   },
   storeBar: {
     flexDirection: "row",

@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Modal,
   Alert,
+  TextInput,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
@@ -25,7 +26,10 @@ import {
   Phone,
   Wallet,
   FileText,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react-native';
+import api from '../../../services/api';
 import { useAuth } from '../../../hooks/useAuth';
 import { useRole } from '../../../hooks/useRole';
 import { useBusiness } from '../../../hooks/useBusiness';
@@ -50,9 +54,52 @@ export default function ProfileScreen() {
   const [showBizSwitcher, setShowBizSwitcher] = useState(false);
   const [showStoreSwitcher, setShowStoreSwitcher] = useState(false);
   const [switching, setSwitching] = useState(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteReason, setDeleteReason] = useState('');
+  const [backupConfirmed, setBackupConfirmed] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  const handleDeleteAccount = async () => {
+    if (!backupConfirmed) {
+      setDeleteError('Please confirm that you have backed up your business data before continuing.');
+      return;
+    }
+    if (!deletePassword.trim()) {
+      setDeleteError('Please enter your current password to confirm.');
+      return;
+    }
+    setDeletingAccount(true);
+    setDeleteError('');
+    try {
+      await api.post('/auth/delete-account', {
+        password: deletePassword,
+        reason: deleteReason.trim() || undefined,
+        backupConfirmed: true,
+      });
+      setShowDeleteModal(false);
+      setDeletePassword('');
+      setDeleteReason('');
+      setBackupConfirmed(false);
+      await logout();
+      Alert.alert(
+        'Account Deleted',
+        'Your Storler account has been permanently deleted.',
+        [{ text: 'OK', onPress: () => router.replace('/(auth)/login') }],
+      );
+    } catch (err) {
+      setDeleteError(
+        getUserFriendlyErrorMessage(err, 'Could not delete your account. Please verify your password and try again.'),
+      );
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
 
   const canSwitchStore = isSuperAdmin || (accessibleStores && accessibleStores.length > 1);
   const canViewExpenses = isFinanceRole || isAdmin || isSuperAdmin || can(Permissions.PAYMENT_PROCESS);
+  const canDeleteAccount = isSuperAdmin || user?.role === 'SUPER_ADMIN' || user?.role === 'BUSINESS_OWNER';
 
   const handleLogout = () => {
     Alert.alert('Sign out', 'Are you sure you want to sign out?', [
@@ -101,8 +148,10 @@ export default function ProfileScreen() {
   return (
     <Screen scroll={false} padded={false} edges={[]}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {/* User Hero */}
-        <Card style={styles.heroCard}>
+        {/* User Hero Banner — blended with purple header */}
+        <View style={styles.heroCard}>
+          <View style={styles.heroOrbTop} pointerEvents="none" />
+          <View style={styles.heroOrbBottom} pointerEvents="none" />
           <View style={styles.heroRow}>
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>{initials}</Text>
@@ -123,17 +172,17 @@ export default function ProfileScreen() {
 
           {user?.email && (
             <View style={styles.contactRow}>
-              <Mail size={14} color="rgba(255,255,255,0.8)" />
+              <Mail size={14} color="rgba(255,255,255,0.85)" />
               <Text style={styles.contactText}>{user.email}</Text>
             </View>
           )}
           {user?.phone && (
             <View style={styles.contactRow}>
-              <Phone size={14} color="rgba(255,255,255,0.8)" />
+              <Phone size={14} color="rgba(255,255,255,0.85)" />
               <Text style={styles.contactText}>{user.phone}</Text>
             </View>
           )}
-        </Card>
+        </View>
 
         {/* Workspace Switchers */}
         <Card padded={false} style={styles.section}>
@@ -267,16 +316,47 @@ export default function ProfileScreen() {
           />
         </Card>
 
-        <Button
-          variant="secondary"
-          fullWidth
+        {/* Session Action — Safe, reversible (neutral styling, clearly distinct from destructive actions) */}
+        <TouchableOpacity
+          style={styles.signOutBtn}
           onPress={handleLogout}
-          icon={<LogOut size={16} color={colors.error} />}
-          textStyle={{ color: colors.error }}
-          style={{ marginTop: spacing[2] }}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Sign Out"
         >
-          Sign Out
-        </Button>
+          <View style={styles.signOutIconBox}>
+            <LogOut size={16} color="#334155" />
+          </View>
+          <Text style={styles.signOutText}>Sign Out</Text>
+        </TouchableOpacity>
+
+        {/* Danger Zone — Visually isolated permanent destructive action */}
+        {canDeleteAccount && (
+          <View style={styles.dangerZoneWrap}>
+            <Text style={styles.dangerZoneLabel}>DANGER ZONE</Text>
+            <View style={styles.dangerZoneCard}>
+              <Text style={styles.dangerZoneDesc}>
+                Permanently delete your account and associated access. Back up your records before proceeding.
+              </Text>
+              <TouchableOpacity
+                style={styles.deleteAccountBtn}
+                onPress={() => {
+                  setDeletePassword('');
+                  setDeleteReason('');
+                  setBackupConfirmed(false);
+                  setDeleteError('');
+                  setShowDeleteModal(true);
+                }}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Delete Account"
+              >
+                <Trash2 size={15} color="#FFFFFF" />
+                <Text style={styles.deleteAccountText}>Delete Account</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
 
         <Text style={styles.version}>Storler Mobile v1.0.0</Text>
       </ScrollView>
@@ -362,6 +442,110 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Delete Account Confirmation Modal */}
+      <Modal
+        visible={showDeleteModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => !deletingAccount && setShowDeleteModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.deleteSheet}>
+            <View style={styles.sheetHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <AlertTriangle size={20} color="#DC2626" />
+                <Text style={[styles.sheetTitle, { color: '#991B1B' }]}>Delete Account</Text>
+              </View>
+              <TouchableOpacity
+                disabled={deletingAccount}
+                onPress={() => setShowDeleteModal(false)}
+              >
+                <X size={22} color={colors.gray[500]} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.deleteBody}>
+              <View style={styles.deleteWarnBox}>
+                <Text style={[styles.deleteWarnText, { fontWeight: '700', marginBottom: 4 }]}>
+                  Important: Back Up Your Data First
+                </Text>
+                <Text style={styles.deleteWarnText}>
+                  Before deleting your account, please export and back up your sales records, receipts, inventory, customer list, and financial reports. Once deleted, your account access is permanently removed and cannot be undone.
+                </Text>
+              </View>
+
+              {deleteError ? (
+                <View style={styles.deleteErrBox}>
+                  <Text style={styles.deleteErrText}>{deleteError}</Text>
+                </View>
+              ) : null}
+
+              <TouchableOpacity
+                style={styles.backupCheckRow}
+                onPress={() => {
+                  setBackupConfirmed((v) => !v);
+                  if (!backupConfirmed && deleteError) setDeleteError('');
+                }}
+                activeOpacity={0.8}
+                disabled={deletingAccount}
+              >
+                <View style={[styles.backupCheckbox, backupConfirmed && styles.backupCheckboxChecked]}>
+                  {backupConfirmed && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
+                </View>
+                <Text style={styles.backupCheckText}>
+                  I have backed up my important business data and understand that account deletion is permanent.
+                </Text>
+              </TouchableOpacity>
+
+              <Text style={styles.deleteLabel}>Current Password *</Text>
+              <TextInput
+                style={styles.deleteInput}
+                value={deletePassword}
+                onChangeText={setDeletePassword}
+                placeholder="Enter your password to confirm"
+                placeholderTextColor={colors.gray[400]}
+                secureTextEntry
+                editable={!deletingAccount}
+              />
+
+              <Text style={[styles.deleteLabel, { marginTop: 12 }]}>Reason (optional)</Text>
+              <TextInput
+                style={[styles.deleteInput, { height: 72, textAlignVertical: 'top', paddingTop: 10 }]}
+                value={deleteReason}
+                onChangeText={setDeleteReason}
+                placeholder="Tell us why you are leaving"
+                placeholderTextColor={colors.gray[400]}
+                multiline
+                editable={!deletingAccount}
+              />
+
+              <View style={styles.deleteActions}>
+                <TouchableOpacity
+                  style={styles.deleteCancelBtn}
+                  disabled={deletingAccount}
+                  onPress={() => setShowDeleteModal(false)}
+                >
+                  <Text style={styles.deleteCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.deleteConfirmBtn,
+                    (deletingAccount || !backupConfirmed) && { opacity: 0.55 },
+                  ]}
+                  disabled={deletingAccount}
+                  onPress={handleDeleteAccount}
+                >
+                  <Trash2 size={15} color="#FFFFFF" />
+                  <Text style={styles.deleteConfirmText}>
+                    {deletingAccount ? 'Deleting…' : 'Delete Permanently'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </Screen>
   );
 }
@@ -391,9 +575,35 @@ function MenuItem({ icon: Icon, label, subtitle, badge, onPress, last }) {
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 10, paddingTop: spacing[3], paddingBottom: spacing[10] },
   heroCard: {
+    marginHorizontal: -10,
+    marginTop: -spacing[3],
     marginBottom: spacing[4],
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+    backgroundColor: '#5B4FE9',
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    paddingHorizontal: 18,
+    paddingTop: spacing[2],
+    paddingBottom: 22,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  heroOrbTop: {
+    position: 'absolute',
+    top: -36,
+    right: -28,
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  heroOrbBottom: {
+    position: 'absolute',
+    bottom: -40,
+    left: -24,
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: 'rgba(167, 139, 250, 0.2)',
   },
   heroRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing[3] },
   avatar: {
@@ -540,4 +750,184 @@ const styles = StyleSheet.create({
     color: colors.gray[900],
   },
   pickerSub: { fontSize: typography.size.xs, color: colors.gray[500], marginTop: 2 },
+  signOutBtn: {
+    marginTop: spacing[3],
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    borderRadius: radius.xl,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  signOutIconBox: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  signOutText: {
+    fontSize: typography.size.base,
+    fontWeight: typography.weight.bold,
+    color: '#1E293B',
+  },
+  dangerZoneWrap: {
+    marginTop: spacing[7],
+  },
+  dangerZoneLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#B91C1C',
+    letterSpacing: 0.9,
+    marginBottom: 8,
+    marginLeft: 4,
+  },
+  dangerZoneCard: {
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    backgroundColor: '#FFF5F5',
+    padding: spacing[4],
+    gap: 12,
+  },
+  dangerZoneDesc: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: '#7F1D1D',
+  },
+  deleteAccountBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 12,
+    borderRadius: radius.lg,
+    backgroundColor: '#DC2626',
+  },
+  deleteAccountText: {
+    fontSize: typography.size.sm,
+    fontWeight: typography.weight.bold,
+    color: '#FFFFFF',
+  },
+  deleteSheet: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    paddingBottom: spacing[6],
+  },
+  deleteBody: {
+    padding: spacing[4],
+  },
+  deleteWarnBox: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: radius.md,
+    padding: 12,
+    marginBottom: 14,
+  },
+  deleteWarnText: {
+    fontSize: 12.5,
+    color: '#991B1B',
+    lineHeight: 18,
+  },
+  backupCheckRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginBottom: 14,
+    padding: 10,
+    borderRadius: radius.md,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  backupCheckbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: '#D97706',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  backupCheckboxChecked: {
+    backgroundColor: '#D97706',
+    borderColor: '#D97706',
+  },
+  backupCheckText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#92400E',
+    fontWeight: '600',
+  },
+  deleteErrBox: {
+    backgroundColor: '#FEE2E2',
+    borderRadius: radius.md,
+    padding: 10,
+    marginBottom: 12,
+  },
+  deleteErrText: {
+    fontSize: 12.5,
+    color: '#B91C1C',
+    fontWeight: '600',
+  },
+  deleteLabel: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: colors.gray[700],
+    marginBottom: 6,
+  },
+  deleteInput: {
+    borderWidth: 1,
+    borderColor: colors.gray[300],
+    borderRadius: radius.md,
+    backgroundColor: colors.gray[50],
+    paddingHorizontal: 12,
+    height: 44,
+    fontSize: 14,
+    color: colors.gray[900],
+  },
+  deleteActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 18,
+  },
+  deleteCancelBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.gray[300],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deleteCancelText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.gray[700],
+  },
+  deleteConfirmBtn: {
+    flex: 1.3,
+    height: 44,
+    borderRadius: radius.md,
+    backgroundColor: '#DC2626',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  deleteConfirmText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
 });

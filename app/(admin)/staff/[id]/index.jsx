@@ -1018,7 +1018,7 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   User, Mail, Phone, Shield, Store, Clock, Edit, CheckCircle,
-  XCircle, Activity,
+  XCircle, Activity, Trash2,
 } from 'lucide-react-native';
 import { useAuth } from '../../../../hooks/useAuth';
 import { formatDate } from '../../../../utils/formatDate';
@@ -1061,6 +1061,7 @@ export default function StaffDetailScreen() {
   const [activity, setActivity] = useState(null);
   const [loading, setLoading] = useState(true);
   const [toggling, setToggling] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -1108,6 +1109,33 @@ export default function StaffDetailScreen() {
     );
   };
 
+  const handleDeleteStaff = () => {
+    Alert.alert(
+      'Delete Staff Permanently',
+      `Are you sure you want to permanently delete ${staff.firstName} ${staff.lastName}? They will lose all access immediately and this cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete Permanently',
+          style: 'destructive',
+          onPress: async () => {
+            setDeleting(true);
+            try {
+              await api.delete(`/users/${id}/permanent`);
+              Alert.alert('Staff Deleted', `${staff.firstName} ${staff.lastName} has been permanently deleted.`, [
+                { text: 'OK', onPress: () => router.back() },
+              ]);
+            } catch (err) {
+              Alert.alert('Unable to Delete Staff', err.response?.data?.message || 'Could not delete staff member.');
+            } finally {
+              setDeleting(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   if (loading) {
     return (
       <Screen header={<ScreenHeader title="Staff Member" showBack />}>
@@ -1125,7 +1153,8 @@ export default function StaffDetailScreen() {
 
   const roleStyle = ROLE_COLORS[staff.role] || { bg: colors.gray[100], fg: colors.gray[700] };
   const isActive = staff.isActive !== false;
-  const canEdit = me?.role === 'SUPER_ADMIN' || me?.role === 'ADMIN';
+  const canEdit = me?.role === 'SUPER_ADMIN' || me?.role === 'BUSINESS_OWNER' || me?.role === 'ADMIN';
+  const canDelete = canEdit && staff._id !== me?._id && !['SUPER_ADMIN', 'BUSINESS_OWNER'].includes(staff.role);
 
   return (
     <Screen
@@ -1259,23 +1288,35 @@ export default function StaffDetailScreen() {
 
         {/* Danger zone */}
         {canEdit && staff._id !== me._id && (
-          <Button
-            variant={isActive ? 'secondary' : 'primary'}
-            fullWidth
-            loading={toggling}
-            onPress={toggleStatus}
-            icon={
-              isActive ? (
-                <XCircle size={16} color={colors.error} />
-              ) : (
-                <CheckCircle size={16} color={colors.white} />
-              )
-            }
-            textStyle={isActive ? { color: colors.error } : undefined}
-            style={{ marginTop: spacing[3] }}
-          >
-            {isActive ? 'Deactivate Account' : 'Activate Account'}
-          </Button>
+          <View style={{ marginTop: spacing[3], gap: spacing[2] }}>
+            <Button
+              variant={isActive ? 'secondary' : 'primary'}
+              fullWidth
+              loading={toggling}
+              onPress={toggleStatus}
+              icon={
+                isActive ? (
+                  <XCircle size={16} color={colors.error} />
+                ) : (
+                  <CheckCircle size={16} color={colors.white} />
+                )
+              }
+              textStyle={isActive ? { color: colors.error } : undefined}
+            >
+              {isActive ? 'Deactivate Account' : 'Activate Account'}
+            </Button>
+            {canDelete && (
+              <Button
+                variant="danger"
+                fullWidth
+                loading={deleting}
+                onPress={handleDeleteStaff}
+                icon={<Trash2 size={16} color="#FFFFFF" />}
+              >
+                Delete Staff Permanently
+              </Button>
+            )}
+          </View>
         )}
       </ScrollView>
     </Screen>

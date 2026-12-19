@@ -55,9 +55,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  left: { width: 44 },
-  right: { width: 44, alignItems: 'flex-end' },
-  center: { flex: 1, alignItems: 'center' },
+  left: { minWidth: 44, flexShrink: 0, justifyContent: 'center' },
+  right: { minWidth: 44, flexShrink: 0, alignItems: 'flex-end', justifyContent: 'center' },
+  center: { flex: 1, alignItems: 'center', paddingHorizontal: spacing[2] },
   backButton: {
     width: 40, height: 40,
     borderRadius: 20,

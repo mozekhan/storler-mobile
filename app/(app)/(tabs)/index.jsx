@@ -24,6 +24,7 @@ import {
   ArrowRight,
   Wallet,
   ChevronRight,
+  RefreshCw,
 } from 'lucide-react-native';
 import { useAuth } from '../../../hooks/useAuth';
 import { useRole } from '../../../hooks/useRole';
@@ -206,31 +207,67 @@ export default function HomeScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       showsVerticalScrollIndicator={false}
     >
-      {/* Header Greeting — Primary Brand Card */}
-      <View style={styles.heroCard}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.greeting}>
-            {greeting()}, {user?.firstName || 'there'}
-          </Text>
-          <View style={styles.metaRow}>
-            {activeBusiness?.name && (
-              <Text style={styles.businessName} numberOfLines={1}>
-                {activeBusiness.name}
-              </Text>
-            )}
-            {currentStore?.name && (
-              <View style={styles.storePill}>
-                <Store size={12} color="#FFFFFF" />
-                <Text style={styles.storePillText} numberOfLines={1}>
-                  {currentStore.name}
+      {/* Curved Purple Hero Banner (matching mockup) */}
+      <View style={styles.heroBanner}>
+        <View style={styles.heroOrbTop} pointerEvents="none" />
+        <View style={styles.heroOrbBottom} pointerEvents="none" />
+
+        <View style={styles.heroTopRow}>
+          <View style={{ flex: 1, paddingRight: spacing[2] }}>
+            <Text style={styles.greeting} numberOfLines={1}>
+              {greeting()}, {user?.firstName || 'there'}
+            </Text>
+            <View style={styles.metaRow}>
+              {activeBusiness?.name && (
+                <Text style={styles.businessName} numberOfLines={1}>
+                  {activeBusiness.name}
                 </Text>
-              </View>
-            )}
+              )}
+              {currentStore?.name && (
+                <View style={styles.storePill}>
+                  <Store size={11} color="#FFFFFF" />
+                  <Text style={styles.storePillText} numberOfLines={1}>
+                    {currentStore.name}
+                  </Text>
+                </View>
+              )}
+            </View>
           </View>
+
+          <TouchableOpacity
+            style={styles.heroRefreshBtn}
+            onPress={onRefresh}
+            activeOpacity={0.75}
+            accessibilityLabel="Refresh dashboard"
+          >
+            <RefreshCw size={18} color="#FFFFFF" />
+          </TouchableOpacity>
         </View>
       </View>
 
-      <PlanRequiredBanner style={{ marginHorizontal: spacing[4], marginTop: spacing[3] }} />
+      {/* Floating Overlapping Business / Active Store Card */}
+      <TouchableOpacity
+        style={styles.floatingStoreCard}
+        onPress={() => router.push('/(app)/(tabs)/profile')}
+        activeOpacity={0.85}
+      >
+        <View style={styles.floatingStoreIcon}>
+          <Store size={21} color="#5B4FE9" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.floatingStoreTitle} numberOfLines={1}>
+            {activeBusiness?.name || 'Your Business'}
+          </Text>
+          <Text style={styles.floatingStoreSub} numberOfLines={1}>
+            {currentStore?.name || 'Select active store'}
+            {plan?.code ? ` · ${plan.code} Plan` : ''}
+          </Text>
+        </View>
+        <ChevronRight size={18} color={colors.gray[400]} />
+      </TouchableOpacity>
+
+      <View style={styles.bodyPad}>
+      <PlanRequiredBanner style={{ marginTop: spacing[1] }} />
 
       {/* Upgrade Banner for Free Plan */}
       {plan?.code === 'FREE' && (
@@ -259,6 +296,9 @@ export default function HomeScreen() {
       )}
 
       {/* KPI Grid */}
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Business Snapshot</Text>
+      </View>
       {loading && !refreshing ? (
         <View style={styles.grid}>
           <SkeletonCard rows={1} style={styles.kpiSkeleton} />
@@ -271,33 +311,40 @@ export default function HomeScreen() {
           <KpiCard
             label="Today's Sales"
             value={format(stats.todaySales)}
-            icon={<DollarSign size={18} color={colors.primary} />}
-            iconBg={colors.primarySoft}
+            accent="#5B4FE9"
+            icon={<DollarSign size={19} color="#5B4FE9" />}
+            iconBg="#EEF2FF"
           />
           <KpiCard
             label="Transactions"
             value={stats.totalTransactions.toLocaleString()}
-            icon={<ShoppingBag size={18} color={colors.success} />}
-            iconBg={colors.successSoft}
+            accent="#10B981"
+            icon={<ShoppingBag size={19} color="#059669" />}
+            iconBg="#ECFDF5"
           />
           <KpiCard
             label="Month Revenue"
             value={format(stats.monthRevenue)}
-            icon={<TrendingUp size={18} color={colors.info} />}
-            iconBg={colors.infoSoft}
+            accent="#0EA5E9"
+            icon={<TrendingUp size={19} color="#0284C7" />}
+            iconBg="#E0F2FE"
           />
           <KpiCard
             label="Low Stock"
             value={stats.lowStockItems.toLocaleString()}
-            subtitle={stats.pendingTasks > 0 ? `${stats.pendingTasks} pending` : null}
-            icon={<AlertTriangle size={18} color={colors.warningDark} />}
-            iconBg={colors.warningSoft}
+            subtitle={stats.pendingTasks > 0 ? `${stats.pendingTasks} pending` : 'Items to restock'}
+            accent="#F59E0B"
+            icon={<AlertTriangle size={19} color="#D97706" />}
+            iconBg="#FEF3C7"
           />
         </View>
       )}
 
       {/* Quick Actions */}
-      <Text style={styles.sectionTitle}>Quick Actions</Text>
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Quick Actions</Text>
+        <Text style={styles.sectionHint}>{quickActions.length} shortcuts</Text>
+      </View>
       <View style={styles.actionsGrid}>
         {quickActions.map((action) => {
           const IconComp = action.icon;
@@ -309,7 +356,7 @@ export default function HomeScreen() {
               activeOpacity={0.75}
             >
               <View style={[styles.actionIconWrap, { backgroundColor: action.bg }]}>
-                <IconComp size={20} color={action.color} />
+                <IconComp size={22} color={action.color} />
               </View>
               <Text style={styles.actionLabel} numberOfLines={1}>
                 {action.title}
@@ -405,40 +452,116 @@ export default function HomeScreen() {
           })}
         </Card>
       )}
+      </View>
     </ScrollView>
   );
 }
 
-function KpiCard({ label, value, subtitle, icon, iconBg }) {
+function KpiCard({ label, value, subtitle, icon, iconBg, accent = '#5B4FE9' }) {
   return (
     <View style={[styles.kpiCard, shadows.sm]}>
-      <View style={[styles.kpiIcon, { backgroundColor: iconBg }]}>{icon}</View>
+      <View style={styles.kpiTopRow}>
+        <View style={[styles.kpiIcon, { backgroundColor: iconBg }]}>{icon}</View>
+        <View style={[styles.kpiAccentDot, { backgroundColor: accent }]} />
+      </View>
+      <Text style={styles.kpiLabel}>{label}</Text>
       <Text style={styles.kpiValue} numberOfLines={1} adjustsFontSizeToFit>
         {value}
       </Text>
-      <Text style={styles.kpiLabel}>{label}</Text>
-      {subtitle && <Text style={styles.kpiSub}>{subtitle}</Text>}
+      {subtitle ? <Text style={styles.kpiSub} numberOfLines={1}>{subtitle}</Text> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
-  content: { paddingHorizontal: 10, paddingTop: spacing[3], paddingBottom: spacing[10] },
-  heroCard: {
+  root: { flex: 1, backgroundColor: '#F5F6FB' },
+  content: { paddingBottom: spacing[10] },
+  bodyPad: { paddingHorizontal: 14, paddingTop: spacing[3] },
+  heroBanner: {
+    backgroundColor: '#5B4FE9',
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    paddingHorizontal: 18,
+    paddingTop: spacing[2],
+    paddingBottom: 46,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  heroOrbTop: {
+    position: 'absolute',
+    top: -40,
+    right: -30,
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  heroOrbBottom: {
+    position: 'absolute',
+    bottom: -45,
+    left: -30,
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+    backgroundColor: 'rgba(167, 139, 250, 0.2)',
+  },
+  heroTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.primary,
-    borderRadius: radius.xl,
-    paddingHorizontal: spacing[4],
-    paddingVertical: spacing[4],
-    marginBottom: spacing[3],
-    ...shadows.md,
+    justifyContent: 'space-between',
+  },
+  heroRefreshBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  floatingStoreCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFFFFF',
+    marginHorizontal: 14,
+    marginTop: -28,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E8ECF4',
+    shadowColor: '#1E1B4B',
+    shadowOpacity: 0.09,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+  },
+  floatingStoreIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: '#EEF2FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  floatingStoreTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  floatingStoreSub: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: '#64748B',
+    marginTop: 2,
   },
   greeting: {
-    fontSize: typography.size.xl,
-    fontWeight: typography.weight.bold,
+    fontSize: 21,
+    fontWeight: '800',
     color: '#FFFFFF',
+    letterSpacing: -0.3,
   },
   metaRow: {
     flexDirection: 'row',
@@ -529,34 +652,49 @@ const styles = StyleSheet.create({
   },
   kpiCard: {
     width: '48.5%',
-    backgroundColor: colors.white,
-    borderRadius: radius.lg,
-    padding: spacing[4],
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
     marginBottom: spacing[3],
+    borderWidth: 1,
+    borderColor: '#E8ECF4',
+  },
+  kpiTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
   },
   kpiIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.md,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing[3],
+  },
+  kpiAccentDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    opacity: 0.75,
   },
   kpiValue: {
-    fontSize: typography.size.xl,
-    fontWeight: typography.weight.bold,
-    color: colors.gray[900],
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginTop: 2,
+    letterSpacing: -0.3,
   },
   kpiLabel: {
-    fontSize: typography.size.xs,
-    color: colors.gray[500],
-    marginTop: 2,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#475569',
   },
   kpiSub: {
-    fontSize: typography.size.xs,
-    color: colors.warningDark,
-    fontWeight: typography.weight.medium,
-    marginTop: 2,
+    fontSize: 11,
+    color: '#B45309',
+    fontWeight: '600',
+    marginTop: 3,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -565,44 +703,59 @@ const styles = StyleSheet.create({
     marginBottom: spacing[2],
   },
   sectionTitle: {
-    fontSize: typography.size.md,
-    fontWeight: typography.weight.semibold,
-    color: colors.gray[900],
-    marginBottom: spacing[3],
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: spacing[2],
+  },
+  sectionHint: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+    marginBottom: spacing[2],
   },
   viewAll: {
     fontSize: typography.size.sm,
-    color: colors.primary,
-    fontWeight: typography.weight.medium,
-    marginBottom: spacing[3],
+    color: '#5B4FE9',
+    fontWeight: '700',
+    marginBottom: spacing[2],
   },
   actionsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing[2],
+    justifyContent: 'space-between',
+    rowGap: 10,
     marginBottom: spacing[5],
   },
   actionTile: {
     width: '31.5%',
-    backgroundColor: colors.white,
-    borderRadius: radius.lg,
-    padding: spacing[3],
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 8,
     alignItems: 'center',
     position: 'relative',
-    ...shadows.sm,
+    borderWidth: 1,
+    borderColor: '#E8ECF4',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
   },
   actionIconWrap: {
-    width: 42,
-    height: 42,
-    borderRadius: radius.md,
+    width: 46,
+    height: 46,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing[2],
+    marginBottom: 8,
   },
   actionLabel: {
-    fontSize: typography.size.xs,
-    fontWeight: typography.weight.semibold,
-    color: colors.gray[800],
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#1E293B',
+    textAlign: 'center',
   },
   actionBadge: {
     position: 'absolute',

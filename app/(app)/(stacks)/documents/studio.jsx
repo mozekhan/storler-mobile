@@ -10,7 +10,9 @@ import {
   ActivityIndicator,
   Alert,
   Switch,
+  Image,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams } from 'expo-router';
 import {
   Sparkles,
@@ -24,6 +26,7 @@ import {
   Check,
   BookOpen,
   FileText,
+  Upload,
 } from 'lucide-react-native';
 import StudioAndDocumentsService from '../../../../services/studioAndDocumentsService';
 import { colors, spacing, typography, radius } from '../../../../constants/tokens';
@@ -126,6 +129,31 @@ export default function MobileDocumentDesignStudio() {
       Alert.alert('Brand Saved', 'Your business branding has been updated for all catalogues & quotations.');
     } catch (err) {
       Alert.alert('Error', err?.response?.data?.message || 'Failed to save brand identity');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUploadLogo = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permission Required', 'Please allow photo library access to upload your business logo.');
+        return;
+      }
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        quality: 0.85,
+      });
+      if (picked.canceled || !picked.assets?.[0]) return;
+
+      setBusy(true);
+      const uploaded = await StudioAndDocumentsService.uploadDocumentBrandLogo(picked.assets[0], 'logo');
+      setBranding((prev) => ({ ...(prev || {}), logoUrl: uploaded.url }));
+      Alert.alert('Logo Uploaded', 'Your business logo has been updated for document templates.');
+    } catch (err) {
+      Alert.alert('Upload Failed', err?.response?.data?.message || 'Could not upload logo. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -417,6 +445,30 @@ export default function MobileDocumentDesignStudio() {
           {activeTab === 'brand' && branding && (
             <Card style={{ gap: 8 }}>
               <Text style={styles.sectionTitle}>Business Document Identity</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 }}>
+                {branding.logoUrl ? (
+                  <Image
+                    source={{ uri: branding.logoUrl }}
+                    style={{ width: 58, height: 58, borderRadius: 12, borderWidth: 1, borderColor: colors.gray[200], backgroundColor: '#FFFFFF' }}
+                    resizeMode="contain"
+                  />
+                ) : (
+                  <View style={{ width: 58, height: 58, borderRadius: 12, borderWidth: 1, borderColor: colors.gray[200], backgroundColor: colors.gray[100], alignItems: 'center', justifyContent: 'center' }}>
+                    <Building2 size={22} color={colors.gray[400]} />
+                  </View>
+                )}
+                <View style={{ flex: 1 }}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={busy}
+                    onPress={handleUploadLogo}
+                    icon={<Upload size={14} color={colors.primary} />}
+                  >
+                    {branding.logoUrl ? 'Change Business Logo' : 'Upload Business Logo'}
+                  </Button>
+                </View>
+              </View>
               <Input label="Business Name" value={branding.name || ''} onChangeText={(v) => setBranding({ ...branding, name: v })} />
               <Input label="Slogan" value={branding.slogan || ''} onChangeText={(v) => setBranding({ ...branding, slogan: v })} placeholder="Your brand tagline" />
               <Input label="Industry" value={branding.industry || ''} onChangeText={(v) => setBranding({ ...branding, industry: v })} />

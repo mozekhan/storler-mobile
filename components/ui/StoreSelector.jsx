@@ -10,9 +10,11 @@ import {
   FlatList,
   TextInput,
   Animated,
+  Easing,
   Pressable,
   Dimensions,
 } from 'react-native';
+import Svg, { Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import {
@@ -29,7 +31,7 @@ import { colors, spacing, typography, radius, shadows } from '../../constants/to
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
-export default function StoreSelector() {
+export default function StoreSelector({ onPurple = false }) {
   const { user, currentStore, accessibleStores, switchStore } = useAuth();
   const insets = useSafeAreaInsets();
 
@@ -39,6 +41,25 @@ export default function StoreSelector() {
 
   const backdropAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+  const borderSpinAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.timing(borderSpinAnim, {
+        toValue: 1,
+        duration: 3600,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [borderSpinAnim]);
+
+  const borderRotate = borderSpinAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
 
   const storesList = Array.isArray(accessibleStores) ? accessibleStores : [];
 
@@ -202,22 +223,52 @@ export default function StoreSelector() {
 
   return (
     <>
-      <TouchableOpacity
-        style={styles.selectorButton}
-        onPress={() => {
-          Haptics.selectionAsync().catch(() => {});
-          setModalVisible(true);
-        }}
-        activeOpacity={0.78}
-      >
-        <View style={styles.selectorIconDot}>
-          <Store size={14} color={colors.primary} />
-        </View>
-        <Text style={styles.selectorText} numberOfLines={1}>
-          {currentStore?.name || 'Select Store'}
-        </Text>
-        <ChevronDown size={15} color={colors.primary} />
-      </TouchableOpacity>
+      <View style={styles.animatedBorderShell}>
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.animatedBorderSpinner,
+            { transform: [{ rotate: borderRotate }] },
+          ]}
+        >
+          <Svg width="100%" height="100%" viewBox="0 0 100 100">
+            <Defs>
+              <LinearGradient id="storeSelectorRing" x1="0%" y1="0%" x2="100%" y2="100%">
+                <Stop offset="0%" stopColor="#10B981" />
+                <Stop offset="25%" stopColor="#06B6D4" />
+                <Stop offset="50%" stopColor="#F59E0B" />
+                <Stop offset="75%" stopColor="#EC4899" />
+                <Stop offset="100%" stopColor="#38BDF8" />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100" height="100" fill="url(#storeSelectorRing)" />
+          </Svg>
+        </Animated.View>
+
+        <TouchableOpacity
+          style={[
+            styles.selectorButton,
+            onPurple && styles.selectorButtonPurple,
+            styles.selectorInnerPill,
+          ]}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            setModalVisible(true);
+          }}
+          activeOpacity={0.78}
+        >
+          <View style={[styles.selectorIconDot, onPurple && styles.selectorIconDotPurple]}>
+            <Store size={14} color={onPurple ? '#059669' : colors.primary} />
+          </View>
+          <Text
+            style={[styles.selectorText, onPurple && styles.selectorTextPurple]}
+            numberOfLines={1}
+          >
+            {currentStore?.name || 'Select Store'}
+          </Text>
+          <ChevronDown size={15} color={onPurple ? '#059669' : colors.primary} />
+        </TouchableOpacity>
+      </View>
 
       <Modal
         visible={modalVisible}
@@ -563,5 +614,37 @@ const styles = StyleSheet.create({
     fontSize: typography.size.xs,
     fontWeight: typography.weight.semibold,
     color: colors.primary,
+  },
+  selectorButtonPurple: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 0,
+  },
+  selectorInnerPill: {
+    borderWidth: 0,
+  },
+  animatedBorderShell: {
+    borderRadius: 999,
+    padding: 2.2,
+    overflow: 'hidden',
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
+  },
+  animatedBorderSpinner: {
+    position: 'absolute',
+    width: 260,
+    height: 260,
+  },
+  selectorIconDotPurple: {
+    backgroundColor: '#ECFDF5',
+  },
+  selectorTextPurple: {
+    color: '#0F172A',
+    fontWeight: '700',
   },
 });

@@ -7,6 +7,7 @@ import {
   Text,
   StyleSheet,
   Animated,
+  StatusBar,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -24,6 +25,28 @@ import { useAuth } from '../../../hooks/useAuth';
 import NotificationService from '../../../services/notificationService';
 import { colors, typography, radius, shadows } from '../../../constants/tokens';
 import StoreSelector from '../../../components/ui/StoreSelector';
+import StorlerLogo from '../../../components/ui/StorlerLogo';
+
+function PurpleTabsHeader({ unreadCount, onBellPress }) {
+  const insets = useSafeAreaInsets();
+  const topPad = Math.max(insets.top, Platform.OS === 'android' ? 12 : 10);
+
+  return (
+    <View style={[styles.purpleHeaderRoot, { paddingTop: topPad }]}>
+      <View style={styles.purpleHeaderRow}>
+        <View style={styles.headerBrand}>
+          <StorlerLogo variant="icon" size={32} showWordmark={false} theme="dark" />
+        </View>
+
+        <View style={styles.headerCenter}>
+          <StoreSelector onPurple />
+        </View>
+
+        <HeaderNotificationBell unreadCount={unreadCount} onPress={onBellPress} />
+      </View>
+    </View>
+  );
+}
 
 function HeaderNotificationBell({ unreadCount, onPress }) {
   return (
@@ -33,7 +56,7 @@ function HeaderNotificationBell({ unreadCount, onPress }) {
       style={styles.bellButton}
       accessibilityLabel={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
     >
-      <Bell size={21} color={colors.gray[700]} />
+      <Bell size={20} color="#FFFFFF" />
       {unreadCount > 0 && (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>
@@ -207,27 +230,20 @@ export default function TabsLayout() {
   const canAccessWarehouse = isWarehouseRole || isAdmin || isSuperAdmin;
 
   return (
-    <Tabs
-      tabBar={(props) => <ModernTabBar {...props} />}
-      screenOptions={{
-        headerShown: true,
-        headerTitle: () => <StoreSelector />,
-        headerStyle: {
-          backgroundColor: colors.white,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.border,
-          elevation: 0,
-          shadowOpacity: 0,
-        },
-        headerTitleAlign: 'center',
-        headerRight: () => (
-          <HeaderNotificationBell
-            unreadCount={unreadCount}
-            onPress={() => router.push('/(app)/(stacks)/notifications')}
-          />
-        ),
-      }}
-    >
+    <>
+      <StatusBar barStyle="light-content" backgroundColor="#5B4FE9" />
+      <Tabs
+        tabBar={(props) => <ModernTabBar {...props} />}
+        screenOptions={{
+          headerShown: true,
+          header: () => (
+            <PurpleTabsHeader
+              unreadCount={unreadCount}
+              onBellPress={() => router.push('/(app)/(stacks)/notifications')}
+            />
+          ),
+        }}
+      >
       <Tabs.Screen
         name="index"
         options={{
@@ -278,33 +294,59 @@ export default function TabsLayout() {
         }}
       />
     </Tabs>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  purpleHeaderRoot: {
+    backgroundColor: '#5B4FE9',
+    paddingBottom: 8,
+  },
+  purpleHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    minHeight: 40,
+  },
+  headerBrand: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerCenter: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
   bellButton: {
-  marginRight: 16,
-  padding: 6,
-  position: 'relative',
-  justifyContent: 'center',
-  alignItems: 'center',
-},
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    position: 'relative',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
 
-badge: {
-  position: 'absolute',
-  top: -2,
-  right: -4,
-  minWidth: 16,
-  height: 16,
-  borderRadius: 8,
-  backgroundColor: '#EF4444',
-  paddingHorizontal: 3,
-  justifyContent: 'center',
-  alignItems: 'center',
-  borderWidth: 1.5,
-  borderColor: '#FFFFFF',
-  zIndex: 1,
-},
+  badge: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#EF4444',
+    paddingHorizontal: 3,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: '#5B4FE9',
+    zIndex: 1,
+  },
 
 badgeText: {
   color: '#FFFFFF',

@@ -11,6 +11,9 @@ import useAuthStore from '../stores/authStore';
 import StorlerLogo from '../components/ui/StorlerLogo';
 import UpgradeModal from '../components/ui/UpgradeModal';
 import ToastHost from '../components/ui/ToastHost';
+import GlobalAlertModal, { installGlobalAlertOverride } from '../components/ui/GlobalAlertModal';
+
+installGlobalAlertOverride();
 import {
   registerForPushNotifications,
   resolveNotificationRoute,
@@ -143,6 +146,7 @@ export default function RootLayout() {
           <Stack.Screen name="(admin)" />
         </Stack>
         <UpgradeModal />
+        <GlobalAlertModal />
         <ToastHost />
       </ThemeProvider>
     </SafeAreaProvider>

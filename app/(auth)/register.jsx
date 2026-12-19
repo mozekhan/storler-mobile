@@ -10,6 +10,8 @@ import {
   TextInput,
   ActivityIndicator,
   StatusBar,
+  ScrollView,
+  Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -23,6 +25,7 @@ import {
   Eye,
   EyeOff,
   CheckCircle2,
+  Check,
 } from 'lucide-react-native';
 import { colors, spacing, typography, radius, shadows } from '../../constants/tokens';
 import StorlerLogo from '../../components/ui/StorlerLogo';
@@ -40,8 +43,13 @@ export default function RegisterScreen() {
     password: '',
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+
+  const PUBLIC_WEB_URL = (
+    process.env.EXPO_PUBLIC_PUBLIC_WEB_URL || 'https://storler-public-web.vercel.app'
+  ).replace(/\/$/, '');
 
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -54,6 +62,10 @@ export default function RegisterScreen() {
       setError('Password must be at least 8 characters.');
       return;
     }
+    if (!acceptedTerms) {
+      setError('Please accept the Terms of Service and Privacy Policy to continue.');
+      return;
+    }
 
     setLoading(true);
     setError(null);
@@ -64,6 +76,8 @@ export default function RegisterScreen() {
         email: form.email.trim().toLowerCase(),
         phone: form.phone.trim(),
         password: form.password,
+        acceptedTerms: true,
+        acceptedPrivacy: true,
       });
       const { user, accessToken, refreshToken } = res.data?.data || {};
       if (accessToken && user) {
@@ -111,16 +125,18 @@ export default function RegisterScreen() {
         </View>
       </View>
 
-      {/* Main Compact Form — Fits 1 Viewport */}
+      {/* Main Compact Form */}
       <KeyboardAvoidingView
         style={styles.body}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View
-          style={[
+        <ScrollView
+          contentContainerStyle={[
             styles.content,
-            { paddingBottom: Math.max(insets.bottom, 12) + 8 },
+            { paddingBottom: Math.max(insets.bottom, 16) + 12 },
           ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
           <View style={styles.card}>
             {error && (
@@ -232,8 +248,44 @@ export default function RegisterScreen() {
               </Text>
             </View>
 
+            {/* Terms of Service & Privacy Policy acceptance */}
             <TouchableOpacity
-              style={[styles.primaryBtn, loading && styles.primaryBtnDisabled]}
+              style={styles.termsRow}
+              onPress={() => {
+                setAcceptedTerms((v) => !v);
+                if (error && !acceptedTerms) setError(null);
+              }}
+              activeOpacity={0.8}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: acceptedTerms }}
+            >
+              <View style={[styles.checkbox, acceptedTerms && styles.checkboxChecked]}>
+                {acceptedTerms && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
+              </View>
+              <Text style={styles.termsText}>
+                I agree to the{' '}
+                <Text
+                  style={styles.termsLink}
+                  onPress={() => Linking.openURL(`${PUBLIC_WEB_URL}/terms`)}
+                >
+                  Terms of Service
+                </Text>{' '}
+                and{' '}
+                <Text
+                  style={styles.termsLink}
+                  onPress={() => Linking.openURL(`${PUBLIC_WEB_URL}/privacy`)}
+                >
+                  Privacy Policy
+                </Text>
+                .
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.primaryBtn,
+                (loading || !acceptedTerms) && styles.primaryBtnDisabled,
+              ]}
               onPress={handleRegister}
               disabled={loading}
               activeOpacity={0.85}
@@ -255,7 +307,7 @@ export default function RegisterScreen() {
               <Text style={styles.footerLink}>Sign in</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </View>
   );
@@ -365,6 +417,39 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: colors.primaryDark || colors.primary,
     lineHeight: 16,
+  },
+  termsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginBottom: 14,
+    paddingHorizontal: 2,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: colors.gray[300],
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  checkboxChecked: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  termsText: {
+    flex: 1,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: colors.gray[600],
+  },
+  termsLink: {
+    color: colors.primary,
+    fontWeight: typography.weight.bold,
+    textDecorationLine: 'underline',
   },
   primaryBtn: {
     flexDirection: 'row',

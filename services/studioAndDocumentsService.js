@@ -234,6 +234,28 @@ const StudioAndDocumentsService = {
     return res.data.data;
   },
 
+  async uploadDocumentBrandLogo(asset, assetType = 'logo') {
+    const formData = new FormData();
+    const uri = asset.uri;
+    const filename = asset.fileName || uri.split('/').pop() || 'brand-logo.png';
+    const ext = filename.split('.').pop()?.toLowerCase();
+    const mimeType =
+      asset.mimeType ||
+      (ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
+
+    formData.append('logo', {
+      uri,
+      name: filename,
+      type: mimeType,
+    });
+    formData.append('assetType', assetType);
+
+    const res = await api.post('/v1/document-design/branding/logo', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return res.data.data;
+  },
+
   async aiGenerateDesignTemplate(payload) {
     const res = await api.post('/v1/document-design/ai/generate', payload);
     return res.data.data;
