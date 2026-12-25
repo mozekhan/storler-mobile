@@ -94,39 +94,46 @@ const authStore = (set, get) => ({
 
   initialize: async () => {
     try {
-      const token = await AsyncStorage.getItem("accessToken");
-      const userData = await AsyncStorage.getItem("user");
-      const currentStoreData = await AsyncStorage.getItem("currentStore");
+      const pairs = await AsyncStorage.multiGet([
+        "accessToken",
+        "user",
+        "currentStore",
+        "activeBusiness",
+        "accessibleStores",
+      ]);
+      const stored = Object.fromEntries(pairs);
+      const token = stored.accessToken;
+      const userData = stored.user;
 
       if (token && userData) {
         const user = JSON.parse(userData);
-        const accessibleStores = await get().getAccessibleStores(user);
-
-        // If the token expired during initialization, the API interceptor clears AsyncStorage.
-        // Never mark the user authenticated with an invalidated token.
-        const latestToken = await AsyncStorage.getItem("accessToken");
-        if (!latestToken) {
-          set({
-            user: null,
-            token: null,
-            isAuthenticated: false,
-            currentStore: null,
-            accessibleStores: [],
-            businesses: [],
-            activeBusiness: null,
-          });
-          return;
+        let cachedStores = [];
+        if (stored.accessibleStores) {
+          try {
+            const parsed = JSON.parse(stored.accessibleStores);
+            if (Array.isArray(parsed)) cachedStores = parsed;
+          } catch {}
+        }
+        if (cachedStores.length === 0) {
+          cachedStores =
+            user?.assignedStores?.length > 0
+              ? user.assignedStores
+              : user?.storeId
+              ? [user.storeId]
+              : [];
         }
 
         let currentStore = null;
-        if (currentStoreData) {
-          currentStore = JSON.parse(currentStoreData);
-        } else {
-          currentStore = user.currentStoreId || user.storeId || accessibleStores[0] || null;
+        if (stored.currentStore) {
+          try {
+            currentStore = JSON.parse(stored.currentStore);
+          } catch {}
+        }
+        if (!currentStore) {
+          currentStore = user.currentStoreId || user.storeId || cachedStores[0] || null;
         }
 
-        const activeBusinessData = await AsyncStorage.getItem("activeBusiness");
-        const activeBusiness = activeBusinessData ? JSON.parse(activeBusinessData) : null;
+        const activeBusiness = stored.activeBusiness ? JSON.parse(stored.activeBusiness) : null;
 
         // Validate that restored currentStore belongs to activeBusiness
         const activeBizId = activeBusiness?._id ? String(activeBusiness._id) : null;
@@ -136,7 +143,7 @@ const authStore = (set, get) => ({
           currentStore.businessId &&
           String(currentStore.businessId?._id || currentStore.businessId) !== activeBizId
         ) {
-          currentStore = accessibleStores[0] || null;
+          currentStore = cachedStores[0] || null;
           if (currentStore) {
             await AsyncStorage.setItem("currentStore", JSON.stringify(currentStore)).catch(() => {});
           } else {
@@ -146,19 +153,56 @@ const authStore = (set, get) => ({
 
         const resolvedStoreId = currentStore?._id || (typeof currentStore === "string" ? currentStore : null);
         updateSessionCache({
-          accessToken: latestToken,
+          accessToken: token,
           storeId: resolvedStoreId,
           businessId: activeBizId || user.currentBusinessId?._id || user.currentBusinessId || null,
         });
 
+        // Unblock app startup immediately with cached session; refresh stores in background
         set({
-          token: latestToken,
+          token,
           user,
           isAuthenticated: true,
           currentStore,
-          accessibleStores,
+          accessibleStores: cachedStores,
           activeBusiness,
+          isLoading: false,
         });
+
+        // Background store sync (never blocks splash screen on slow/cold-starting server)
+        get()
+          .getAccessibleStores(user)
+          .then(async (freshStores) => {
+            const latestToken = await AsyncStorage.getItem("accessToken");
+            if (!latestToken) {
+              set({
+                user: null,
+                token: null,
+                isAuthenticated: false,
+                currentStore: null,
+                accessibleStores: [],
+                businesses: [],
+                activeBusiness: null,
+              });
+              return;
+            }
+            if (Array.isArray(freshStores) && freshStores.length > 0) {
+              const cur = get().currentStore;
+              const curId = cur?._id || cur;
+              const matched = freshStores.find((s) => String(s._id) === String(curId));
+              const nextStore = matched || freshStores[0];
+              if (nextStore?._id) {
+                updateSessionCache({ storeId: nextStore._id });
+                await AsyncStorage.setItem("currentStore", JSON.stringify(nextStore)).catch(() => {});
+              }
+              set({
+                accessibleStores: freshStores,
+                currentStore: nextStore,
+              });
+            }
+          })
+          .catch(() => {});
+        return;
       }
     } catch (error) {
       console.error("Auth initialization error:", error);

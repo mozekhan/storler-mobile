@@ -12,6 +12,7 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -63,6 +64,8 @@ export default function ProductBarcodeScannerModal({
   onProductResolved,
 }) {
   const insets = useSafeAreaInsets();
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
+  const [cameraLayout, setCameraLayout] = useState({ width: 0, height: 0 });
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState('back');
   const [torchOn, setTorchOn] = useState(false);
@@ -233,6 +236,14 @@ export default function ProductBarcodeScannerModal({
   const isCameraActive = visible && cameraMounted && hasCameraPermission && !manualMode;
   const torchSupported = facing === 'back';
 
+  const SCAN_BOX_W = Math.min(270, Math.max(220, (cameraLayout.width || winWidth) - 56));
+  const SCAN_BOX_H = 160;
+  const camW = cameraLayout.width || winWidth;
+  const camH = cameraLayout.height || Math.max(360, winHeight - 210);
+  const topMaskH = Math.max(0, Math.floor((camH - SCAN_BOX_H) / 2));
+  const bottomMaskH = Math.max(0, camH - SCAN_BOX_H - topMaskH);
+  const sideMaskW = Math.max(0, Math.floor((camW - SCAN_BOX_W) / 2));
+
   return (
     <Modal
       visible={visible}
@@ -321,7 +332,18 @@ export default function ProductBarcodeScannerModal({
             </View>
           </View>
         ) : (
-          <View style={styles.cameraWrap} collapsable={false}>
+          <View
+            style={styles.cameraWrap}
+            collapsable={false}
+            onLayout={(e) => {
+              const { width, height } = e.nativeEvent.layout;
+              if (width > 0 && height > 0) {
+                setCameraLayout((prev) =>
+                  prev.width === width && prev.height === height ? prev : { width, height },
+                );
+              }
+            }}
+          >
             {cameraMounted && (
               <CameraView
                 key={`barcode-cam-${facing}-${cameraSession}`}
@@ -342,7 +364,7 @@ export default function ProductBarcodeScannerModal({
               />
             )}
             {cameraError ? (
-              <View style={styles.frameOverlay} pointerEvents="box-none">
+              <View style={[styles.frameOverlay, { width: camW, height: camH }]} pointerEvents="box-none">
                 <View style={styles.cameraErrorCard}>
                   <AlertCircle size={26} color="#F87171" />
                   <Text style={styles.cameraErrorTitle}>Camera Unavailable</Text>
@@ -360,19 +382,25 @@ export default function ProductBarcodeScannerModal({
                 </View>
               </View>
             ) : (
-              <View style={styles.maskOverlay} pointerEvents="none">
-                <View style={styles.maskTop} />
-                <View style={styles.maskMiddle}>
-                  <View style={styles.maskSide} />
-                  <View style={[styles.scanBox, paused && { borderColor: '#F59E0B' }]}>
+              <View style={[styles.maskOverlay, { width: camW, height: camH }]} pointerEvents="none">
+                <View style={[styles.maskBand, { width: camW, height: topMaskH }]} />
+                <View style={{ width: camW, height: SCAN_BOX_H, flexDirection: 'row' }}>
+                  <View style={[styles.maskBand, { width: sideMaskW, height: SCAN_BOX_H }]} />
+                  <View
+                    style={[
+                      styles.scanBox,
+                      { width: SCAN_BOX_W, height: SCAN_BOX_H },
+                      paused && { borderColor: '#F59E0B' },
+                    ]}
+                  >
                     {(!cameraReady || resolving) && <ActivityIndicator size="large" color="#FFFFFF" />}
                     {cameraReady && paused && !resolving && (
                       <Text style={styles.pausedBadge}>PAUSED</Text>
                     )}
                   </View>
-                  <View style={styles.maskSide} />
+                  <View style={[styles.maskBand, { flex: 1, height: SCAN_BOX_H }]} />
                 </View>
-                <View style={styles.maskBottom}>
+                <View style={[styles.maskBottom, { width: camW, height: bottomMaskH }]}>
                   <Text style={styles.frameTip}>
                     {cameraReady ? 'Align barcode inside the frame' : 'Starting camera…'}
                   </Text>
@@ -425,7 +453,12 @@ export default function ProductBarcodeScannerModal({
         )}
 
         {/* Bottom Controls */}
-        <View style={[styles.controlsBar, { paddingBottom: Math.max(insets.bottom, 16) + 4 }]}>
+        <View
+          style={[
+            styles.controlsBar,
+            { paddingBottom: Math.max(insets.bottom, Platform.OS === 'android' ? 32 : 34) + 8 },
+          ]}
+        >
           <TouchableOpacity
             style={[styles.ctrlBtn, (manualMode || !hasCameraPermission || !torchSupported) && { opacity: 0.45 }]}
             onPress={() => setTorchOn((v) => !v)}
@@ -538,24 +571,16 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(15,23,42,0.45)',
   },
   maskOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    left: 0,
     flexDirection: 'column',
   },
-  maskTop: {
-    flex: 1,
-    backgroundColor: 'rgba(15,23,42,0.45)',
-  },
-  maskMiddle: {
-    height: 160,
-    flexDirection: 'row',
-  },
-  maskSide: {
-    flex: 1,
-    backgroundColor: 'rgba(15,23,42,0.45)',
+  maskBand: {
+    backgroundColor: 'rgba(15,23,42,0.48)',
   },
   maskBottom: {
-    flex: 1,
-    backgroundColor: 'rgba(15,23,42,0.45)',
+    backgroundColor: 'rgba(15,23,42,0.48)',
     alignItems: 'center',
     paddingTop: 18,
   },
@@ -659,10 +684,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    paddingBottom: Platform.OS === 'ios' ? 30 : 16,
+    gap: 12,
+    paddingHorizontal: 22,
+    paddingTop: 16,
+    paddingBottom: Platform.OS === 'ios' ? 42 : 40,
     backgroundColor: '#0F172A',
     borderTopWidth: 1,
     borderTopColor: '#1E293B',
@@ -673,7 +698,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 11,
+    paddingVertical: 12,
     borderRadius: 12,
     backgroundColor: '#1E293B',
   },

@@ -29,29 +29,39 @@ async function getPersistentDeviceId() {
 }
 
 
+const PROD_API_URL = "https://storler-server.onrender.com/api";
+
+const isLocalOrPrivateHttpUrl = (url) =>
+  /^http:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(
+    String(url || "").trim()
+  );
+
 const resolveApiUrl = () => {
-  const fromEnv = process.env.EXPO_PUBLIC_API_URL;
-  if (fromEnv) return fromEnv;
+  const fromEnv = process.env.EXPO_PUBLIC_API_URL?.trim();
+  if (fromEnv) {
+    // Prevent non-dev (preview / production) APKs from accidentally using a baked-in LAN IP
+    if (!__DEV__ && isLocalOrPrivateHttpUrl(fromEnv)) {
+      return PROD_API_URL;
+    }
+    return fromEnv;
+  }
 
   // Dev fallback: allow a LAN dev server to be pointed at via env
   if (__DEV__) {
-    const devUrl = process.env.EXPO_PUBLIC_API_URL_DEV;
+    const devUrl = process.env.EXPO_PUBLIC_API_URL_DEV?.trim();
     if (devUrl) return devUrl;
-    // Default dev fallback — physical device needs the LAN IP
-    return 'http://10.56.246.73:5000/api';
+    return PROD_API_URL;
   }
 
-  // Production fallback (used only if EXPO_PUBLIC_API_URL is not set)
-  return 'https://storler-server.onrender.com/api';
+  return PROD_API_URL;
 };
 
 const API_URL = resolveApiUrl();
 
 const api = axios.create({
   baseURL: API_URL,
-  // 60s for dev (Render free tier cold start can exceed 30s);
-  // 20s for prod (real infra responds much faster).
-  timeout: __DEV__ ? 60000 : 20000,
+  // 65s timeout accommodates Render cold starts in both dev and preview/prod builds
+  timeout: 65000,
   headers: {
     "Content-Type": "application/json",
   },
@@ -202,11 +212,34 @@ const clearAuthAndNotify = async () => {
 
 let refreshPromise = null;
 
-// Response interceptor - handle token refresh
+// Response interceptor - handle transient cold-start retries & token refresh
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
+
+    // Auto-retry once on transient Render cold-start 502/503/504 or timeout for safe requests
+    const respStatus = error.response?.status;
+    const isColdStartTransient =
+      error.code === "ECONNABORTED" ||
+      respStatus === 502 ||
+      respStatus === 503 ||
+      respStatus === 504;
+    const method = String(originalRequest?.method || "get").toLowerCase();
+    const isSafeToRetry =
+      method === "get" || originalRequest?.url?.includes("/auth/login");
+
+    if (
+      originalRequest &&
+      !originalRequest._coldStartRetried &&
+      isColdStartTransient &&
+      isSafeToRetry
+    ) {
+      originalRequest._coldStartRetried = true;
+      await new Promise((r) => setTimeout(r, 1500));
+      return api(originalRequest);
+    }
+
     const isAuthRoute =
       originalRequest?.url?.includes("/auth/login") ||
       originalRequest?.url?.includes("/auth/register") ||

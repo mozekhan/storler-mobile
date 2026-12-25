@@ -17,6 +17,8 @@ installGlobalAlertOverride();
 import {
   registerForPushNotifications,
   resolveNotificationRoute,
+  isPushRegistrationBusy,
+  hasNativeTokenChanged,
 } from '../services/pushNotificationService';
 import socketService from '../services/socket';
 
@@ -93,7 +95,10 @@ export default function RootLayout() {
   // Register/refresh device push token & manage real-time Socket.IO room lifecycle
   useEffect(() => {
     if (isAuthenticated) {
-      registerForPushNotifications().catch(() => {});
+      registerForPushNotifications({
+        businessId: activeBusinessId,
+        storeId: currentStoreId,
+      }).catch(() => {});
       socketService.switchContext({ businessId: activeBusinessId, storeId: currentStoreId });
       if (pendingNotificationRouteRef.current) {
         const target = pendingNotificationRouteRef.current;
@@ -105,14 +110,22 @@ export default function RootLayout() {
     } else {
       socketService.disconnect();
     }
-  }, [isAuthenticated, activeBusinessId, currentStoreId, router]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated, activeBusinessId, currentStoreId]);
 
-  // Listen for OS push token rotation and re-register automatically
+  // Listen for OS push token rotation — ignore events emitted by our own getExpoPushTokenAsync() call
   useEffect(() => {
     if (!Notifications.addPushTokenListener) return undefined;
-    const tokenSub = Notifications.addPushTokenListener(() => {
-      if (useAuthStore.getState().isAuthenticated) {
-        registerForPushNotifications().catch(() => {});
+    const tokenSub = Notifications.addPushTokenListener((pushToken) => {
+      if (isPushRegistrationBusy()) return;
+      if (!hasNativeTokenChanged(pushToken)) return;
+      const state = useAuthStore.getState();
+      if (state.isAuthenticated) {
+        registerForPushNotifications({
+          businessId: state.activeBusiness?._id || null,
+          storeId: state.currentStore?._id || state.currentStore || null,
+          force: true,
+        }).catch(() => {});
       }
     });
     return () => {

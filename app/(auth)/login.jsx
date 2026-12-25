@@ -1,5 +1,5 @@
 // app/(auth)/login.jsx
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -26,6 +26,7 @@ import {
   Store,
 } from 'lucide-react-native';
 import { useAuth } from '../../hooks/useAuth';
+import api from '../../services/api';
 import { colors, spacing, typography, radius, shadows } from '../../constants/tokens';
 import StorlerLogo from '../../components/ui/StorlerLogo';
 
@@ -39,6 +40,11 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+
+  // Silently warm up Render backend while user enters credentials
+  useEffect(() => {
+    api.get('/health', { timeout: 65000 }).catch(() => {});
+  }, []);
 
   const handleLogin = async () => {
     if (!email.trim() || !password) {

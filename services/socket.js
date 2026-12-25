@@ -5,10 +5,19 @@ import { io } from 'socket.io-client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 
+const PROD_API_URL = 'https://storler-server.onrender.com/api';
+
+const isLocalOrPrivateHttpUrl = (url) =>
+  /^http:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(
+    String(url || '').trim(),
+  );
+
 const getSocketBaseURL = () => {
+  const fromEnv = process.env.EXPO_PUBLIC_API_URL?.trim();
   const apiBase =
-    process.env.EXPO_PUBLIC_API_URL ||
-    'https://storler-server.onrender.com/api';
+    fromEnv && (__DEV__ || !isLocalOrPrivateHttpUrl(fromEnv))
+      ? fromEnv
+      : PROD_API_URL;
   return apiBase.replace(/\/api\/?$/, '');
 };
 

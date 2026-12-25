@@ -7,6 +7,31 @@ import api from './api';
 
 const PUSH_TOKEN_STORAGE_KEY = 'storler_expo_push_token';
 
+// Guards against concurrent / re-entrant registration loops (e.g. Android addPushTokenListener
+// firing synchronously whenever getExpoPushTokenAsync() internally queries FCM).
+let inFlightRegistration = null;
+let isFetchingExpoToken = false;
+let lastRegisteredKey = null;
+let lastRegisteredAt = 0;
+let lastNativeDeviceToken = null;
+const MIN_RE_REGISTER_INTERVAL_MS = 30 * 1000;
+
+export function isPushRegistrationBusy() {
+  return Boolean(inFlightRegistration || isFetchingExpoToken);
+}
+
+export function hasNativeTokenChanged(incomingToken) {
+  const next = typeof incomingToken === 'string' ? incomingToken : incomingToken?.data;
+  if (!next) return false;
+  if (!lastNativeDeviceToken) {
+    lastNativeDeviceToken = next;
+    return false;
+  }
+  if (lastNativeDeviceToken === next) return false;
+  lastNativeDeviceToken = next;
+  return true;
+}
+
 // Configure foreground notification display globally
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -59,66 +84,105 @@ export async function getPushPermissionStatus() {
 /**
  * Request push permissions (on physical devices), obtain Expo push token,
  * and register it with the authenticated Storler backend.
+ * Deduplicates concurrent calls and skips redundant POSTs when token + context are unchanged.
  */
-export async function registerForPushNotifications() {
-  try {
-    if (!Device.isDevice) {
-      return { skipped: true, reason: 'PHYSICAL_DEVICE_REQUIRED' };
-    }
-
-    await ensureAndroidChannels();
-
-    const { status: existingStatus } = await Notifications.getPermissionsAsync();
-    let finalStatus = existingStatus;
-    if (existingStatus !== 'granted') {
-      const { status } = await Notifications.requestPermissionsAsync();
-      finalStatus = status;
-    }
-    if (finalStatus !== 'granted') {
-      return { granted: false, status: finalStatus };
-    }
-
-    const projectId =
-      Constants?.expoConfig?.extra?.eas?.projectId ||
-      Constants?.easConfig?.projectId;
-    if (!projectId) {
-      return { skipped: true, reason: 'MISSING_EAS_PROJECT_ID' };
-    }
-
-    // On Android, Expo push tokens require Firebase (googleServicesFile) to be configured.
-    // Skip silently in dev/Expo Go when google-services.json is not yet present.
-    if (Platform.OS === 'android' && !Constants?.expoConfig?.android?.googleServicesFile) {
-      return { skipped: true, reason: 'FCM_NOT_CONFIGURED' };
-    }
-
-    const tokenRes = await Notifications.getExpoPushTokenAsync({ projectId });
-    const expoPushToken = tokenRes?.data;
-    if (!expoPushToken) return { skipped: true, reason: 'NO_TOKEN' };
-
-    await AsyncStorage.setItem(PUSH_TOKEN_STORAGE_KEY, expoPushToken);
-
-    await api.post('/notifications/devices/register', {
-      expoPushToken,
-      platform: Platform.OS,
-      deviceName: Device.deviceName || Device.modelName || Platform.OS,
-      appVersion: Constants?.expoConfig?.version || '1.0.0',
-    });
-
-    return { granted: true, expoPushToken };
-  } catch (err) {
-    const msg = String(err?.message || '');
-    if (msg.includes('FirebaseApp') || msg.includes('googleServicesFile') || msg.includes('Firebase Messaging')) {
-      return { skipped: true, reason: 'FCM_NOT_CONFIGURED' };
-    }
-    console.warn('[PushNotificationService] Registration skipped/failed:', msg);
-    return { error: msg || 'Registration failed' };
+export async function registerForPushNotifications({
+  businessId = null,
+  storeId = null,
+  force = false,
+} = {}) {
+  if (inFlightRegistration) {
+    return inFlightRegistration;
   }
+
+  inFlightRegistration = (async () => {
+    try {
+      if (!Device.isDevice) {
+        return { skipped: true, reason: 'PHYSICAL_DEVICE_REQUIRED' };
+      }
+
+      await ensureAndroidChannels();
+
+      const { status: existingStatus } = await Notifications.getPermissionsAsync();
+      let finalStatus = existingStatus;
+      if (existingStatus !== 'granted') {
+        const { status } = await Notifications.requestPermissionsAsync();
+        finalStatus = status;
+      }
+      if (finalStatus !== 'granted') {
+        return { granted: false, status: finalStatus };
+      }
+
+      const projectId =
+        Constants?.expoConfig?.extra?.eas?.projectId ||
+        Constants?.easConfig?.projectId;
+      if (!projectId) {
+        return { skipped: true, reason: 'MISSING_EAS_PROJECT_ID' };
+      }
+
+      // On Android, Expo push tokens require Firebase (googleServicesFile) to be configured.
+      // Skip silently in dev/Expo Go when google-services.json is not yet present.
+      if (Platform.OS === 'android' && !Constants?.expoConfig?.android?.googleServicesFile) {
+        return { skipped: true, reason: 'FCM_NOT_CONFIGURED' };
+      }
+
+      isFetchingExpoToken = true;
+      let tokenRes;
+      try {
+        tokenRes = await Notifications.getExpoPushTokenAsync({ projectId });
+      } finally {
+        // Keep guard briefly while native token event queue drains
+        setTimeout(() => {
+          isFetchingExpoToken = false;
+        }, 500);
+      }
+
+      const expoPushToken = tokenRes?.data;
+      if (!expoPushToken) return { skipped: true, reason: 'NO_TOKEN' };
+
+      const regKey = `${expoPushToken}::${businessId || ''}::${storeId || ''}`;
+      if (
+        !force &&
+        lastRegisteredKey === regKey &&
+        Date.now() - lastRegisteredAt < MIN_RE_REGISTER_INTERVAL_MS
+      ) {
+        return { granted: true, expoPushToken, deduplicated: true };
+      }
+
+      await AsyncStorage.setItem(PUSH_TOKEN_STORAGE_KEY, expoPushToken);
+
+      await api.post('/notifications/devices/register', {
+        expoPushToken,
+        platform: Platform.OS,
+        deviceName: Device.deviceName || Device.modelName || Platform.OS,
+        appVersion: Constants?.expoConfig?.version || '1.0.0',
+      });
+
+      lastRegisteredKey = regKey;
+      lastRegisteredAt = Date.now();
+
+      return { granted: true, expoPushToken };
+    } catch (err) {
+      const msg = String(err?.message || '');
+      if (msg.includes('FirebaseApp') || msg.includes('googleServicesFile') || msg.includes('Firebase Messaging')) {
+        return { skipped: true, reason: 'FCM_NOT_CONFIGURED' };
+      }
+      console.warn('[PushNotificationService] Registration skipped/failed:', msg);
+      return { error: msg || 'Registration failed' };
+    } finally {
+      inFlightRegistration = null;
+    }
+  })();
+
+  return inFlightRegistration;
 }
 
 /**
  * Deactivate this device's push token on logout BEFORE clearing auth tokens.
  */
 export async function unregisterPushNotifications() {
+  lastRegisteredKey = null;
+  lastRegisteredAt = 0;
   try {
     const token = await AsyncStorage.getItem(PUSH_TOKEN_STORAGE_KEY);
     if (token) {
