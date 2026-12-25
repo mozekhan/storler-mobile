@@ -1165,7 +1165,7 @@ export default function StaffDetailScreen() {
           rightAction={
             canEdit && (
               <TouchableOpacity
-                onPress={() => router.push(`/staff/${id}/edit`)}
+                onPress={() => router.push(`/(admin)/staff/${id}/edit`)}
                 style={styles.headerBtn}
               >
                 <Edit size={20} color={colors.primary} />

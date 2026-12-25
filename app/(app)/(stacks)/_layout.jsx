@@ -26,6 +26,7 @@ export default function StacksLayout() {
       <Stack.Screen name="documents/studio" options={{ headerShown: false }} />
       <Stack.Screen name="documents/catalogues" options={{ headerShown: false }} />
       <Stack.Screen name="documents/quotations" options={{ headerShown: false }} />
+      <Stack.Screen name="support/index" options={{ headerShown: false }} />
     </Stack>
   );
 }

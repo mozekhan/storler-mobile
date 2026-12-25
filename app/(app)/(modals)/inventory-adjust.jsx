@@ -287,6 +287,7 @@ export default function InventoryAdjust() {
   const router = useRouter();
   const { productId, productName, currentStock } = useLocalSearchParams();
   const [quantity, setQuantity] = useState(0);
+  const [quantityText, setQuantityText] = useState('0');
   const [reason, setReason] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -341,19 +342,43 @@ export default function InventoryAdjust() {
           <View style={styles.quantityRow}>
             <TouchableOpacity
               style={styles.quantityButton}
-              onPress={() => setQuantity(prev => Math.max(-999, prev - 1))}
+              onPress={() => {
+                const next = Math.max(-99999, quantity - 1);
+                setQuantity(next);
+                setQuantityText(String(next));
+              }}
             >
               <Minus size={20} color={Colors.gray500} />
             </TouchableOpacity>
             <TextInput
               style={styles.quantityInput}
-              keyboardType="numeric"
-              value={String(quantity)}
-              onChangeText={(text) => setQuantity(parseInt(text) || 0)}
+              keyboardType="numbers-and-punctuation"
+              value={quantityText}
+              onChangeText={(text) => {
+                const cleaned = text.replace(/[^0-9-]/g, '').replace(/(?!^)-/g, '');
+                setQuantityText(cleaned);
+                const parsed = parseInt(cleaned, 10);
+                if (!Number.isNaN(parsed)) {
+                  setQuantity(parsed);
+                } else if (cleaned === '' || cleaned === '-') {
+                  setQuantity(0);
+                }
+              }}
+              onBlur={() => {
+                const parsed = parseInt(quantityText, 10);
+                const safe = Number.isNaN(parsed) ? 0 : parsed;
+                setQuantity(safe);
+                setQuantityText(String(safe));
+              }}
+              selectTextOnFocus
             />
             <TouchableOpacity
               style={styles.quantityButton}
-              onPress={() => setQuantity(prev => prev + 1)}
+              onPress={() => {
+                const next = quantity + 1;
+                setQuantity(next);
+                setQuantityText(String(next));
+              }}
             >
               <Plus size={20} color={Colors.gray500} />
             </TouchableOpacity>

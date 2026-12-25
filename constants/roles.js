@@ -7,23 +7,60 @@ export const Roles = {
   FINANCE_MANAGER: 'FINANCE_MANAGER',
   FINANCE_CASHIER: 'FINANCE_CASHIER',
   WAREHOUSE_MANAGER: 'WAREHOUSE_MANAGER',
-  WAREHOUSE_STAFF: 'WAREHOUSE_STAFF'
+  WAREHOUSE_STAFF: 'WAREHOUSE_STAFF',
 };
 
 export const Permissions = {
+  // Transactions
   TRANSACTION_CREATE: 'transaction:create',
   TRANSACTION_READ_OWN: 'transaction:read:own',
   TRANSACTION_READ_ALL: 'transaction:read:all',
   TRANSACTION_UPDATE: 'transaction:update',
   TRANSACTION_DELETE: 'transaction:delete',
+  // Payments
   PAYMENT_PROCESS: 'payment:process',
   PAYMENT_REFUND: 'payment:refund',
+  // Inventory
   INVENTORY_READ: 'inventory:read',
   INVENTORY_ADJUST: 'inventory:adjust',
   INVENTORY_RELEASE: 'inventory:release',
+  // Products
+  PRODUCT_READ: 'product:read',
+  PRODUCT_CREATE: 'product:create',
+  PRODUCT_UPDATE: 'product:update',
+  PRODUCT_DELETE: 'product:delete',
+  // Staff / Users
   USER_CREATE: 'user:create',
   USER_UPDATE: 'user:update',
+  // Audit
   AUDIT_READ: 'audit:read',
+  // Customers / Suppliers / Purchases / Expenses / Accounting / Returns
+  CUSTOMER_READ: 'customer:read',
+  CUSTOMER_MANAGE: 'customer:manage',
+  SUPPLIER_READ: 'supplier:read',
+  SUPPLIER_MANAGE: 'supplier:manage',
+  PURCHASE_READ: 'purchase:read',
+  PURCHASE_CREATE: 'purchase:create',
+  PURCHASE_MANAGE: 'purchase:manage',
+  EXPENSE_READ: 'expense:read',
+  EXPENSE_MANAGE: 'expense:manage',
+  ACCOUNTING_READ: 'accounting:read',
+  ACCOUNTING_MANAGE: 'accounting:manage',
+  RETURN_PROCESS: 'return:process',
+  // Pricing Engine
+  PRICING_READ: 'pricing:read',
+  PRICING_CREATE: 'pricing:create',
+  PRICING_UPDATE: 'pricing:update',
+  PRICING_DELETE: 'pricing:delete',
+  PRICING_OVERRIDE: 'pricing:override',
+  PRICING_APPROVE: 'pricing:approve',
+  PRICING_VIEW_COST: 'pricing:view_cost',
+  PRICING_MANAGE_PRICE_LISTS: 'pricing:manage_price_lists',
+  PRICING_MANAGE_RULES: 'pricing:manage_rules',
+  PRICING_MANAGE_SETTINGS: 'pricing:manage_settings',
+  PRICING_MANAGE_PROMOTIONS: 'pricing:manage_promotions',
+  PRICING_MANAGE_CUSTOMER_AGREEMENTS: 'pricing:manage_customer_agreements',
+  // Reports
   REPORT_GENERATE: 'report:generate',
   REPORT_BUSINESS_READ: 'report:business:read',
   REPORT_SALES_READ: 'report:sales:read',
@@ -45,9 +82,13 @@ export const Permissions = {
   REPORT_FORECAST_READ: 'report:forecast:read',
   REPORT_AI_READ: 'report:ai:read',
   REPORT_EXPORT: 'report:export',
+  REPORT_SCHEDULE: 'report:schedule',
+  REPORT_SHARE: 'report:share',
+  // Stores
   STORE_MANAGE: 'store:manage',
   STORE_SWITCH: 'store:switch',
   STORE_VIEW_ALL: 'store:view:all',
+  // Product Studio & Documents
   PRODUCT_STUDIO_USE: 'product_studio:use',
   PRODUCT_STUDIO_APPROVE: 'product_studio:approve',
   CATALOGUE_READ: 'catalogue:read',
@@ -62,60 +103,31 @@ export const Permissions = {
   QUOTATION_APPROVE: 'quotation:approve',
   QUOTATION_DELETE: 'quotation:delete',
   DOCUMENT_TEMPLATE_MANAGE: 'document_template:manage',
+  // Notifications
+  NOTIFICATION_READ: 'notification:read',
+  NOTIFICATION_MANAGE_PREFERENCES: 'notification:manage_preferences',
+  NOTIFICATION_MANAGE_BUSINESS_SETTINGS: 'notification:manage_business_settings',
+  NOTIFICATION_SEND: 'notification:send',
+  NOTIFICATION_VIEW_DELIVERY_LOGS: 'notification:view_delivery_logs',
+  NOTIFICATION_ACKNOWLEDGE: 'notification:acknowledge',
 };
 
+const ALL_PERMS = Object.values(Permissions);
+
 export const RolePermissions = {
-  [Roles.BUSINESS_OWNER]: Object.values(Permissions),
-  [Roles.SUPER_ADMIN]: Object.values(Permissions),
-  [Roles.ADMIN]: [
-    Permissions.TRANSACTION_READ_ALL,
-    Permissions.USER_CREATE,
-    Permissions.USER_UPDATE,
-    Permissions.AUDIT_READ,
-    Permissions.REPORT_GENERATE,
-    Permissions.REPORT_BUSINESS_READ,
-    Permissions.REPORT_SALES_READ,
-    Permissions.REPORT_FINANCIAL_READ,
-    Permissions.REPORT_PROFIT_READ,
-    Permissions.REPORT_INVENTORY_READ,
-    Permissions.REPORT_PRODUCT_READ,
-    Permissions.REPORT_CUSTOMER_READ,
-    Permissions.REPORT_EMPLOYEE_READ,
-    Permissions.REPORT_STORE_READ,
-    Permissions.REPORT_PURCHASE_READ,
-    Permissions.REPORT_SUPPLIER_READ,
-    Permissions.REPORT_PAYMENT_READ,
-    Permissions.REPORT_CREDIT_READ,
-    Permissions.REPORT_AUDIT_READ,
-    Permissions.REPORT_TAX_READ,
-    Permissions.REPORT_BUDGET_READ,
-    Permissions.REPORT_OPERATIONS_READ,
-    Permissions.REPORT_FORECAST_READ,
-    Permissions.REPORT_AI_READ,
-    Permissions.REPORT_EXPORT,
-    Permissions.INVENTORY_READ,
-    Permissions.INVENTORY_ADJUST,
-    Permissions.STORE_MANAGE,
-    Permissions.STORE_SWITCH,
-    Permissions.PRODUCT_STUDIO_USE,
-    Permissions.PRODUCT_STUDIO_APPROVE,
-    Permissions.CATALOGUE_READ,
-    Permissions.CATALOGUE_CREATE,
-    Permissions.CATALOGUE_EXPORT,
-    Permissions.CATALOGUE_MANAGE,
-    Permissions.QUOTATION_READ,
-    Permissions.QUOTATION_CREATE,
-    Permissions.QUOTATION_UPDATE,
-    Permissions.QUOTATION_SEND,
-    Permissions.QUOTATION_CONVERT,
-    Permissions.QUOTATION_APPROVE,
-    Permissions.QUOTATION_DELETE,
-    Permissions.DOCUMENT_TEMPLATE_MANAGE,
-  ],
+  [Roles.BUSINESS_OWNER]: ALL_PERMS,
+  [Roles.SUPER_ADMIN]: ALL_PERMS,
+  [Roles.ADMIN]: ALL_PERMS.filter(
+    (p) => p !== Permissions.TRANSACTION_DELETE && p !== Permissions.STORE_VIEW_ALL,
+  ),
   [Roles.SALES_MANAGER]: [
     Permissions.TRANSACTION_CREATE,
     Permissions.TRANSACTION_READ_ALL,
     Permissions.INVENTORY_READ,
+    Permissions.PRODUCT_READ,
+    Permissions.CUSTOMER_READ,
+    Permissions.CUSTOMER_MANAGE,
+    Permissions.RETURN_PROCESS,
     Permissions.PRODUCT_STUDIO_USE,
     Permissions.PRODUCT_STUDIO_APPROVE,
     Permissions.CATALOGUE_READ,
@@ -127,6 +139,16 @@ export const RolePermissions = {
     Permissions.QUOTATION_SEND,
     Permissions.QUOTATION_CONVERT,
     Permissions.QUOTATION_APPROVE,
+    Permissions.PRICING_READ,
+    Permissions.PRICING_CREATE,
+    Permissions.PRICING_UPDATE,
+    Permissions.PRICING_OVERRIDE,
+    Permissions.PRICING_APPROVE,
+    Permissions.PRICING_MANAGE_PRICE_LISTS,
+    Permissions.PRICING_MANAGE_RULES,
+    Permissions.PRICING_MANAGE_SETTINGS,
+    Permissions.PRICING_MANAGE_PROMOTIONS,
+    Permissions.PRICING_MANAGE_CUSTOMER_AGREEMENTS,
     Permissions.REPORT_GENERATE,
     Permissions.REPORT_SALES_READ,
     Permissions.REPORT_PRODUCT_READ,
@@ -134,11 +156,17 @@ export const RolePermissions = {
     Permissions.REPORT_EMPLOYEE_READ,
     Permissions.REPORT_CREDIT_READ,
     Permissions.REPORT_EXPORT,
+    Permissions.NOTIFICATION_READ,
+    Permissions.NOTIFICATION_MANAGE_PREFERENCES,
+    Permissions.NOTIFICATION_SEND,
+    Permissions.NOTIFICATION_ACKNOWLEDGE,
   ],
   [Roles.SALES_ATTENDANT]: [
     Permissions.TRANSACTION_CREATE,
     Permissions.TRANSACTION_READ_OWN,
     Permissions.INVENTORY_READ,
+    Permissions.PRODUCT_READ,
+    Permissions.CUSTOMER_READ,
     Permissions.CATALOGUE_READ,
     Permissions.CATALOGUE_EXPORT,
     Permissions.QUOTATION_READ,
@@ -146,16 +174,38 @@ export const RolePermissions = {
     Permissions.QUOTATION_UPDATE,
     Permissions.QUOTATION_SEND,
     Permissions.QUOTATION_CONVERT,
+    Permissions.PRICING_READ,
     Permissions.REPORT_SALES_READ,
+    Permissions.NOTIFICATION_READ,
+    Permissions.NOTIFICATION_MANAGE_PREFERENCES,
+    Permissions.NOTIFICATION_ACKNOWLEDGE,
   ],
   [Roles.FINANCE_MANAGER]: [
+    Permissions.TRANSACTION_READ_ALL,
     Permissions.PAYMENT_PROCESS,
     Permissions.PAYMENT_REFUND,
+    Permissions.CUSTOMER_READ,
+    Permissions.SUPPLIER_READ,
+    Permissions.PURCHASE_READ,
+    Permissions.EXPENSE_READ,
+    Permissions.EXPENSE_MANAGE,
+    Permissions.ACCOUNTING_READ,
+    Permissions.ACCOUNTING_MANAGE,
+    Permissions.RETURN_PROCESS,
     Permissions.CATALOGUE_READ,
     Permissions.CATALOGUE_EXPORT,
     Permissions.QUOTATION_READ,
     Permissions.QUOTATION_APPROVE,
     Permissions.QUOTATION_SEND,
+    Permissions.PRICING_READ,
+    Permissions.PRICING_CREATE,
+    Permissions.PRICING_UPDATE,
+    Permissions.PRICING_OVERRIDE,
+    Permissions.PRICING_APPROVE,
+    Permissions.PRICING_VIEW_COST,
+    Permissions.PRICING_MANAGE_SETTINGS,
+    Permissions.PRICING_MANAGE_PROMOTIONS,
+    Permissions.PRICING_MANAGE_CUSTOMER_AGREEMENTS,
     Permissions.REPORT_GENERATE,
     Permissions.REPORT_BUSINESS_READ,
     Permissions.REPORT_FINANCIAL_READ,
@@ -169,18 +219,39 @@ export const RolePermissions = {
     Permissions.REPORT_FORECAST_READ,
     Permissions.REPORT_AI_READ,
     Permissions.REPORT_EXPORT,
+    Permissions.REPORT_SCHEDULE,
+    Permissions.NOTIFICATION_READ,
+    Permissions.NOTIFICATION_MANAGE_PREFERENCES,
+    Permissions.NOTIFICATION_VIEW_DELIVERY_LOGS,
+    Permissions.NOTIFICATION_ACKNOWLEDGE,
   ],
   [Roles.FINANCE_CASHIER]: [
+    Permissions.TRANSACTION_READ_ALL,
     Permissions.PAYMENT_PROCESS,
+    Permissions.CUSTOMER_READ,
+    Permissions.PRICING_READ,
     Permissions.REPORT_PAYMENT_READ,
     Permissions.REPORT_CREDIT_READ,
+    Permissions.NOTIFICATION_READ,
+    Permissions.NOTIFICATION_MANAGE_PREFERENCES,
+    Permissions.NOTIFICATION_ACKNOWLEDGE,
   ],
   [Roles.WAREHOUSE_MANAGER]: [
+    Permissions.TRANSACTION_READ_ALL,
     Permissions.INVENTORY_READ,
     Permissions.INVENTORY_ADJUST,
     Permissions.INVENTORY_RELEASE,
+    Permissions.PRODUCT_READ,
     Permissions.PRODUCT_STUDIO_USE,
+    Permissions.SUPPLIER_READ,
+    Permissions.SUPPLIER_MANAGE,
+    Permissions.PURCHASE_READ,
+    Permissions.PURCHASE_CREATE,
+    Permissions.PURCHASE_MANAGE,
+    Permissions.RETURN_PROCESS,
     Permissions.CATALOGUE_READ,
+    Permissions.PRICING_READ,
+    Permissions.PRICING_VIEW_COST,
     Permissions.REPORT_GENERATE,
     Permissions.REPORT_INVENTORY_READ,
     Permissions.REPORT_PRODUCT_READ,
@@ -188,11 +259,19 @@ export const RolePermissions = {
     Permissions.REPORT_SUPPLIER_READ,
     Permissions.REPORT_OPERATIONS_READ,
     Permissions.REPORT_EXPORT,
+    Permissions.NOTIFICATION_READ,
+    Permissions.NOTIFICATION_MANAGE_PREFERENCES,
+    Permissions.NOTIFICATION_ACKNOWLEDGE,
   ],
   [Roles.WAREHOUSE_STAFF]: [
+    Permissions.TRANSACTION_READ_ALL,
     Permissions.INVENTORY_READ,
     Permissions.INVENTORY_RELEASE,
+    Permissions.PRODUCT_READ,
     Permissions.REPORT_OPERATIONS_READ,
+    Permissions.NOTIFICATION_READ,
+    Permissions.NOTIFICATION_MANAGE_PREFERENCES,
+    Permissions.NOTIFICATION_ACKNOWLEDGE,
   ],
 };
 
@@ -241,13 +320,13 @@ export const hasPermission = (userRole, permission) => {
 export const hasAnyPermission = (userRole, permissionList) => {
   if (userRole === Roles.BUSINESS_OWNER || userRole === Roles.SUPER_ADMIN) return true;
   const permissions = RolePermissions[userRole] || [];
-  return permissionList.some(p => permissions.includes(p));
+  return permissionList.some((p) => permissions.includes(p));
 };
 
 export const hasAllPermissions = (userRole, permissionList) => {
   if (userRole === Roles.BUSINESS_OWNER || userRole === Roles.SUPER_ADMIN) return true;
   const permissions = RolePermissions[userRole] || [];
-  return permissionList.every(p => permissions.includes(p));
+  return permissionList.every((p) => permissions.includes(p));
 };
 
 export const getAllowedRolesToCreate = (creatorRole) => {
@@ -281,9 +360,6 @@ export const getAllowedRolesToCreate = (creatorRole) => {
       Roles.WAREHOUSE_MANAGER,
       Roles.WAREHOUSE_STAFF,
     ],
-    [Roles.SALES_MANAGER]: [Roles.SALES_ATTENDANT],
-    [Roles.FINANCE_MANAGER]: [Roles.FINANCE_CASHIER],
-    [Roles.WAREHOUSE_MANAGER]: [Roles.WAREHOUSE_STAFF],
   };
   return roleHierarchy[creatorRole] || [];
 };
@@ -295,7 +371,8 @@ export const canCreateRole = (creatorRole, targetRole) => {
 
 export const getStoreAccessLevel = (user) => {
   if (!user) return 'NONE';
-  if (user.role === Roles.SUPER_ADMIN) return 'ALL';
+  const effRole = user.effectiveBusinessRole || user.role;
+  if (effRole === Roles.SUPER_ADMIN || effRole === Roles.BUSINESS_OWNER) return 'ALL';
   if (user.assignedStores && user.assignedStores.length > 0) return 'MULTIPLE';
   if (user.storeId) return 'SINGLE';
   return 'NONE';

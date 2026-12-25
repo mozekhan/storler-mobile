@@ -9,9 +9,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, spacing } from '../../constants/tokens';
+import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 
 /**
- * Standard screen wrapper.
+ * Standard screen wrapper with reliable cross-platform keyboard avoidance.
  *
  * Props:
  *   header: React node (usually <ScreenHeader />)
@@ -19,6 +20,7 @@ import { colors, spacing } from '../../constants/tokens';
  *   padded: boolean, default true
  *   edges: array of safe-area edges, default ['top']
  *   background: color override
+ *   keyboardAvoiding: boolean, default false
  */
 export default function Screen({
   header,
@@ -30,8 +32,24 @@ export default function Screen({
   contentContainerStyle,
   keyboardAvoiding = false,
 }) {
+  const { keyboardHeight } = useKeyboardHeight();
+
+  // On Android (especially Android 15+ edge-to-edge), add safe bottom inset when keyboard opens
+  // so bottom inputs inside scrollable forms stay comfortably above the IME.
+  const androidExtraBottom =
+    keyboardAvoiding && Platform.OS === 'android' && keyboardHeight > 0
+      ? Math.min(keyboardHeight, 320)
+      : 0;
+
   const content = (
-    <View style={[styles.content, padded && styles.padded, contentContainerStyle]}>
+    <View
+      style={[
+        styles.content,
+        padded && styles.padded,
+        contentContainerStyle,
+        androidExtraBottom > 0 && !scroll ? { paddingBottom: androidExtraBottom } : null,
+      ]}
+    >
       {children}
     </View>
   );
@@ -39,8 +57,13 @@ export default function Screen({
   const body = scroll ? (
     <ScrollView
       style={styles.scroll}
-      contentContainerStyle={styles.scrollContent}
+      contentContainerStyle={[
+        styles.scrollContent,
+        androidExtraBottom > 0 ? { paddingBottom: androidExtraBottom } : null,
+      ]}
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+      automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
       showsVerticalScrollIndicator={false}
     >
       {content}
@@ -53,7 +76,8 @@ export default function Screen({
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
+      // Header is rendered ABOVE this KAV, so offset is 0 (prevents excess gap on iOS)
+      keyboardVerticalOffset={0}
     >
       {body}
     </KeyboardAvoidingView>

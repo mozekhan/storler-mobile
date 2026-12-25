@@ -1,5 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import StorlerLoader from '../../../../../components/ui/StorlerLoader';
+import { ScreenPermissionGuard } from '../../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../../constants/roles';
 import {
   View,
   Text,
@@ -31,6 +33,23 @@ const PRICING_MODES = ['INHERIT_BUSINESS', 'FIXED', 'NEGOTIABLE', 'MULTI_LIST', 
 const NEG_MODES = ['INHERIT', 'DISABLED', 'CONTROLLED', 'FLEXIBLE_WITH_APPROVAL'];
 
 export default function ProductPricingScreen() {
+  return (
+    <ScreenPermissionGuard
+      anyOf={[
+        Permissions.PRICING_READ,
+        Permissions.PRICING_UPDATE,
+        Permissions.PRICING_CREATE,
+        Permissions.PRICING_MANAGE_SETTINGS,
+      ]}
+      title="Pricing Access Restricted"
+      message="Your current role does not have permission to access product pricing configuration. Contact your business administrator for assistance."
+    >
+      <ProductPricingScreenContent />
+    </ScreenPermissionGuard>
+  );
+}
+
+function ProductPricingScreenContent() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const { currency } = useCurrency();

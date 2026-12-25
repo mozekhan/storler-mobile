@@ -33,6 +33,7 @@ import {
   promptShareReceiptFormat,
 } from '../../../../../utils/receiptPrintHelper';
 import BluetoothPrinterModal from '../../../../../components/print/BluetoothPrinterModal';
+import ReceiptDocumentView from '../../../../../components/receipts/ReceiptDocumentView';
 import api from '../../../../../services/api';
 import {
   colors,
@@ -204,7 +205,7 @@ export default function ReceiptDetailScreen() {
       }
     >
       <ScrollView contentContainerStyle={styles.content}>
-        <ViewShot ref={viewShotRef} options={{ format: 'png', quality: 1 }}>
+        <View>
         {/* Hero */}
         <Card style={styles.heroCard}>
           <View style={styles.heroRow}>
@@ -315,7 +316,7 @@ export default function ReceiptDetailScreen() {
             })}
           </Card>
         )}
-        </ViewShot>
+        </View>
 
         {/* Print info */}
         {receipt.printed && (
@@ -400,6 +401,8 @@ export default function ReceiptDetailScreen() {
           )}
         </View>
       </ScrollView>
+
+      <ReceiptDocumentView ref={viewShotRef} receipt={receipt} formatMoney={format} />
 
       <BluetoothPrinterModal
         visible={printerModalVisible}

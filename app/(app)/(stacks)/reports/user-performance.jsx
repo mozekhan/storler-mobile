@@ -50,7 +50,22 @@ import CustomHeader from "../../../../components/ui/CustomHeader";
 
 const { width } = Dimensions.get("window");
 
+import { ScreenPermissionGuard } from '../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../constants/roles';
+
 export default function UserPerformanceReport() {
+  return (
+    <ScreenPermissionGuard
+      anyOf={[Permissions.REPORT_EMPLOYEE_READ]}
+      title="Access Restricted"
+      message="Your current role does not permit access to employee performance reports. Please contact your business administrator for assistance."
+    >
+      <UserPerformanceReportContent />
+    </ScreenPermissionGuard>
+  );
+}
+
+function UserPerformanceReportContent() {
   const router = useRouter();
 
   const [loading, setLoading] = useState(true);

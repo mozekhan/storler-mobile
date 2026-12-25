@@ -18,12 +18,21 @@ export default function ScreenHeader({
 }) {
   const router = useRouter();
 
+  const handleBack = () => {
+    if (onBack) return onBack();
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(app)/(tabs)');
+    }
+  };
+
   return (
     <View style={[styles.container, !borderless && styles.bordered]}>
       <View style={styles.left}>
         {showBack && (
           <TouchableOpacity
-            onPress={onBack || (() => router.back())}
+            onPress={handleBack}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             style={styles.backButton}
           >

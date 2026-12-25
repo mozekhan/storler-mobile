@@ -32,6 +32,7 @@ import {
   promptShareReceiptFormat,
 } from '../../../../../utils/receiptPrintHelper';
 import BluetoothPrinterModal from '../../../../../components/print/BluetoothPrinterModal';
+import ReceiptDocumentView from '../../../../../components/receipts/ReceiptDocumentView';
 import api from '../../../../../services/api';
 import {
   colors,
@@ -168,12 +169,13 @@ export default function ReceiptPreviewScreen() {
     >
       <ScrollView contentContainerStyle={styles.content}>
         {/* Paper receipt */}
-        <ViewShot ref={viewShotRef} options={{ format: 'png', quality: 1 }}>
         <View style={styles.paper}>
           {payload.business?.name ? (
             <>
               <Text style={styles.storeName}>{payload.business.name}</Text>
-              <Text style={styles.storeMeta}>Branch: {store.name || 'Store'}</Text>
+              {store.name && store.name.toLowerCase() !== payload.business.name.toLowerCase() ? (
+                <Text style={styles.storeMeta}>{store.name}{store.code ? ` (${store.code})` : ''}</Text>
+              ) : null}
             </>
           ) : (
             <Text style={styles.storeName}>{store.name || 'Store'}</Text>
@@ -323,7 +325,6 @@ export default function ReceiptPreviewScreen() {
 
           <Text style={styles.footer}>{store.receiptFooter || 'Thank you for your business!'}</Text>
         </View>
-        </ViewShot>
 
         {/* Actions */}
         <View style={styles.actions}>
@@ -375,6 +376,8 @@ export default function ReceiptPreviewScreen() {
           </View>
         </View>
       </ScrollView>
+
+      <ReceiptDocumentView ref={viewShotRef} receipt={receipt} formatMoney={format} />
 
       <BluetoothPrinterModal
         visible={printerModalVisible}

@@ -38,7 +38,7 @@
 
 // export default function InventoryDetail() {
 //   const router = useRouter();
-//   const { productId } = useLocalSearchParams();
+//   const { productId, storeId } = useLocalSearchParams();
 //   const [loading, setLoading] = useState(true);
 //   const [saving, setSaving] = useState(false);
 //   const [user, setUser] = useState(null);
@@ -1045,9 +1045,12 @@ import Screen from '../../../../../components/ui/Screen';
 import ScreenHeader from '../../../../../components/ui/ScreenHeader';
 import Card from '../../../../../components/ui/Card';
 import Button from '../../../../../components/ui/Button';
+import KeyboardAwareModal from '../../../../../components/ui/KeyboardAwareModal';
+import { PermissionAction } from '../../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../../constants/roles';
 
 export default function InventoryDetailScreen() {
-  const { productId } = useLocalSearchParams();
+  const { productId, storeId } = useLocalSearchParams();
   const router = useRouter();
   const { format } = useCurrency();
   const [inv, setInv] = useState(null);
@@ -1101,7 +1104,9 @@ export default function InventoryDetailScreen() {
   useEffect(() => {
     (async () => {
       try {
-        const res = await api.get(`/inventory/product/${productId}`);
+        const res = await api.get(`/inventory/product/${productId}`, {
+          params: storeId ? { storeId: String(storeId) } : undefined,
+        });
         setInv(res.data.data);
       } catch {
         Alert.alert('Error', 'Failed to load inventory');
@@ -1109,7 +1114,7 @@ export default function InventoryDetailScreen() {
         setLoading(false);
       }
     })();
-  }, [productId]);
+  }, [productId, storeId]);
 
   if (loading) {
     return (
@@ -1148,6 +1153,11 @@ export default function InventoryDetailScreen() {
             <View style={{ flex: 1 }}>
               <Text style={styles.productName}>{inv.product?.name || 'Product'}</Text>
               <Text style={styles.productSku}>SKU: {inv.product?.sku || '—'}</Text>
+              {!!inv.storeId?.name && (
+                <Text style={{ fontSize: 11.5, color: colors.primary, fontWeight: '600', marginTop: 2 }}>
+                  Store: {inv.storeId.name}
+                </Text>
+              )}
             </View>
             <View style={[styles.statusBadge, {
               backgroundColor: isOut ? colors.errorSoft : isLow ? colors.warningSoft : colors.successSoft,
@@ -1176,7 +1186,10 @@ export default function InventoryDetailScreen() {
               <MapPin size={18} color={colors.gray[600]} />
               <Text style={styles.cardTitle}>Warehouse location</Text>
             </View>
-            <TouchableOpacity
+            <PermissionAction
+              anyOf={[Permissions.INVENTORY_ADJUST]}
+              restrictedTitle="Location Edit Not Allowed"
+              restrictedMessage="Your current role can view warehouse locations, but does not have permission to update inventory locations. Contact your warehouse manager or business administrator."
               onPress={openLocationEditor}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8, borderRadius: radius.md, backgroundColor: colors.primarySoft }}
             >
@@ -1184,7 +1197,7 @@ export default function InventoryDetailScreen() {
               <Text style={{ fontSize: typography.size.xs, fontWeight: typography.weight.semibold, color: colors.primary }}>
                 Edit
               </Text>
-            </TouchableOpacity>
+            </PermissionAction>
           </View>
           <View style={styles.locationGrid}>
             <LocationCell label="Zone" value={inv.warehouseLocation?.zone} />
@@ -1194,64 +1207,62 @@ export default function InventoryDetailScreen() {
           </View>
         </Card>
 
-        {/* Warehouse Location Edit Modal */}
-        <Modal visible={locModal} transparent animationType="slide" onRequestClose={() => setLocModal(false)}>
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'flex-end' }}
-          >
-            <View style={{ backgroundColor: colors.white, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: spacing[5] }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing[4] }}>
-                <Text style={{ fontSize: typography.size.lg, fontWeight: typography.weight.bold, color: colors.gray[900] }}>
-                  Set Warehouse Location
-                </Text>
-                <TouchableOpacity onPress={() => setLocModal(false)}>
-                  <X size={22} color={colors.gray[600]} />
-                </TouchableOpacity>
-              </View>
-
-              {[
-                { key: 'zone', label: 'Zone', placeholder: 'e.g. Zone A, Cold Storage' },
-                { key: 'aisle', label: 'Aisle', placeholder: 'e.g. Aisle 02' },
-                { key: 'shelf', label: 'Shelf / Rack', placeholder: 'e.g. Shelf 3' },
-                { key: 'bin', label: 'Bin / Slot', placeholder: 'e.g. Bin B12' },
-                { key: 'reorderPoint', label: 'Reorder Point (Low Stock Alert)', placeholder: 'e.g. 10', numeric: true },
-              ].map((f) => (
-                <View key={f.key} style={{ marginBottom: spacing[3] }}>
-                  <Text style={{ fontSize: typography.size.xs, fontWeight: typography.weight.semibold, color: colors.gray[700], marginBottom: 4 }}>
-                    {f.label}
-                  </Text>
-                  <TextInput
-                    style={{
-                      backgroundColor: colors.gray[50],
-                      borderWidth: 1,
-                      borderColor: colors.border,
-                      borderRadius: radius.md,
-                      paddingHorizontal: spacing[3],
-                      paddingVertical: spacing[2] + 2,
-                      fontSize: typography.size.md,
-                      color: colors.gray[900],
-                    }}
-                    value={locForm[f.key]}
-                    onChangeText={(v) => setLocForm((prev) => ({ ...prev, [f.key]: v }))}
-                    placeholder={f.placeholder}
-                    placeholderTextColor={colors.gray[400]}
-                    keyboardType={f.numeric ? 'number-pad' : 'default'}
-                  />
-                </View>
-              ))}
-
-              <View style={{ flexDirection: 'row', gap: spacing[3], marginTop: spacing[2] }}>
-                <Button variant="secondary" style={{ flex: 1 }} onPress={() => setLocModal(false)}>
-                  Cancel
-                </Button>
-                <Button variant="primary" style={{ flex: 1 }} loading={savingLoc} onPress={handleSaveLocation}>
-                  Save Location
-                </Button>
-              </View>
+        {/* Warehouse Location Edit Modal — keyboard-aware & scrollable */}
+        <KeyboardAwareModal
+          visible={locModal}
+          onClose={() => setLocModal(false)}
+          header={
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing[5], paddingVertical: spacing[4], borderBottomWidth: 1, borderBottomColor: colors.gray[100] }}>
+              <Text style={{ fontSize: typography.size.lg, fontWeight: typography.weight.bold, color: colors.gray[900] }}>
+                Set Warehouse Location
+              </Text>
+              <TouchableOpacity onPress={() => setLocModal(false)}>
+                <X size={22} color={colors.gray[600]} />
+              </TouchableOpacity>
             </View>
-          </KeyboardAvoidingView>
-        </Modal>
+          }
+          contentContainerStyle={{ padding: spacing[5] }}
+        >
+          {[
+            { key: 'zone', label: 'Zone', placeholder: 'e.g. Zone A, Cold Storage' },
+            { key: 'aisle', label: 'Aisle', placeholder: 'e.g. Aisle 02' },
+            { key: 'shelf', label: 'Shelf / Rack', placeholder: 'e.g. Shelf 3' },
+            { key: 'bin', label: 'Bin / Slot', placeholder: 'e.g. Bin B12' },
+            { key: 'reorderPoint', label: 'Reorder Point (Low Stock Alert)', placeholder: 'e.g. 10', numeric: true },
+          ].map((f) => (
+            <View key={f.key} style={{ marginBottom: spacing[3] }}>
+              <Text style={{ fontSize: typography.size.xs, fontWeight: typography.weight.semibold, color: colors.gray[700], marginBottom: 4 }}>
+                {f.label}
+              </Text>
+              <TextInput
+                style={{
+                  backgroundColor: colors.gray[50],
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  borderRadius: radius.md,
+                  paddingHorizontal: spacing[3],
+                  paddingVertical: spacing[2] + 2,
+                  fontSize: typography.size.md,
+                  color: colors.gray[900],
+                }}
+                value={locForm[f.key]}
+                onChangeText={(v) => setLocForm((prev) => ({ ...prev, [f.key]: v }))}
+                placeholder={f.placeholder}
+                placeholderTextColor={colors.gray[400]}
+                keyboardType={f.numeric ? 'number-pad' : 'default'}
+              />
+            </View>
+          ))}
+
+          <View style={{ flexDirection: 'row', gap: spacing[3], marginTop: spacing[2] }}>
+            <Button variant="secondary" style={{ flex: 1 }} onPress={() => setLocModal(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" style={{ flex: 1 }} loading={savingLoc} onPress={handleSaveLocation}>
+              Save Location
+            </Button>
+          </View>
+        </KeyboardAwareModal>
 
         {/* Recent movements */}
         <Card style={styles.card}>
@@ -1284,15 +1295,28 @@ export default function InventoryDetailScreen() {
           )}
         </Card>
 
-        <Button
-          variant="primary"
-          fullWidth
-          icon={<Plus size={18} color={colors.white} />}
+        <PermissionAction
+          anyOf={[Permissions.INVENTORY_ADJUST]}
+          restrictedTitle="Stock Adjustment Not Allowed"
+          restrictedMessage="Your current role can view inventory levels, but does not have permission to adjust stock quantities. Contact your business administrator if you need access."
           onPress={() => router.push(`/inventory/${productId}/adjust`)}
-          style={{ marginTop: spacing[3] }}
+          style={{
+            marginTop: spacing[3],
+            backgroundColor: colors.primary,
+            borderRadius: radius.lg || 12,
+            paddingVertical: 14,
+            paddingHorizontal: 18,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+          }}
         >
-          Adjust Stock
-        </Button>
+          <Plus size={18} color={colors.white} />
+          <Text style={{ color: colors.white, fontWeight: '700', fontSize: 15 }}>
+            Adjust Stock
+          </Text>
+        </PermissionAction>
       </ScrollView>
     </Screen>
   );

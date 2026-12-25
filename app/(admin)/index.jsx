@@ -254,13 +254,6 @@ export default function AdminDashboard() {
             color={colors.warning}
             onPress={() => router.push('/(admin)/audit-logs')}
           />
-          <AdminCard
-            title="System Settings"
-            icon={Settings}
-            description="Configure system settings"
-            color={colors.gray[600]}
-            onPress={() => router.push('/(admin)/settings')}
-          />
 
           <Text style={styles.sectionTitle}>Recent Activity</Text>
 

@@ -37,8 +37,22 @@ import Button from '../../../components/ui/Button';
 import Card from '../../../components/ui/Card';
 import EmptyState from '../../../components/ui/EmptyState';
 import ConfirmModal from '../../../components/ui/ConfirmModal';
+import { ScreenPermissionGuard } from '../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../constants/roles';
 
 export default function WarehouseScreen() {
+  return (
+    <ScreenPermissionGuard
+      anyOf={[Permissions.INVENTORY_RELEASE, Permissions.INVENTORY_ADJUST]}
+      title="Warehouse Access Restricted"
+      message="Your current role does not have permission to access Warehouse release operations. Contact your business administrator for assistance."
+    >
+      <WarehouseScreenContent />
+    </ScreenPermissionGuard>
+  );
+}
+
+function WarehouseScreenContent() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const { currentStore, storeVersion } = useAuth();
@@ -71,7 +85,10 @@ export default function WarehouseScreen() {
     buttons: [{ text: 'OK' }],
   });
 
-  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+  const isSuperAdmin =
+    user?.effectiveBusinessRole === 'BUSINESS_OWNER' ||
+    user?.role === 'BUSINESS_OWNER' ||
+    user?.role === 'SUPER_ADMIN';
 
   const showAlert = (title, message, buttons = [{ text: 'OK' }], tone = 'info') => {
     setAlertModal({ visible: true, title, message, tone, buttons });
@@ -82,7 +99,11 @@ export default function WarehouseScreen() {
     try {
       const currentUser = await AuthService.getCachedUser();
       setUser(currentUser);
-      if (currentUser?.role === 'SUPER_ADMIN') {
+      if (
+        currentUser?.effectiveBusinessRole === 'BUSINESS_OWNER' ||
+        currentUser?.role === 'BUSINESS_OWNER' ||
+        currentUser?.role === 'SUPER_ADMIN'
+      ) {
         const storesData = await StoreService.getStoreOptions();
         setStores(storesData || []);
         const sid =

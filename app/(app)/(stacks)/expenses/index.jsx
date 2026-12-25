@@ -78,7 +78,7 @@ export default function ExpensesScreen() {
   const { format } = useCurrency();
   const { canAny } = useRole();
 
-  const canManage = canAny([Permissions.PAYMENT_PROCESS, Permissions.STORE_MANAGE]);
+  const canManage = canAny([Permissions.EXPENSE_MANAGE, Permissions.STORE_MANAGE]);
 
   const [expenses, setExpenses] = useState([]);
   const [page, setPage] = useState(1);
@@ -107,23 +107,24 @@ export default function ExpensesScreen() {
   );
 
   // Confirm / Alert Modal
+  const [formError, setFormError] = useState('');
   const [confirmState, setConfirmState] = useState({
     visible: false,
     title: '',
     message: '',
-    confirmText: 'OK',
-    destructive: false,
-    onConfirm: null,
+    tone: 'info',
+    buttons: [{ text: 'OK' }],
   });
 
-  const showAlert = (title, message) => {
+  const closeConfirm = () => setConfirmState((s) => ({ ...s, visible: false }));
+
+  const showAlert = (title, message, tone = 'warning') => {
     setConfirmState({
       visible: true,
       title,
       message,
-      confirmText: 'OK',
-      destructive: false,
-      onConfirm: () => setConfirmState((s) => ({ ...s, visible: false })),
+      tone,
+      buttons: [{ text: 'OK', onPress: closeConfirm }],
     });
   };
 
@@ -177,6 +178,7 @@ export default function ExpensesScreen() {
     setFormMethod('CASH');
     setFormReference('');
     setFormNotes('');
+    setFormError('');
     setFormStoreId(currentStore?._id || accessibleStores?.[0]?._id || '');
     setModalVisible(true);
   };
@@ -189,6 +191,7 @@ export default function ExpensesScreen() {
     setFormMethod(item.paymentMethod || 'CASH');
     setFormReference(item.reference || '');
     setFormNotes(item.notes || '');
+    setFormError('');
     setFormStoreId(
       item.storeId?._id || item.storeId || currentStore?._id || accessibleStores?.[0]?._id || '',
     );
@@ -196,17 +199,18 @@ export default function ExpensesScreen() {
   };
 
   const handleSave = async () => {
+    setFormError('');
     const amountNum = parseFloat(formAmount);
     if (!formDescription.trim()) {
-      showAlert('Validation', 'Please enter an expense description.');
+      setFormError('Please enter an expense description.');
       return;
     }
-    if (isNaN(amountNum) || amountNum < 0) {
-      showAlert('Validation', 'Please enter a valid amount.');
+    if (isNaN(amountNum) || amountNum <= 0) {
+      setFormError('Please enter a valid amount greater than 0.');
       return;
     }
     if (!editingExpense && !formStoreId) {
-      showAlert('Store Required', 'Please select a store before recording an expense.');
+      setFormError('Please select a store before recording an expense.');
       return;
     }
 
@@ -236,7 +240,7 @@ export default function ExpensesScreen() {
       setModalVisible(false);
       load();
     } catch (err) {
-      showAlert('Error', err?.response?.data?.message || 'Failed to save expense.');
+      setFormError(err?.response?.data?.message || 'Failed to save expense.');
     } finally {
       setSaving(false);
     }
@@ -247,17 +251,23 @@ export default function ExpensesScreen() {
       visible: true,
       title: 'Delete Expense',
       message: `Are you sure you want to delete "${item.description}"?`,
-      confirmText: 'Delete',
-      destructive: true,
-      onConfirm: async () => {
-        setConfirmState((s) => ({ ...s, visible: false }));
-        try {
-          await ExpenseService.deleteExpense(item._id);
-          load();
-        } catch (err) {
-          showAlert('Error', err?.response?.data?.message || 'Failed to delete expense.');
-        }
-      },
+      tone: 'danger',
+      buttons: [
+        { text: 'Cancel', style: 'cancel', onPress: closeConfirm },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            closeConfirm();
+            try {
+              await ExpenseService.deleteExpense(item._id);
+              load();
+            } catch (err) {
+              showAlert('Error', err?.response?.data?.message || 'Failed to delete expense.', 'error');
+            }
+          },
+        },
+      ],
     });
   };
 
@@ -474,7 +484,7 @@ export default function ExpensesScreen() {
         onRequestClose={() => setModalVisible(false)}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.modalOverlay}
         >
           <View style={styles.modalSheet}>
@@ -487,7 +497,11 @@ export default function ExpensesScreen() {
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            >
               {!editingExpense && accessibleStores?.length > 1 && (
                 <View style={styles.fieldGroup}>
                   <Text style={styles.label}>Store</Text>
@@ -516,6 +530,30 @@ export default function ExpensesScreen() {
 
               <View style={styles.fieldGroup}>
                 <Text style={styles.label}>Category</Text>
+                {!!formError && (
+                  <View
+                    style={{
+                      backgroundColor: '#FEF2F2',
+                      borderWidth: 1,
+                      borderColor: '#FECACA',
+                      borderRadius: radius.md,
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                      marginBottom: 10,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                    }}
+                  >
+                    <Text style={{ color: '#B91C1C', fontSize: 13, fontWeight: '600', flex: 1 }}>
+                      {formError}
+                    </Text>
+                    <TouchableOpacity onPress={() => setFormError('')}>
+                      <X size={16} color="#B91C1C" />
+                    </TouchableOpacity>
+                  </View>
+                )}
                 <View style={styles.wrapChips}>
                   {CATEGORIES.map((c) => {
                     const active = formCategory === c.value;
@@ -718,10 +756,9 @@ export default function ExpensesScreen() {
         visible={confirmState.visible}
         title={confirmState.title}
         message={confirmState.message}
-        confirmText={confirmState.confirmText}
-        destructive={confirmState.destructive}
-        onConfirm={confirmState.onConfirm}
-        onCancel={() => setConfirmState((s) => ({ ...s, visible: false }))}
+        tone={confirmState.tone}
+        buttons={confirmState.buttons}
+        onClose={closeConfirm}
       />
     </Screen>
   );

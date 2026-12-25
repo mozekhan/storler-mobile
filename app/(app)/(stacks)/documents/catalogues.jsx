@@ -19,6 +19,9 @@ import ScreenHeader from '../../../../components/ui/ScreenHeader';
 import Card from '../../../../components/ui/Card';
 import Button from '../../../../components/ui/Button';
 import Input from '../../../../components/ui/Input';
+import KeyboardAwareModal from '../../../../components/ui/KeyboardAwareModal';
+import { PermissionAction } from '../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../constants/roles';
 import PaginationBar from '../../../../components/ui/PaginationBar';
 import api from '../../../../services/api';
 
@@ -164,7 +167,10 @@ export default function CataloguesMobileScreen() {
           <Share2 size={14} color={colors.gray[700]} />
           <Text style={styles.chipBtnText}>Share</Text>
         </TouchableOpacity>
-        <TouchableOpacity
+        <PermissionAction
+          anyOf={[Permissions.CATALOGUE_CREATE]}
+          restrictedTitle="Cannot Duplicate Catalogue"
+          restrictedMessage="Your current role can view catalogues, but does not have permission to create or duplicate catalogues. Contact your business administrator for assistance."
           style={styles.chipBtn}
           onPress={async () => {
             await StudioAndDocumentsService.duplicateCatalogue(item._id);
@@ -173,8 +179,12 @@ export default function CataloguesMobileScreen() {
         >
           <Copy size={14} color={colors.gray[700]} />
           <Text style={styles.chipBtnText}>Duplicate</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
+        </PermissionAction>
+        <PermissionAction
+          anyOf={[Permissions.CATALOGUE_MANAGE]}
+          compact
+          restrictedTitle="Cannot Archive Catalogue"
+          restrictedMessage="Your current role does not have permission to manage or archive product catalogues. Contact your business administrator for assistance."
           style={styles.chipBtn}
           onPress={async () => {
             await StudioAndDocumentsService.archiveCatalogue(item._id);
@@ -182,7 +192,7 @@ export default function CataloguesMobileScreen() {
           }}
         >
           <Archive size={14} color={colors.error} />
-        </TouchableOpacity>
+        </PermissionAction>
       </View>
     </Card>
   );
@@ -196,9 +206,16 @@ export default function CataloguesMobileScreen() {
           title="Product Catalogues"
           showBack
           rightAction={
-            <TouchableOpacity onPress={() => setShowCreate(true)} style={styles.addBtn}>
+            <PermissionAction
+              anyOf={[Permissions.CATALOGUE_CREATE]}
+              compact
+              restrictedTitle="Cannot Create Catalogue"
+              restrictedMessage="Your current role can view product catalogues, but does not have permission to create new catalogues. Contact your business administrator for assistance."
+              onPress={() => setShowCreate(true)}
+              style={styles.addBtn}
+            >
               <Plus size={18} color="#fff" />
-            </TouchableOpacity>
+            </PermissionAction>
           }
         />
       }
@@ -228,16 +245,19 @@ export default function CataloguesMobileScreen() {
         }
       />
 
-      <Modal visible={showCreate} transparent animationType="slide" onRequestClose={() => setShowCreate(false)}>
-        <View style={styles.overlay}>
-          <View style={styles.sheet}>
-            <View style={styles.sheetHead}>
-              <Text style={styles.sheetTitle}>New Product Catalogue</Text>
-              <TouchableOpacity onPress={() => setShowCreate(false)}>
-                <X size={20} color={colors.gray[600]} />
-              </TouchableOpacity>
-            </View>
-            <ScrollView style={{ maxHeight: 500 }}>
+      <KeyboardAwareModal
+        visible={showCreate}
+        onClose={() => setShowCreate(false)}
+        header={
+          <View style={[styles.sheetHead, { paddingHorizontal: 18, paddingTop: 16 }]}>
+            <Text style={styles.sheetTitle}>New Product Catalogue</Text>
+            <TouchableOpacity onPress={() => setShowCreate(false)}>
+              <X size={20} color={colors.gray[600]} />
+            </TouchableOpacity>
+          </View>
+        }
+        contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 20 }}
+      >
               <Input
                 label="Catalogue Title *"
                 value={form.title}
@@ -288,10 +308,7 @@ export default function CataloguesMobileScreen() {
               <Button variant="primary" fullWidth loading={creating} onPress={handleCreate} style={{ marginTop: 12 }}>
                 Generate Catalogue
               </Button>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      </KeyboardAwareModal>
     </Screen>
   );
 }

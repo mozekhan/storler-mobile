@@ -1196,7 +1196,22 @@ const FILTERS = [
   { key: 'out', label: 'Out of stock', params: { outOfStockOnly: 'true' } },
 ];
 
+import { ScreenPermissionGuard } from '../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../constants/roles';
+
 export default function InventoryReportScreen() {
+  return (
+    <ScreenPermissionGuard
+      anyOf={[Permissions.REPORT_INVENTORY_READ]}
+      title="Access Restricted"
+      message="Your current role does not permit access to inventory reports. Please contact your business administrator for assistance."
+    >
+      <InventoryReportScreenContent />
+    </ScreenPermissionGuard>
+  );
+}
+
+function InventoryReportScreenContent() {
   const { format } = useCurrency();
   const [filter, setFilter] = useState('all');
   const [report, setReport] = useState(null);

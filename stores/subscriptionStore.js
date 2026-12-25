@@ -20,7 +20,11 @@ const FEATURE_ALIASES = {
   quotation_management: 'quotationManagement',
   quotation_pdf_export: 'quotationPdfExport',
   custom_document_templates: 'customDocumentTemplates',
+  data_export: 'dataExport',
+  barcode_configuration: 'barcodeConfiguration',
 };
+
+const PLAN_TIER_ORDER = { FREE: 1, BASIC: 2, PRO: 3, ENTERPRISE: 4 };
 
 const ENTERPRISE_DEFAULT_FEATURES = new Set([
   'enterpriseDashboard',
@@ -36,6 +40,18 @@ const ENTERPRISE_DEFAULT_FEATURES = new Set([
   'customProductFields',
   'customPricing',
   'apiAccess',
+  'dataExport',
+  'barcodeConfiguration',
+]);
+
+const PRO_DEFAULT_FEATURES = new Set([
+  'aiProductStudio',
+  'dataExport',
+  'barcodeConfiguration',
+  'customPricing',
+  'customProductFields',
+  'advancedReports',
+  'multiStore',
 ]);
 
 let inFlightCurrent = null;
@@ -144,7 +160,7 @@ export const useSubscriptionStore = create((set, get) => ({
         return true;
       }
     } else if (normCode === 'PRO' || normCode.startsWith('PRO')) {
-      if (canonical === 'aiProductStudio' && plan.features?.[canonical] !== false) {
+      if (PRO_DEFAULT_FEATURES.has(canonical) && plan.features?.[canonical] !== false) {
         return true;
       }
     }
@@ -205,9 +221,13 @@ export const useSubscriptionStore = create((set, get) => ({
   getRequiredPlan: (featureKey) => {
     const canonical = FEATURE_ALIASES[featureKey] || featureKey;
     const fromBackend = get().data?.featureRequirements?.[canonical];
-    if (fromBackend) return fromBackend;
+    if (fromBackend) return String(fromBackend).toUpperCase();
 
-    const plans = get().plans || [];
+    const plans = [...(get().plans || [])].sort(
+      (a, b) =>
+        (PLAN_TIER_ORDER[String(a.code).toUpperCase()] || a.sortOrder || 99) -
+        (PLAN_TIER_ORDER[String(b.code).toUpperCase()] || b.sortOrder || 99),
+    );
     for (const p of plans) {
       if (p.features?.[canonical] === true) return String(p.code).toUpperCase();
     }
@@ -219,6 +239,27 @@ export const useSubscriptionStore = create((set, get) => ({
       return 'ENTERPRISE';
     }
     return 'PRO';
+  },
+
+  getRequiredPlanForLimit: (limitKey, currentLimit = null) => {
+    if (!limitKey) return null;
+    const effLimit = currentLimit != null ? Number(currentLimit) : Number(get().getLimit(limitKey) ?? 0);
+    const plans = [...(get().plans || [])].sort(
+      (a, b) =>
+        (PLAN_TIER_ORDER[String(a.code).toUpperCase()] || a.sortOrder || 99) -
+        (PLAN_TIER_ORDER[String(b.code).toUpperCase()] || b.sortOrder || 99),
+    );
+    for (const p of plans) {
+      const val = p.limits?.[limitKey];
+      if (val === -1 || (typeof val === 'number' && val > effLimit)) {
+        return String(p.code).toUpperCase();
+      }
+    }
+    // Canonical fallback based on current plan hierarchy
+    const curCode = String(get().data?.plan?.code || 'FREE').toUpperCase();
+    if (curCode === 'FREE') return 'BASIC';
+    if (curCode === 'BASIC') return 'PRO';
+    return 'ENTERPRISE';
   },
 
   getPlanByCode: (code) => {

@@ -955,7 +955,7 @@
 // app/(app)/(stacks)/products/[id].jsx
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert,
+  View, Text, Image, StyleSheet, ScrollView, TouchableOpacity, Alert,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
@@ -971,14 +971,56 @@ import Screen from '../../../../../components/ui/Screen';
 import ScreenHeader from '../../../../../components/ui/ScreenHeader';
 import Card from '../../../../../components/ui/Card';
 import Button from '../../../../../components/ui/Button';
+import { PermissionAction } from '../../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../../constants/roles';
+import BarcodePreview from '../../../../../components/barcode/BarcodePreview';
+import PrintLabelModal from '../../../../../components/barcode/PrintLabelModal';
+import BarcodeService from '../../../../../services/barcodeService';
+import { useSubscription } from '../../../../../hooks/useSubscription';
+import useUpgradePromptStore from '../../../../../stores/upgradePromptStore';
+import { Printer, RefreshCw, Barcode, Crown } from 'lucide-react-native';
 
 export default function ProductDetailScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const { format } = useCurrency();
+  const { hasFeature, planCode } = useSubscription();
+  const showUpgrade = useUpgradePromptStore((s) => s.showUpgrade);
+  const canConfigureBarcode = hasFeature('barcodeConfiguration');
   const [product, setProduct] = useState(null);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
+  const [printModalVisible, setPrintModalVisible] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+
+  const handleRegenerateBarcode = () => {
+    Alert.alert(
+      'Regenerate Product Barcode?',
+      'A new unique barcode will be assigned to this product. Existing printed labels with the old barcode will be archived. Historical transactions remain unaffected.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Regenerate',
+          style: 'destructive',
+          onPress: async () => {
+            setRegenerating(true);
+            try {
+              await BarcodeService.regenerateBarcode(id, {
+                reason: 'Authorized regeneration from product details',
+                keepOldActive: false,
+              });
+              await loadProduct();
+              Alert.alert('Barcode Regenerated', 'A new unique barcode has been assigned.');
+            } catch (err) {
+              Alert.alert('Error', err?.response?.data?.message || 'Failed to regenerate barcode');
+            } finally {
+              setRegenerating(false);
+            }
+          },
+        },
+      ],
+    );
+  };
 
   const loadProduct = React.useCallback(async () => {
     try {
@@ -1067,12 +1109,16 @@ export default function ProductDetailScreen() {
           title="Product"
           showBack
           rightAction={
-            <TouchableOpacity
+            <PermissionAction
+              anyOf={[Permissions.PRODUCT_UPDATE]}
+              compact
+              restrictedTitle="Cannot Edit Product"
+              restrictedMessage="Your current role can view product details, but does not have permission to edit products. Contact your business administrator for assistance."
               onPress={() => router.push(`/products/${id}/edit`)}
               style={styles.headerBtn}
             >
               <Edit size={20} color={colors.primary} />
-            </TouchableOpacity>
+            </PermissionAction>
           }
         />
       }
@@ -1080,6 +1126,35 @@ export default function ProductDetailScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         {/* Hero */}
         <Card style={styles.heroCard}>
+          {(() => {
+            const imgUri =
+              product.activeImageVersion === 'ORIGINAL'
+                ? product.originalImageUrl || product.imageUrl || product.enhancedImageUrl
+                : product.enhancedImageUrl || product.originalImageUrl || product.imageUrl;
+            return imgUri ? (
+              <View
+                style={{
+                  width: '100%',
+                  height: 200,
+                  backgroundColor: '#F8FAFC',
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: '#E2E8F0',
+                  marginBottom: 12,
+                  padding: 8,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                }}
+              >
+                <Image
+                  source={{ uri: imgUri }}
+                  style={{ width: '100%', height: '100%' }}
+                  resizeMode="contain"
+                />
+              </View>
+            ) : null;
+          })()}
           <View style={styles.heroRow}>
             <View style={styles.heroIcon}>
               <Package size={28} color={colors.primary} />
@@ -1105,6 +1180,110 @@ export default function ProductDetailScreen() {
             </Text>
           </View>
         </Card>
+
+        {/* Barcode Card — full config & label print for Pro/Enterprise; locked Pro prompt for Free/Basic */}
+        {canConfigureBarcode ? (
+        <Card style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Barcode size={18} color={colors.gray[600]} />
+            <Text style={styles.sectionTitle}>Product Barcode</Text>
+          </View>
+          <BarcodePreview
+            value={product.barcode || product.sku}
+            productName={product.name}
+            sku={product.sku}
+            priceText={format(product.unitPrice)}
+          />
+          {product.barcodePrintCount > 0 && (
+            <Text style={{ fontSize: 11.5, color: colors.gray[500], marginTop: 8, textAlign: 'center' }}>
+              Printed {product.barcodePrintCount} {product.barcodePrintCount === 1 ? 'label' : 'labels'}
+              {product.lastBarcodePrintedAt
+                ? ` · Last printed ${new Date(product.lastBarcodePrintedAt).toLocaleDateString()}`
+                : ''}
+            </Text>
+          )}
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+            <TouchableOpacity
+              style={{
+                flex: 1,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                height: 42,
+                borderRadius: 10,
+                backgroundColor: colors.primary,
+              }}
+              onPress={() => setPrintModalVisible(true)}
+            >
+              <Printer size={16} color="#FFFFFF" />
+              <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>Print Label</Text>
+            </TouchableOpacity>
+            <PermissionAction
+              anyOf={[Permissions.PRODUCT_UPDATE]}
+              compact
+              restrictedTitle="Cannot Regenerate Barcode"
+              restrictedMessage="Your role does not have permission to regenerate product barcodes."
+              onPress={handleRegenerateBarcode}
+              disabled={regenerating}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+                height: 42,
+                paddingHorizontal: 14,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: '#FFFFFF',
+              }}
+            >
+              <RefreshCw size={15} color={colors.gray[700]} />
+              <Text style={{ color: colors.gray[700], fontWeight: '600', fontSize: 12.5 }}>
+                {regenerating ? 'Updating…' : 'Regenerate'}
+              </Text>
+            </PermissionAction>
+          </View>
+        </Card>
+        ) : (
+          <TouchableOpacity
+            onPress={() =>
+              showUpgrade({
+                code: 'FEATURE_NOT_INCLUDED',
+                feature: 'barcodeConfiguration',
+                featureLabel: 'Barcode Configuration & Label Printing',
+                currentPlan: planCode || 'FREE',
+                requiredPlan: 'PRO',
+                message: 'Your product already has an auto-generated barcode. Upgrade to Professional to configure barcode formats, print physical labels, and manage bulk labels.',
+              })
+            }
+          >
+            <Card style={[styles.section, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A', borderWidth: 1 }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Crown size={20} color="#D97706" />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#92400E' }}>
+                    Barcode Labels & Configuration · Pro Feature
+                  </Text>
+                  <Text style={{ fontSize: 11.5, color: '#B45309', marginTop: 2 }}>
+                    Tap to unlock custom barcode labels, bulk printing, and format settings on Professional.
+                  </Text>
+                </View>
+              </View>
+            </Card>
+          </TouchableOpacity>
+        )}
+
+        <PrintLabelModal
+          visible={printModalVisible}
+          product={product}
+          priceText={format(product.unitPrice)}
+          onClose={() => {
+            setPrintModalVisible(false);
+            loadProduct();
+          }}
+        />
 
         {/* Pricing */}
         <Card style={styles.section}>
@@ -1180,28 +1359,53 @@ export default function ProductDetailScreen() {
           <DetailRow label="Status" value={product.isActive ? 'Active' : 'Inactive'} />
         </Card>
 
-        {/* Universal Pricing Engine shortcut */}
-        <Button
-          variant="primary"
-          fullWidth
+        {/* Universal Pricing Engine shortcut — mixed-access */}
+        <PermissionAction
+          anyOf={[Permissions.PRICING_UPDATE, Permissions.PRICING_CREATE, Permissions.PRICING_MANAGE_SETTINGS]}
+          restrictedTitle="Pricing Configuration Restricted"
+          restrictedMessage="Your current role does not have permission to configure product pricing rules. Contact your business administrator if you need pricing access."
           onPress={() => router.push(`/(app)/(stacks)/products/${id}/pricing`)}
-          style={{ marginTop: spacing[3] }}
+          style={{
+            marginTop: spacing[3],
+            backgroundColor: colors.primary,
+            borderRadius: radius.lg || 12,
+            paddingVertical: 14,
+            paddingHorizontal: 16,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
         >
-          Configure Universal Pricing
-        </Button>
+          <Text style={{ color: colors.white, fontWeight: '700', fontSize: 14 }}>
+            Configure Universal Pricing
+          </Text>
+        </PermissionAction>
 
-        {/* Danger zone */}
-        <Button
-          variant="secondary"
-          fullWidth
-          loading={deleting}
+        {/* Danger zone — mixed-access */}
+        <PermissionAction
+          anyOf={[Permissions.PRODUCT_DELETE]}
+          restrictedTitle="Cannot Deactivate Product"
+          restrictedMessage="Your current role can view product details, but does not have permission to delete or deactivate products. Contact your business administrator for assistance."
           onPress={handleDelete}
-          icon={<Trash2 size={16} color={colors.error} />}
-          textStyle={{ color: colors.error }}
-          style={{ marginTop: spacing[3] }}
+          disabled={deleting}
+          style={{
+            marginTop: spacing[3],
+            backgroundColor: colors.errorSoft || '#FEF2F2',
+            borderWidth: 1,
+            borderColor: '#FECACA',
+            borderRadius: radius.lg || 12,
+            paddingVertical: 13,
+            paddingHorizontal: 16,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+          }}
         >
-          Deactivate Product
-        </Button>
+          <Trash2 size={16} color={colors.error} />
+          <Text style={{ color: colors.error, fontWeight: '700', fontSize: 14 }}>
+            {deleting ? 'Deactivating…' : 'Deactivate Product'}
+          </Text>
+        </PermissionAction>
       </ScrollView>
     </Screen>
   );

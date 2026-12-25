@@ -1406,6 +1406,10 @@ const STATUS_COLORS = {
 export default function TransactionsScreen() {
   const router = useRouter();
   const { activeBusiness } = useBusiness();
+  const useAuthStore = require('../../../../stores/authStore').default;
+  const currentStore = useAuthStore((s) => s.currentStore);
+  const storeVersion = useAuthStore((s) => s.storeVersion);
+  const activeStoreId = currentStore?._id || (typeof currentStore === 'string' ? currentStore : null);
   const { format } = useCurrency();
 
   const [txns, setTxns] = useState([]);
@@ -1437,6 +1441,7 @@ export default function TransactionsScreen() {
     try {
       setError(null);
       const params = { page, limit: 20 };
+      if (activeStoreId) params.storeId = String(activeStoreId);
       if (debouncedSearch) params.search = debouncedSearch;
       if (statusFilter.length > 0) params.status = statusFilter.join(',');
       params.sort = sortBy;
@@ -1455,7 +1460,13 @@ export default function TransactionsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [page, debouncedSearch, statusFilter, sortBy]);
+  }, [page, debouncedSearch, statusFilter, sortBy, activeStoreId]);
+
+  useEffect(() => {
+    setPage(1);
+    setTxns([]);
+    setLoading(true);
+  }, [activeStoreId, storeVersion]);
 
   useEffect(() => {
     setPage(1);
@@ -1463,7 +1474,7 @@ export default function TransactionsScreen() {
 
   useEffect(() => {
     if (activeBusiness) load();
-  }, [activeBusiness, load]);
+  }, [activeBusiness, activeStoreId, storeVersion, load]);
 
   const onRefresh = () => {
     setRefreshing(true);

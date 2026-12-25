@@ -17,6 +17,8 @@ import { colors, spacing, typography, radius } from '../../../../constants/token
 import Screen from '../../../../components/ui/Screen';
 import ScreenHeader from '../../../../components/ui/ScreenHeader';
 import Card from '../../../../components/ui/Card';
+import { PermissionGuard } from '../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../constants/roles';
 import Button from '../../../../components/ui/Button';
 
 export default function BusinessDocumentsHub() {
@@ -122,59 +124,65 @@ export default function BusinessDocumentsHub() {
               </View>
             )}
 
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => router.push('/(app)/(stacks)/documents/studio')}
-            >
-              <Card style={[styles.navCard, { borderColor: colors.primary, borderWidth: 1 }]}>
-                <View style={[styles.iconCircle, { backgroundColor: '#F5F3FF' }]}>
-                  <Palette size={22} color="#7C3AED" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.navTitle}>Document Design Studio (AI)</Text>
-                  <Text style={styles.navSub}>
-                    15 catalogue & 10 quotation templates • Brand colours, layouts & AI generator
-                  </Text>
-                </View>
-                <ArrowRight size={18} color={colors.gray[400]} />
-              </Card>
-            </TouchableOpacity>
+            <PermissionGuard anyOf={[Permissions.DOCUMENT_TEMPLATE_MANAGE]}>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => router.push('/(app)/(stacks)/documents/studio')}
+              >
+                <Card style={[styles.navCard, { borderColor: colors.primary, borderWidth: 1 }]}>
+                  <View style={[styles.iconCircle, { backgroundColor: '#F5F3FF' }]}>
+                    <Palette size={22} color="#7C3AED" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.navTitle}>Document Design Studio (AI)</Text>
+                    <Text style={styles.navSub}>
+                      15 catalogue & 10 quotation templates • Brand colours, layouts & AI generator
+                    </Text>
+                  </View>
+                  <ArrowRight size={18} color={colors.gray[400]} />
+                </Card>
+              </TouchableOpacity>
+            </PermissionGuard>
 
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => router.push('/(app)/(stacks)/documents/catalogues')}
-            >
-              <Card style={styles.navCard}>
-                <View style={styles.iconCircle}>
-                  <BookOpen size={22} color={colors.primary} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.navTitle}>Product Catalogue Generator</Text>
-                  <Text style={styles.navSub}>
-                    {catalogueCount} saved catalogues • 4 print-ready PDF templates with AI Studio photos
-                  </Text>
-                </View>
-                <ArrowRight size={18} color={colors.gray[400]} />
-              </Card>
-            </TouchableOpacity>
+            <PermissionGuard anyOf={[Permissions.CATALOGUE_READ]}>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => router.push('/(app)/(stacks)/documents/catalogues')}
+              >
+                <Card style={styles.navCard}>
+                  <View style={styles.iconCircle}>
+                    <BookOpen size={22} color={colors.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.navTitle}>Product Catalogue Generator</Text>
+                    <Text style={styles.navSub}>
+                      {catalogueCount} saved catalogues • 4 print-ready PDF templates with AI Studio photos
+                    </Text>
+                  </View>
+                  <ArrowRight size={18} color={colors.gray[400]} />
+                </Card>
+              </TouchableOpacity>
+            </PermissionGuard>
 
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => router.push('/(app)/(stacks)/documents/quotations')}
-            >
-              <Card style={styles.navCard}>
-                <View style={[styles.iconCircle, { backgroundColor: '#ECFDF5' }]}>
-                  <FileText size={22} color="#059669" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.navTitle}>Quotation Management</Text>
-                  <Text style={styles.navSub}>
-                    Create proforma quotes, track customer approvals, export PDF & convert to sales
-                  </Text>
-                </View>
-                <ArrowRight size={18} color={colors.gray[400]} />
-              </Card>
-            </TouchableOpacity>
+            <PermissionGuard anyOf={[Permissions.QUOTATION_READ]}>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => router.push('/(app)/(stacks)/documents/quotations')}
+              >
+                <Card style={styles.navCard}>
+                  <View style={[styles.iconCircle, { backgroundColor: '#ECFDF5' }]}>
+                    <FileText size={22} color="#059669" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.navTitle}>Quotation Management</Text>
+                    <Text style={styles.navSub}>
+                      Create proforma quotes, track customer approvals, export PDF & convert to sales
+                    </Text>
+                  </View>
+                  <ArrowRight size={18} color={colors.gray[400]} />
+                </Card>
+              </TouchableOpacity>
+            </PermissionGuard>
 
             {dash?.expiringSoon?.length > 0 && (
               <Card style={{ marginTop: spacing[2] }}>

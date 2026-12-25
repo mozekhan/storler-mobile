@@ -35,7 +35,7 @@ export default function EditStaffScreen() {
   const [form, setForm] = useState(null);
 
   const availableRoles = ALL_ROLES.filter((r) => {
-    if (me?.role === 'SUPER_ADMIN') return true;
+    if (me?.role === 'SUPER_ADMIN' || me?.role === 'BUSINESS_OWNER') return true;
     if (me?.role === 'ADMIN') return r.value !== 'SUPER_ADMIN';
     if (me?.role === 'SALES_MANAGER') return r.value === 'SALES_ATTENDANT';
     if (me?.role === 'FINANCE_MANAGER') return r.value === 'FINANCE_CASHIER';

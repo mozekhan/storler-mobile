@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react-native';
 import useAlertModalStore from '../../stores/alertModalStore';
+import useUpgradePromptStore from '../../stores/upgradePromptStore';
 import { colors, radius } from '../../constants/tokens';
 
 const TONE_MAP = {
@@ -61,6 +62,8 @@ export function installGlobalAlertOverride() {
   if (installed) return;
   installed = true;
   Alert.alert = (title, message, buttons, options) => {
+    // Never stack a generic error alert on top of the subscription UpgradeModal
+    if (useUpgradePromptStore.getState().visible) return;
     useAlertModalStore.getState().showAlert(title, message, buttons, options);
   };
 }
@@ -68,8 +71,9 @@ export function installGlobalAlertOverride() {
 export default function GlobalAlertModal() {
   const { visible, title, message, tone, buttons, cancelable, dismissAlert } =
     useAlertModalStore();
+  const upgradeVisible = useUpgradePromptStore((s) => s.visible);
 
-  if (!visible) return null;
+  if (!visible || upgradeVisible) return null;
 
   const cfg = TONE_MAP[tone] || TONE_MAP.info;
   const IconComp = cfg.Icon;

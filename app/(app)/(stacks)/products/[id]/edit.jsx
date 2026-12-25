@@ -6,18 +6,28 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Save } from 'lucide-react-native';
 import api from '../../../../../services/api';
+import { isUpgradeHandled, getUserFriendlyErrorMessage } from '../../../../../utils/errorNormalizer';
 import {
   colors, spacing, typography, radius,
 } from '../../../../../constants/tokens';
 import Screen from '../../../../../components/ui/Screen';
 import ScreenHeader from '../../../../../components/ui/ScreenHeader';
 import Button from '../../../../../components/ui/Button';
+import { ScreenPermissionGuard } from '../../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../../constants/roles';
 import Input from '../../../../../components/ui/Input';
+import CategoryPicker from '../../../../../components/ui/CategoryPicker';
 import ProductStudioSection from '../../../../../components/ProductStudioSection';
+import { useSubscription } from '../../../../../hooks/useSubscription';
+import useUpgradePromptStore from '../../../../../stores/upgradePromptStore';
+import { Crown } from 'lucide-react-native';
 
 export default function EditProductScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
+  const { hasFeature, planCode } = useSubscription();
+  const showUpgrade = useUpgradePromptStore((s) => s.showUpgrade);
+  const canConfigurePricing = hasFeature('customPricing');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [productFields, setProductFields] = useState([]);
@@ -28,17 +38,18 @@ export default function EditProductScreen() {
     (async () => {
       try {
         const [pRes, prRes, prodRes] = await Promise.all([
-          api.get('/product-field-config/product'),
-          api.get('/product-field-config/pricing'),
+          api.get('/product-field-config/product').catch(() => ({ data: { data: { fields: [] } } })),
+          api.get('/product-field-config/pricing').catch(() => ({ data: { data: { fields: [] } } })),
           api.get(`/products/${id}`),
         ]);
-        setProductFields(pRes.data.data.fields || []);
-        setPricingFields(prRes.data.data.fields || []);
+        setProductFields(pRes?.data?.data?.fields || []);
+        setPricingFields(prRes?.data?.data?.fields || []);
         const p = prodRes.data.data;
         setForm({
           sku: p.sku || '',
           name: p.name || '',
           category: p.category || '',
+          subCategory: p.subCategory || '',
           description: p.description || '',
           isActive: p.isActive !== false,
           customFields: { ...(p.customFields || {}) },
@@ -47,6 +58,7 @@ export default function EditProductScreen() {
           unitPrice: p.unitPrice || 0,
           costPrice: p.costPrice || 0,
           taxRate: p.taxRate || 0,
+          pricingMode: p.pricingMode && p.pricingMode !== 'INHERIT' ? p.pricingMode : 'INHERIT_BUSINESS',
           imageUrl: p.imageUrl || null,
           originalImageUrl: p.originalImageUrl || p.imageUrl || null,
           enhancedImageUrl: p.enhancedImageUrl || null,
@@ -54,8 +66,10 @@ export default function EditProductScreen() {
           enhancementStyle: p.enhancementStyle || 'AUTO STUDIO',
           processingStatus: p.processingStatus || 'NONE',
         });
-      } catch {
-        Alert.alert('Error', 'Failed to load product');
+      } catch (err) {
+        if (!isUpgradeHandled(err)) {
+          Alert.alert('Error', getUserFriendlyErrorMessage(err, 'Failed to load product'));
+        }
       } finally {
         setLoading(false);
       }
@@ -86,6 +100,7 @@ export default function EditProductScreen() {
       await api.put(`/products/${id}`, {
         name: form.name,
         category: form.category,
+        subCategory: form.subCategory?.trim() || '',
         description: form.description,
         isActive: form.isActive,
         unitPrice: Number(form.unitPrice) || 0,
@@ -93,6 +108,7 @@ export default function EditProductScreen() {
         taxRate: Number(form.taxRate) || 0,
         customFields: form.customFields,
         customPricing: parsedCustomPricing,
+        ...(canConfigurePricing ? { pricingMode: form.pricingMode || 'INHERIT_BUSINESS' } : {}),
       });
       const { usePricingStore } = require('../../../../stores/pricingStore');
       usePricingStore.getState().invalidate().catch(() => {});
@@ -100,7 +116,8 @@ export default function EditProductScreen() {
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (err) {
-      Alert.alert('Error', err.response?.data?.message || 'Failed to save');
+      if (isUpgradeHandled(err)) return;
+      Alert.alert('Error', getUserFriendlyErrorMessage(err, 'Failed to save product'));
     } finally {
       setSaving(false);
     }
@@ -115,13 +132,18 @@ export default function EditProductScreen() {
   }
 
   return (
+    <ScreenPermissionGuard
+      anyOf={[Permissions.PRODUCT_UPDATE]}
+      title="Permission Restricted"
+      message="Your current role does not have permission to edit products. Contact your business administrator for assistance."
+    >
     <Screen
       scroll={false}
       padded={false}
       header={<ScreenHeader title="Edit Product" showBack />}
       keyboardAvoiding
     >
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <ProductStudioSection
           productId={id}
           productName={form.name}
@@ -150,30 +172,46 @@ export default function EditProductScreen() {
           onChangeText={(v) => set('name', v)}
           required
         />
-        <Input
+        <CategoryPicker
           label="Category"
-          value={form.category}
-          onChangeText={(v) => set('category', v)}
+          value={form.category || ''}
+          onChange={(v) => set('category', v)}
           required
         />
         <Input
-          label="Description"
+          label="Subcategory (Optional)"
+          value={form.subCategory || ''}
+          onChangeText={(v) => set('subCategory', v)}
+          placeholder="Optional subcategory"
+        />
+        <Input
+          label="Description (Optional)"
           value={form.description}
           onChangeText={(v) => set('description', v)}
           multiline
           numberOfLines={3}
         />
 
-        {/* Custom fields */}
-        {productFields.filter((f) => !f.isSystem && f.visible !== false).length > 0 && (
+        {/* Custom fields (exclude duplicate system/category keys) */}
+        {productFields.filter(
+          (f) => !f.isSystem && f.visible !== false && !['category', 'subCategory', 'subcategory'].includes(String(f.key || '')),
+        ).length > 0 && (
           <>
             <Text style={styles.sectionTitle}>More details</Text>
             {productFields
-              .filter((f) => !f.isSystem && f.visible !== false)
+              .filter(
+                (f) =>
+                  !f.isSystem &&
+                  f.visible !== false &&
+                  !['category', 'subCategory', 'subcategory'].includes(String(f.key || '')),
+              )
               .map((field) => (
                 <CustomField
                   key={field.key}
-                  field={field}
+                  field={{
+                    ...field,
+                    label: field.required ? field.label : `${field.label} (Optional)`,
+                  }}
                   value={form.customFields[field.key]}
                   onChange={(v) => setCustom(field.key, v)}
                 />
@@ -183,6 +221,77 @@ export default function EditProductScreen() {
 
         {/* Pricing */}
         <Text style={styles.sectionTitle}>Pricing</Text>
+        {canConfigurePricing ? (
+        <View style={{ marginBottom: spacing[3] }}>
+          <Text style={{ fontSize: typography.size.sm, fontWeight: '600', color: colors.gray[700], marginBottom: 6 }}>
+            Product Pricing Model (Optional)
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {[
+              { value: 'INHERIT_BUSINESS', label: 'Use Business Default' },
+              { value: 'FIXED', label: 'Fixed Price' },
+              { value: 'NEGOTIABLE', label: 'Negotiable' },
+              { value: 'MULTI_LIST', label: 'Price Lists' },
+              { value: 'QUANTITY_TIERED', label: 'Quantity Tiers' },
+              { value: 'HYBRID', label: 'Hybrid' },
+            ].map((opt) => {
+              const active = (form.pricingMode || 'INHERIT_BUSINESS') === opt.value;
+              return (
+                <TouchableOpacity
+                  key={opt.value}
+                  onPress={() => set('pricingMode', opt.value)}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 7,
+                    borderRadius: radius.md,
+                    borderWidth: 1,
+                    borderColor: active ? colors.primary : colors.border,
+                    backgroundColor: active ? (colors.primarySoft || '#EEF2FF') : colors.white,
+                  }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: active ? '700' : '500', color: active ? colors.primary : colors.gray[700] }}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+        ) : (
+          <TouchableOpacity
+            onPress={() =>
+              showUpgrade({
+                code: 'FEATURE_NOT_INCLUDED',
+                feature: 'customPricing',
+                featureLabel: 'Universal Pricing Engine',
+                currentPlan: planCode || 'FREE',
+                requiredPlan: 'PRO',
+                message: 'Configure advanced pricing models (negotiable, price lists, quantity tiers) with the Professional plan.',
+              })
+            }
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+              padding: 12,
+              marginBottom: spacing[3],
+              borderRadius: radius.md,
+              backgroundColor: '#FFFBEB',
+              borderWidth: 1,
+              borderColor: '#FDE68A',
+            }}
+          >
+            <Crown size={18} color="#D97706" />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#92400E' }}>
+                Advanced Pricing Models · Pro Feature
+              </Text>
+              <Text style={{ fontSize: 11, color: '#B45309' }}>
+                Tap to upgrade to Professional to unlock product-level pricing rules.
+              </Text>
+            </View>
+          </TouchableOpacity>
+        )}
         {pricingFields
           .filter((f) => f.visible !== false)
           .map((field) => (
@@ -221,6 +330,7 @@ export default function EditProductScreen() {
         </Button>
       </ScrollView>
     </Screen>
+    </ScreenPermissionGuard>
   );
 }
 

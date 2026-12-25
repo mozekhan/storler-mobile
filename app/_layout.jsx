@@ -18,6 +18,7 @@ import {
   registerForPushNotifications,
   resolveNotificationRoute,
 } from '../services/pushNotificationService';
+import socketService from '../services/socket';
 
 global.Buffer = global.Buffer || Buffer;
 
@@ -81,16 +82,19 @@ const ebStyles = StyleSheet.create({
 export default function RootLayout() {
   const router = useRouter();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const activeBusinessId = useAuthStore((s) => s.activeBusiness?._id || null);
+  const currentStoreId = useAuthStore((s) => s.currentStore?._id || s.currentStore || null);
   const pendingNotificationRouteRef = useRef(null);
 
   useEffect(() => {
     useAuthStore.getState().initialize();
   }, []);
 
-  // Register device push token & flush any cold-start notification route once authenticated
+  // Register/refresh device push token & manage real-time Socket.IO room lifecycle
   useEffect(() => {
     if (isAuthenticated) {
       registerForPushNotifications().catch(() => {});
+      socketService.switchContext({ businessId: activeBusinessId, storeId: currentStoreId });
       if (pendingNotificationRouteRef.current) {
         const target = pendingNotificationRouteRef.current;
         pendingNotificationRouteRef.current = null;
@@ -98,8 +102,23 @@ export default function RootLayout() {
           router.push(target);
         }, 250);
       }
+    } else {
+      socketService.disconnect();
     }
-  }, [isAuthenticated, router]);
+  }, [isAuthenticated, activeBusinessId, currentStoreId, router]);
+
+  // Listen for OS push token rotation and re-register automatically
+  useEffect(() => {
+    if (!Notifications.addPushTokenListener) return undefined;
+    const tokenSub = Notifications.addPushTokenListener(() => {
+      if (useAuthStore.getState().isAuthenticated) {
+        registerForPushNotifications().catch(() => {});
+      }
+    });
+    return () => {
+      tokenSub?.remove?.();
+    };
+  }, []);
 
   // Listen for notification taps (background & cold start) and deep-link safely
   useEffect(() => {

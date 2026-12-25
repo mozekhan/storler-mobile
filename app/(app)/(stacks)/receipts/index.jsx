@@ -10,6 +10,7 @@ import {
 } from 'lucide-react-native';
 import { useBusiness } from '../../../../hooks/useBusiness';
 import { useCurrency } from '../../../../hooks/useCurrency';
+import useAuthStore from '../../../../stores/authStore';
 import { formatDate } from '../../../../utils/formatDate';
 import api from '../../../../services/api';
 import {
@@ -35,6 +36,9 @@ const TYPE_LOOKUP = Object.fromEntries(RECEIPT_TYPES.map((t) => [t.value, t]));
 export default function ReceiptsScreen() {
   const router = useRouter();
   const { activeBusiness } = useBusiness();
+  const currentStore = useAuthStore((s) => s.currentStore);
+  const storeVersion = useAuthStore((s) => s.storeVersion);
+  const activeStoreId = currentStore?._id || (typeof currentStore === 'string' ? currentStore : null);
   const { format } = useCurrency();
   const [receipts, setReceipts] = useState([]);
   const [page, setPage] = useState(1);
@@ -58,6 +62,7 @@ export default function ReceiptsScreen() {
     try {
       setError(null);
       const params = { page, limit: 20 };
+      if (activeStoreId) params.storeId = String(activeStoreId);
       if (debouncedSearch) params.search = debouncedSearch;
       if (typeFilter) params.type = typeFilter;
       const res = await api.get('/receipts', { params });
@@ -74,7 +79,13 @@ export default function ReceiptsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [page, debouncedSearch, typeFilter]);
+  }, [page, debouncedSearch, typeFilter, activeStoreId]);
+
+  useEffect(() => {
+    setPage(1);
+    setReceipts([]);
+    setLoading(true);
+  }, [activeStoreId, storeVersion]);
 
   useEffect(() => {
     setPage(1);
@@ -82,7 +93,7 @@ export default function ReceiptsScreen() {
 
   useEffect(() => {
     if (activeBusiness) load();
-  }, [activeBusiness, load]);
+  }, [activeBusiness, activeStoreId, storeVersion, load]);
 
   const onRefresh = () => {
     setRefreshing(true);

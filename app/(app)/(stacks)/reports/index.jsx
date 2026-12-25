@@ -40,7 +40,7 @@ const BI_MODULES = [
     icon: LayoutDashboard,
     color: colors.primary,
     bg: colors.primarySoft,
-    perms: [Permissions.REPORT_BUSINESS_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_BUSINESS_READ],
   },
   {
     key: 'business-health',
@@ -49,7 +49,7 @@ const BI_MODULES = [
     icon: HeartPulse,
     color: '#EC4899',
     bg: '#FCE7F3',
-    perms: [Permissions.REPORT_BUSINESS_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_BUSINESS_READ],
   },
   {
     key: 'ai-assistant',
@@ -59,7 +59,7 @@ const BI_MODULES = [
     icon: Sparkles,
     color: '#7C3AED',
     bg: '#EDE9FE',
-    perms: [Permissions.REPORT_AI_READ, Permissions.REPORT_BUSINESS_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_AI_READ, Permissions.REPORT_BUSINESS_READ],
   },
   {
     key: 'sales/summary',
@@ -68,7 +68,7 @@ const BI_MODULES = [
     icon: BarChart3,
     color: colors.primary,
     bg: colors.primarySoft,
-    perms: [Permissions.REPORT_SALES_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_SALES_READ],
   },
   {
     key: 'financial/profit-loss',
@@ -77,7 +77,7 @@ const BI_MODULES = [
     icon: FileSpreadsheet,
     color: colors.success,
     bg: colors.successSoft,
-    perms: [Permissions.REPORT_FINANCIAL_READ, Permissions.REPORT_PROFIT_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_FINANCIAL_READ, Permissions.REPORT_PROFIT_READ],
   },
   {
     key: 'financial/cash-flow',
@@ -86,7 +86,7 @@ const BI_MODULES = [
     icon: Wallet,
     color: '#059669',
     bg: '#D1FAE5',
-    perms: [Permissions.REPORT_FINANCIAL_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_FINANCIAL_READ],
   },
   {
     key: 'financial/balance-sheet',
@@ -95,7 +95,7 @@ const BI_MODULES = [
     icon: Scale,
     color: '#0284C7',
     bg: '#E0F2FE',
-    perms: [Permissions.REPORT_FINANCIAL_READ, Permissions.ACCOUNTING_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_FINANCIAL_READ, Permissions.ACCOUNTING_READ],
   },
   {
     key: 'financial/expenses',
@@ -104,7 +104,7 @@ const BI_MODULES = [
     icon: Receipt,
     color: colors.error,
     bg: '#FEE2E2',
-    perms: [Permissions.REPORT_FINANCIAL_READ, Permissions.EXPENSE_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_FINANCIAL_READ, Permissions.EXPENSE_READ],
   },
   {
     key: 'inventory/summary',
@@ -113,7 +113,7 @@ const BI_MODULES = [
     icon: Package,
     color: colors.warning,
     bg: colors.warningSoft,
-    perms: [Permissions.REPORT_INVENTORY_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_INVENTORY_READ],
   },
   {
     key: 'products/performance',
@@ -122,7 +122,7 @@ const BI_MODULES = [
     icon: ShoppingBag,
     color: '#2563EB',
     bg: '#DBEAFE',
-    perms: [Permissions.REPORT_PRODUCT_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_PRODUCT_READ],
   },
   {
     key: 'customers/summary',
@@ -131,7 +131,7 @@ const BI_MODULES = [
     icon: Users,
     color: '#0D9488',
     bg: '#CCFBF1',
-    perms: [Permissions.REPORT_CUSTOMER_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_CUSTOMER_READ],
   },
   {
     key: 'employees/performance',
@@ -140,7 +140,7 @@ const BI_MODULES = [
     icon: UserCheck,
     color: '#4F46E5',
     bg: '#E0E7FF',
-    perms: [Permissions.REPORT_EMPLOYEE_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_EMPLOYEE_READ],
   },
   {
     key: 'stores/comparison',
@@ -149,7 +149,7 @@ const BI_MODULES = [
     icon: Store,
     color: '#9333EA',
     bg: '#F3E8FF',
-    perms: [Permissions.REPORT_STORE_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_STORE_READ],
   },
   {
     key: 'purchases/summary',
@@ -158,7 +158,7 @@ const BI_MODULES = [
     icon: Truck,
     color: '#B45309',
     bg: '#FEF3C7',
-    perms: [Permissions.REPORT_PURCHASE_READ, Permissions.REPORT_SUPPLIER_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_PURCHASE_READ, Permissions.REPORT_SUPPLIER_READ],
   },
   {
     key: 'payments/summary',
@@ -167,7 +167,7 @@ const BI_MODULES = [
     icon: CreditCard,
     color: '#1D4ED8',
     bg: '#DBEAFE',
-    perms: [Permissions.REPORT_PAYMENT_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_PAYMENT_READ],
   },
   {
     key: 'credit/summary',
@@ -176,7 +176,7 @@ const BI_MODULES = [
     icon: Clock,
     color: '#DC2626',
     bg: '#FEE2E2',
-    perms: [Permissions.REPORT_CREDIT_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_CREDIT_READ],
   },
   {
     key: 'returns/summary',
@@ -185,7 +185,7 @@ const BI_MODULES = [
     icon: RotateCcw,
     color: '#EA580C',
     bg: '#FFEDD5',
-    perms: [Permissions.REPORT_SALES_READ, Permissions.REPORT_INVENTORY_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_SALES_READ, Permissions.REPORT_INVENTORY_READ],
   },
   {
     key: 'tax/summary',
@@ -194,7 +194,7 @@ const BI_MODULES = [
     icon: Landmark,
     color: '#374151',
     bg: '#F3F4F6',
-    perms: [Permissions.REPORT_TAX_READ, Permissions.REPORT_FINANCIAL_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_TAX_READ, Permissions.REPORT_FINANCIAL_READ],
   },
   {
     key: 'budgets',
@@ -203,7 +203,7 @@ const BI_MODULES = [
     icon: Target,
     color: '#0F766E',
     bg: '#CCFBF1',
-    perms: [Permissions.REPORT_BUDGET_READ, Permissions.REPORT_FINANCIAL_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_BUDGET_READ, Permissions.REPORT_FINANCIAL_READ],
   },
   {
     key: 'operations',
@@ -212,7 +212,7 @@ const BI_MODULES = [
     icon: Activity,
     color: '#4338CA',
     bg: '#E0E7FF',
-    perms: [Permissions.REPORT_OPERATIONS_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_OPERATIONS_READ],
   },
   {
     key: 'forecast',
@@ -221,7 +221,7 @@ const BI_MODULES = [
     icon: TrendingUp,
     color: '#15803D',
     bg: '#DCFCE7',
-    perms: [Permissions.REPORT_FORECAST_READ, Permissions.REPORT_BUSINESS_READ, Permissions.REPORT_GENERATE],
+    perms: [Permissions.REPORT_FORECAST_READ, Permissions.REPORT_BUSINESS_READ],
   },
   {
     key: 'audit',

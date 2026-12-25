@@ -15,19 +15,35 @@ import { colors, spacing, typography, radius } from '../../../../constants/token
 import Screen from '../../../../components/ui/Screen';
 import ScreenHeader from '../../../../components/ui/ScreenHeader';
 import Button from '../../../../components/ui/Button';
+import { ScreenPermissionGuard } from '../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../constants/roles';
 import Input from '../../../../components/ui/Input';
+import CategoryPicker from '../../../../components/ui/CategoryPicker';
 import ProductStudioSection from '../../../../components/ProductStudioSection';
+import BarcodePreview from '../../../../components/barcode/BarcodePreview';
+import PrintLabelModal from '../../../../components/barcode/PrintLabelModal';
+import { Modal } from 'react-native';
+import { Printer, CheckCircle2, Eye } from 'lucide-react-native';
 import { UsageLimitIndicator } from '../../../../components/subscription';
+import { useSubscription } from '../../../../hooks/useSubscription';
+import useUpgradePromptStore from '../../../../stores/upgradePromptStore';
 import { getUserFriendlyErrorMessage, isUpgradeHandled } from '../../../../utils/errorNormalizer';
+import { Crown } from 'lucide-react-native';
 import api from '../../../../services/api';
 
 export default function NewProductScreen() {
   const router = useRouter();
+  const { hasFeature, planCode } = useSubscription();
+  const showUpgrade = useUpgradePromptStore((s) => s.showUpgrade);
+  const canConfigurePricing = hasFeature('customPricing');
+  const canConfigureBarcode = hasFeature('barcodeConfiguration');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [productFields, setProductFields] = useState([]);
   const [pricingFields, setPricingFields] = useState([]);
   const [form, setForm] = useState({ customFields: {}, customPricing: {} });
+  const [createdProduct, setCreatedProduct] = useState(null);
+  const [showPrintLabel, setShowPrintLabel] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -67,6 +83,11 @@ export default function NewProductScreen() {
   const setPricing = (key, value) =>
     setForm((f) => ({ ...f, customPricing: { ...f.customPricing, [key]: Number(value) || 0 } }));
 
+  const safeGoBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(app)/(stacks)/products');
+  };
+
   const save = async () => {
     setSaving(true);
     try {
@@ -74,12 +95,14 @@ export default function NewProductScreen() {
         sku: form.sku,
         name: form.name,
         category: form.category,
+        subCategory: form.subCategory?.trim() || '',
         description: form.description,
         unitPrice: Number(form.customPricing.unitPrice || 0),
         costPrice: Number(form.customPricing.costPrice || 0),
         taxRate: Number(form.customPricing.taxRate || 0),
         customFields: form.customFields,
         customPricing: form.customPricing,
+        pricingMode: canConfigurePricing ? (form.pricingMode || 'INHERIT_BUSINESS') : 'INHERIT_BUSINESS',
         initialQuantity: Number(form.initialQuantity || 0),
         imageUrl: form.imageUrl || undefined,
         originalImageUrl: form.originalImageUrl || undefined,
@@ -88,10 +111,15 @@ export default function NewProductScreen() {
         enhancementStyle: form.enhancementStyle || undefined,
         lastJobId: form.lastJobId || undefined,
       };
-      await api.post('/products', payload);
-      Alert.alert('Success', 'Product created', [
-        { text: 'OK', onPress: () => router.back() },
-      ]);
+      const res = await api.post('/products', payload);
+      const created = res.data?.data?.product || res.data?.data || null;
+      if (created?._id && canConfigureBarcode) {
+        setCreatedProduct(created);
+      } else {
+        Alert.alert('Success', 'Product created successfully', [
+          { text: 'OK', onPress: safeGoBack },
+        ]);
+      }
     } catch (err) {
       if (!isUpgradeHandled(err)) {
         Alert.alert('Unable to Create Product', getUserFriendlyErrorMessage(err, 'Could not create product. Please check your details and try again.'));
@@ -102,13 +130,18 @@ export default function NewProductScreen() {
   };
 
   return (
+    <ScreenPermissionGuard
+      anyOf={[Permissions.PRODUCT_CREATE]}
+      title="Permission Restricted"
+      message="Your current role does not have permission to create new products. Contact your business administrator for assistance."
+    >
     <Screen
       scroll={false}
       padded={false}
       header={<ScreenHeader title="New Product" showBack />}
       keyboardAvoiding
     >
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <UsageLimitIndicator limitKey="products" label="Products" returnTo="/(app)/(stacks)/products/new" />
         <ProductStudioSection
           productName={form.name || ''}
@@ -134,15 +167,20 @@ export default function NewProductScreen() {
           placeholder="e.g. Samsung 55-inch Smart TV"
           required
         />
-        <Input
+        <CategoryPicker
           label="Category"
-          value={form.category}
-          onChangeText={(v) => set('category', v)}
-          placeholder="e.g. Electronics"
+          value={form.category || ''}
+          onChange={(v) => set('category', v)}
           required
         />
         <Input
-          label="Description"
+          label="Subcategory (Optional)"
+          value={form.subCategory || ''}
+          onChangeText={(v) => set('subCategory', v)}
+          placeholder="e.g. Smart TVs, Soft Drinks"
+        />
+        <Input
+          label="Description (Optional)"
           value={form.description}
           onChangeText={(v) => set('description', v)}
           placeholder="Optional description"
@@ -150,29 +188,115 @@ export default function NewProductScreen() {
           numberOfLines={3}
         />
 
-        {/* Custom fields — dynamically rendered */}
-        {productFields.filter((f) => !f.isSystem).length > 0 && (
+        {/* Custom fields — dynamically rendered (explicitly excludes duplicate system/category keys) */}
+        {productFields.filter(
+          (f) => !f.isSystem && !['category', 'subCategory', 'subcategory'].includes(String(f.key || '')),
+        ).length > 0 && (
           <>
             <Text style={styles.sectionTitle}>More details</Text>
-            {productFields.filter((f) => !f.isSystem && f.visible !== false).map((field) => (
-              <CustomField
-                key={field.key}
-                field={field}
-                value={form.customFields[field.key]}
-                onChange={(v) => setCustom(field.key, v)}
-              />
-            ))}
+            {productFields
+              .filter(
+                (f) =>
+                  !f.isSystem &&
+                  f.visible !== false &&
+                  !['category', 'subCategory', 'subcategory'].includes(String(f.key || '')),
+              )
+              .map((field) => (
+                <CustomField
+                  key={field.key}
+                  field={{
+                    ...field,
+                    label: field.required ? field.label : `${field.label} (Optional)`,
+                  }}
+                  value={form.customFields[field.key]}
+                  onChange={(v) => setCustom(field.key, v)}
+                />
+              ))}
           </>
         )}
 
         {/* Pricing fields */}
         <Text style={styles.sectionTitle}>Pricing</Text>
+        {canConfigurePricing ? (
+          <View style={{ marginBottom: spacing[3] }}>
+            <Text style={{ fontSize: typography.size.sm, fontWeight: '600', color: colors.gray[700], marginBottom: 6 }}>
+              Product Pricing Model (Optional)
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {[
+                { value: 'INHERIT_BUSINESS', label: 'Use Business Default' },
+                { value: 'FIXED', label: 'Fixed Price' },
+                { value: 'NEGOTIABLE', label: 'Negotiable' },
+                { value: 'MULTI_LIST', label: 'Price Lists' },
+                { value: 'QUANTITY_TIERED', label: 'Quantity Tiers' },
+                { value: 'HYBRID', label: 'Hybrid' },
+              ].map((opt) => {
+                const active = (form.pricingMode || 'INHERIT_BUSINESS') === opt.value;
+                return (
+                  <TouchableOpacity
+                    key={opt.value}
+                    onPress={() => set('pricingMode', opt.value)}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 7,
+                      borderRadius: radius.md,
+                      borderWidth: 1,
+                      borderColor: active ? colors.primary : colors.border,
+                      backgroundColor: active ? (colors.primarySoft || '#EEF2FF') : colors.white,
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: active ? '700' : '500', color: active ? colors.primary : colors.gray[700] }}>
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        ) : (
+          <TouchableOpacity
+            onPress={() =>
+              showUpgrade({
+                code: 'FEATURE_NOT_INCLUDED',
+                feature: 'customPricing',
+                featureLabel: 'Universal Pricing Engine',
+                currentPlan: planCode || 'FREE',
+                requiredPlan: 'PRO',
+                message: 'Configure advanced pricing models (negotiable, price lists, quantity tiers) with the Professional plan.',
+              })
+            }
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+              padding: 12,
+              marginBottom: spacing[3],
+              borderRadius: radius.md,
+              backgroundColor: '#FFFBEB',
+              borderWidth: 1,
+              borderColor: '#FDE68A',
+            }}
+          >
+            <Crown size={18} color="#D97706" />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#92400E' }}>
+                Advanced Pricing Models · Pro Feature
+              </Text>
+              <Text style={{ fontSize: 11, color: '#B45309' }}>
+                Tap to upgrade to Professional for wholesale price lists, quantity tiers & negotiation.
+              </Text>
+            </View>
+          </TouchableOpacity>
+        )}
         {pricingFields
           .filter((f) => f.visible !== false)
           .map((field) => (
             <CustomField
               key={field.key}
-              field={field}
+              field={{
+                ...field,
+                label: field.required ? field.label : `${field.label} (Optional)`,
+              }}
               value={form.customPricing[field.key]}
               onChange={(v) => setPricing(field.key, v)}
               forceNumeric
@@ -181,7 +305,7 @@ export default function NewProductScreen() {
 
         <Text style={styles.sectionTitle}>Stock</Text>
         <Input
-          label="Initial Quantity"
+          label="Initial Quantity (Optional)"
           value={String(form.initialQuantity || '')}
           onChangeText={(v) => set('initialQuantity', v.replace(/[^0-9]/g, ''))}
           placeholder="0"
@@ -201,7 +325,90 @@ export default function NewProductScreen() {
           Create Product
         </Button>
       </ScrollView>
+
+      <Modal
+        visible={Boolean(createdProduct) && !showPrintLabel}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          setCreatedProduct(null);
+          safeGoBack();
+        }}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.58)', justifyContent: 'center', padding: 20 }}>
+          <View style={{ backgroundColor: '#FFFFFF', borderRadius: 20, padding: 20, gap: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <CheckCircle2 size={24} color="#059669" />
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 17, fontWeight: '800', color: '#0F172A' }}>Product Created!</Text>
+                <Text style={{ fontSize: 12.5, color: '#64748B' }}>
+                  Unique barcode automatically generated and ready to scan or print.
+                </Text>
+              </View>
+            </View>
+
+            {createdProduct && (
+              <BarcodePreview
+                value={createdProduct.barcode || createdProduct.sku}
+                productName={createdProduct.name}
+                sku={createdProduct.sku}
+              />
+            )}
+
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+              <TouchableOpacity
+                style={{
+                  flex: 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  height: 44,
+                  borderRadius: 12,
+                  backgroundColor: colors.primary,
+                }}
+                onPress={() => setShowPrintLabel(true)}
+              >
+                <Printer size={16} color="#FFFFFF" />
+                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13.5 }}>Print Barcode</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{
+                  flex: 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  height: 44,
+                  borderRadius: 12,
+                  backgroundColor: '#F1F5F9',
+                }}
+                onPress={() => {
+                  const pid = createdProduct?._id;
+                  setCreatedProduct(null);
+                  if (pid) router.replace(`/products/${pid}`);
+                  else safeGoBack();
+                }}
+              >
+                <Eye size={16} color="#0F172A" />
+                <Text style={{ color: '#0F172A', fontWeight: '700', fontSize: 13.5 }}>View Product</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <PrintLabelModal
+        visible={showPrintLabel}
+        product={createdProduct}
+        onClose={() => {
+          setShowPrintLabel(false);
+          setCreatedProduct(null);
+          safeGoBack();
+        }}
+      />
     </Screen>
+    </ScreenPermissionGuard>
   );
 }
 

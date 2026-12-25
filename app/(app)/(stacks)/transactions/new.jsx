@@ -1,15 +1,13 @@
 // app/(app)/(stacks)/transactions/new.jsx
 import React, { useEffect } from 'react';
-import StorlerLoader from '../../../../components/ui/StorlerLoader';
-import { View, ActivityIndicator } from 'react-native';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
+import StorlerLoader from '../../../../components/ui/StorlerLoader';
+import { ScreenPermissionGuard } from '../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../constants/roles';
 import { colors } from '../../../../constants/tokens';
 
-/**
- * Redirects legacy New Transaction route directly into the Universal Pricing Engine POS tab
- * so all mobile sales enforce authoritative backend pricing, approvals, and snapshots.
- */
-export default function NewTransactionRedirectScreen() {
+function NewTransactionRedirectInner() {
   const router = useRouter();
 
   useEffect(() => {
@@ -20,5 +18,17 @@ export default function NewTransactionRedirectScreen() {
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
       <StorlerLoader />
     </View>
+  );
+}
+
+export default function NewTransactionRedirectScreen() {
+  return (
+    <ScreenPermissionGuard
+      anyOf={[Permissions.TRANSACTION_CREATE]}
+      title="Cannot Create Sale"
+      message="Your current role does not have permission to create sales transactions. Contact your business administrator for assistance."
+    >
+      <NewTransactionRedirectInner />
+    </ScreenPermissionGuard>
   );
 }

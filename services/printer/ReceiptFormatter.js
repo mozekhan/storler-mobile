@@ -153,10 +153,20 @@ class ReceiptFormatter {
     const businessName = this.sanitizeAscii(
       data?.business?.name || data?.store?.businessName || '',
     ).trim();
-    const storeName = this.sanitizeAscii(data?.store?.name || 'STORE').trim();
+    const storeName = this.sanitizeAscii(data?.store?.name || businessName || 'STORE').trim();
+
+    // Per-field Store -> Business fallback (never duplicate Business contact separately)
+    const address = this.sanitizeAscii(
+      data?.store?.address || data?.business?.address || '',
+    ).trim();
+    const phone = this.sanitizeAscii(
+      data?.store?.phone || data?.business?.phone || '',
+    ).trim();
+    const email = this.sanitizeAscii(
+      data?.store?.email || data?.business?.email || '',
+    ).trim();
 
     if (businessName) {
-      // Business name: tall bold (1x width, 2x height) — crisp and readable without oversized 2x2
       const bizLines = this.wrapText(businessName.toUpperCase(), width);
       for (const line of bizLines) {
         nodes.push(
@@ -168,9 +178,9 @@ class ReceiptFormatter {
         );
       }
 
-      // Store printed clearly as Branch below the Business Name
-      if (storeName) {
-        const branchLines = this.wrapText(`Branch: ${storeName}`, width);
+      if (storeName && storeName.toLowerCase() !== businessName.toLowerCase()) {
+        const storeLabel = data?.store?.code ? `${storeName} (${data.store.code})` : storeName;
+        const branchLines = this.wrapText(storeLabel, width);
         for (const line of branchLines) {
           nodes.push(
             this.text(line, {
@@ -194,8 +204,8 @@ class ReceiptFormatter {
       }
     }
 
-    if (data?.store?.address) {
-      const addressLines = this.wrapText(this.sanitizeAscii(data.store.address), width);
+    if (address) {
+      const addressLines = this.wrapText(address, width);
       for (const line of addressLines) {
         nodes.push(
           this.text(line, {
@@ -206,18 +216,18 @@ class ReceiptFormatter {
       }
     }
 
-    if (data?.store?.phone) {
+    if (phone) {
       nodes.push(
-        this.text(this.truncate(`Tel: ${this.sanitizeAscii(data.store.phone)}`, width), {
+        this.text(this.truncate(`Tel: ${phone}`, width), {
           align: 'center',
           size: TEXT_SIZE.NORMAL,
         }),
       );
     }
 
-    if (data?.store?.email) {
+    if (email) {
       nodes.push(
-        this.text(this.truncate(this.sanitizeAscii(data.store.email), width), {
+        this.text(this.truncate(email, width), {
           align: 'center',
           size: TEXT_SIZE.NORMAL,
         }),
@@ -346,30 +356,43 @@ class ReceiptFormatter {
 
     nodes.push(this.line('solid'));
 
+    // Dynamically calculate controlled column widths with guaranteed 1-char gutters
     const is80mm = width >= 44;
+    const qtyW = is80mm ? 5 : 4;
+    const priceW = is80mm ? 10 : 9;
+    const totalW = is80mm ? 11 : 10;
+    const gutter = 1;
+    const itemW = is80mm ? Math.max(12, width - qtyW - priceW - totalW - gutter * 3) : width;
 
     if (is80mm) {
-      // 80mm: 18 + 1 + 4 + 1 + 10 + 1 + 11 = 46 chars exact
       const header =
-        'Item'.padEnd(18) +
+        'Item'.padEnd(itemW) +
         ' ' +
-        'Qty'.padStart(4) +
+        'Qty'.padStart(qtyW) +
         ' ' +
-        'Price'.padStart(10) +
+        'Price'.padStart(priceW) +
         ' ' +
-        'Total'.padStart(11);
+        'Total'.padStart(totalW);
 
       nodes.push(
-        this.text(header, {
+        this.text(header.slice(0, width), {
           align: 'left',
           bold: true,
           size: TEXT_SIZE.NORMAL,
         }),
       );
     } else {
-      // 58mm: clean 2-line POS layout so names & prices never collide
+      // 58mm: aligned column headers for Item / Qty / Price / Total
+      const leadPad = Math.max(0, width - (qtyW + priceW + totalW + gutter * 2));
+      const colHeader =
+        'Item'.padEnd(leadPad).slice(0, leadPad) +
+        'Qty'.padStart(qtyW) +
+        ' ' +
+        'Price'.padStart(priceW) +
+        ' ' +
+        'Total'.padStart(totalW);
       nodes.push(
-        this.text(this.rightAlign('ITEM (QTY x PRICE)', 'TOTAL', width), {
+        this.text(colHeader.slice(0, width), {
           align: 'left',
           bold: true,
           size: TEXT_SIZE.NORMAL,
@@ -389,23 +412,23 @@ class ReceiptFormatter {
       const priceStr = this.formatCurrency(unitPrice);
       const totalStr = this.formatCurrency(totalPrice);
 
-      const fits80mmRow =
-        is80mm && qtyStr.length <= 4 && priceStr.length <= 10 && totalStr.length <= 11;
+      const fitsSingleRow =
+        is80mm && qtyStr.length <= qtyW && priceStr.length <= priceW && totalStr.length <= totalW;
 
-      if (fits80mmRow) {
-        const nameLines = this.wrapText(name, 18);
-        const firstLine = (nameLines[0] || 'Item').padEnd(18);
+      if (fitsSingleRow) {
+        const nameLines = this.wrapText(name, itemW);
+        const firstLine = (nameLines[0] || 'Item').padEnd(itemW);
         const row =
           firstLine +
           ' ' +
-          qtyStr.padStart(4) +
+          qtyStr.padStart(qtyW) +
           ' ' +
-          priceStr.padStart(10) +
+          priceStr.padStart(priceW) +
           ' ' +
-          totalStr.padStart(11);
+          totalStr.padStart(totalW);
 
         nodes.push(
-          this.text(row, {
+          this.text(row.slice(0, width), {
             align: 'left',
             size: TEXT_SIZE.NORMAL,
           }),
@@ -420,7 +443,7 @@ class ReceiptFormatter {
           );
         }
       } else {
-        // 58mm or very large amounts: Line 1 = full wrapped name, Line 2 = qty x price | total
+        // 58mm or large monetary values: Line 1+ = full wrapped item name, Line 2 = right-aligned Qty | Price | Total columns
         const nameLines = this.wrapText(name, width);
         for (const line of nameLines) {
           nodes.push(
@@ -430,13 +453,31 @@ class ReceiptFormatter {
             }),
           );
         }
-        const qtyPrice = `  ${qtyStr} x ${priceStr}`;
-        nodes.push(
-          this.text(this.rightAlign(qtyPrice, totalStr, width), {
-            align: 'left',
-            size: TEXT_SIZE.NORMAL,
-          }),
-        );
+        const fitsCols = qtyStr.length <= qtyW && priceStr.length <= priceW && totalStr.length <= totalW;
+        if (fitsCols) {
+          const leadPad = Math.max(0, width - (qtyW + priceW + totalW + gutter * 2));
+          const numRow =
+            ' '.repeat(leadPad) +
+            qtyStr.padStart(qtyW) +
+            ' ' +
+            priceStr.padStart(priceW) +
+            ' ' +
+            totalStr.padStart(totalW);
+          nodes.push(
+            this.text(numRow.slice(0, width), {
+              align: 'left',
+              size: TEXT_SIZE.NORMAL,
+            }),
+          );
+        } else {
+          const qtyPrice = `  ${qtyStr} x ${priceStr}`;
+          nodes.push(
+            this.text(this.rightAlign(qtyPrice, totalStr, width), {
+              align: 'left',
+              size: TEXT_SIZE.NORMAL,
+            }),
+          );
+        }
       }
 
       if (type === 'RELEASE' && item?.isReleased) {

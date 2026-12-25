@@ -1,6 +1,8 @@
 // app/(app)/(stacks)/documents/studio.jsx
 import React, { useEffect, useState, useCallback } from 'react';
 import StorlerLoader from '../../../../components/ui/StorlerLoader';
+import { ScreenPermissionGuard } from '../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../constants/roles';
 import {
   View,
   Text,
@@ -203,13 +205,18 @@ export default function MobileDocumentDesignStudio() {
   const dColors = design?.colors || {};
 
   return (
-    <Screen scroll={false} padded={false} header={<ScreenHeader title="Document Design Studio" showBack />}>
+    <ScreenPermissionGuard
+      anyOf={[Permissions.DOCUMENT_TEMPLATE_MANAGE]}
+      title="Design Studio Restricted"
+      message="Your current role does not have permission to customize document templates or branding. Contact your business administrator for assistance."
+    >
+    <Screen scroll={false} padded={false} keyboardAvoiding header={<ScreenHeader title="Document Design Studio" showBack />}>
       {loading || !design ? (
         <View style={styles.center}>
           <StorlerLoader />
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           {/* Document Type Switcher */}
           <View style={styles.typeToggle}>
             <TouchableOpacity
@@ -532,6 +539,7 @@ export default function MobileDocumentDesignStudio() {
         </ScrollView>
       )}
     </Screen>
+    </ScreenPermissionGuard>
   );
 }
 

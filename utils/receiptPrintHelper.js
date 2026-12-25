@@ -155,23 +155,39 @@ export function buildReceiptPrintPayload(receipt) {
         }))
     : [];
 
+  const canonical = r.canonicalReceipt || null;
+  const bizAddress = formatAddressText(data.business?.address || r.businessId?.address);
+  const bizPhone = data.business?.phone || r.businessId?.phone || '';
+  const bizEmail = data.business?.email || r.businessId?.email || '';
+  const rawStoreAddr = formatAddressText(storeObj.address || txn?.storeId?.address);
+  const rawStorePhone = storeObj.phone || storeObj.contact?.phone || '';
+  const rawStoreEmail = storeObj.email || storeObj.contact?.email || '';
+  const resolvedFooter =
+    canonical?.settings?.footerText ||
+    storeObj.receiptFooter ||
+    r.businessId?.settings?.receiptFooter ||
+    'Thank you for your business!';
+
   return {
     receiptNumber: r.receiptNumber || data.receiptNumber || txn.transactionNumber || 'N/A',
+    settings: canonical?.settings || data.receiptSettings || { paperSize: '80mm', showLogo: true, showQrCode: true },
     business: {
-      name: businessName,
-      address: formatAddressText(data.business?.address || r.businessId?.address),
-      phone: data.business?.phone || r.businessId?.phone || '',
-      email: data.business?.email || r.businessId?.email || '',
+      name: canonical?.business?.name || businessName,
+      logoUrl: canonical?.business?.logoUrl || r.businessId?.logoUrl || data.business?.logoUrl || '',
+      address: bizAddress,
+      phone: bizPhone,
+      email: bizEmail,
       registrationNumber: data.business?.registrationNumber || r.businessId?.registrationNumber || '',
     },
     store: {
-      name: storeObj.name || txn?.storeId?.name || 'Store',
-      code: storeObj.code || txn?.storeId?.code || '',
-      businessName,
-      address: formatAddressText(storeObj.address || txn?.storeId?.address),
-      phone: storeObj.phone || storeObj.contact?.phone || '',
-      email: storeObj.email || storeObj.contact?.email || '',
-      receiptFooter: storeObj.receiptFooter || 'Thank you for your business!',
+      name: canonical?.store?.name || storeObj.name || txn?.storeId?.name || businessName || 'Store',
+      code: canonical?.store?.code || storeObj.code || txn?.storeId?.code || '',
+      businessName: canonical?.business?.name || businessName,
+      // Strict per-field Store -> Business fallback
+      address: canonical?.store?.address || rawStoreAddr || bizAddress,
+      phone: canonical?.store?.phone || rawStorePhone || bizPhone,
+      email: canonical?.store?.email || rawStoreEmail || bizEmail,
+      receiptFooter: resolvedFooter,
     },
     customer: {
       name: txn.customerName || data.customer?.name || '',
@@ -234,8 +250,13 @@ export const prepareReceiptPrintData = (transaction, receiptData, qrCode, receip
 /**
  * Builds clean HTML for native OS printing (expo-print) or fallback PDF export.
  */
-export function buildReceiptHtml(receipt, formatMoney = (v) => String(Number(v || 0).toFixed(2))) {
+export function buildReceiptHtml(receipt, formatMoney = (v) => String(Number(v || 0).toFixed(2)), paperSizeOverride = null) {
   const payload = buildReceiptPrintPayload(receipt);
+  const rawSize = String(paperSizeOverride || payload.settings?.paperSize || '80mm').trim();
+  const paperSize = rawSize.toUpperCase() === 'A4' ? 'A4' : rawSize.toLowerCase() === '58mm' ? '58mm' : '80mm';
+  const pageWidthCss = paperSize === '58mm' ? '58mm' : paperSize === '80mm' ? '80mm' : '210mm';
+  const bodyMaxW = paperSize === '58mm' ? '52mm' : paperSize === '80mm' ? '74mm' : '180mm';
+  const baseFontPx = paperSize === '58mm' ? '9.5px' : paperSize === '80mm' ? '11px' : '12.5px';
   const escapeHtml = (s) =>
     String(s ?? '')
       .replace(/&/g, '&amp;')
@@ -246,26 +267,39 @@ export function buildReceiptHtml(receipt, formatMoney = (v) => String(Number(v |
   const isPartial = Boolean(payload.releaseSummary?.isPartialRelease);
   const showReleaseCols = isPartial || payload.type === 'RELEASE' || payload.releaseSummary?.totalReleasedQty > 0;
 
-  const itemsHtml = payload.items
+  const itemsTableRows = payload.items
     .map(
       (item) => `
-      <div class="item">
-        <div class="item-name">${escapeHtml(item.name)}</div>
-        <div class="row sub">
-          <span>${item.quantity} &times; ${escapeHtml(formatMoney(item.unitPrice))}</span>
-          <span class="bold">${escapeHtml(formatMoney(item.totalPrice))}</span>
-        </div>
-        ${
-          showReleaseCols
-            ? `<div class="row sub" style="margin-top:2px;color:${item.remainingQuantity > 0 ? '#B45309' : '#047857'};">
-                <span>Released: ${item.releasedQuantity}/${item.quantity}</span>
-                <span class="bold">${item.remainingQuantity > 0 ? `Remaining: ${item.remainingQuantity}` : 'Fully Released'}</span>
-              </div>`
-            : ''
-        }
-      </div>`,
+      <tr class="item-row">
+        <td class="col-item">
+          <div class="item-name">${escapeHtml(item.name)}</div>
+          ${
+            showReleaseCols
+              ? `<div class="rel-note" style="color:${item.remainingQuantity > 0 ? '#B45309' : '#047857'};">Rel: ${item.releasedQuantity}/${item.quantity}${item.remainingQuantity > 0 ? ` • Left: ${item.remainingQuantity}` : ''}</div>`
+              : ''
+          }
+        </td>
+        <td class="col-qty">${item.quantity}</td>
+        <td class="col-price">${escapeHtml(formatMoney(item.unitPrice))}</td>
+        <td class="col-total">${escapeHtml(formatMoney(item.totalPrice))}</td>
+      </tr>`,
     )
     .join('');
+
+  const itemsHtml =
+    payload.items.length > 0
+      ? `<table class="items-tbl">
+          <thead>
+            <tr>
+              <th class="col-item">Item</th>
+              <th class="col-qty">Qty</th>
+              <th class="col-price">Price</th>
+              <th class="col-total">Total</th>
+            </tr>
+          </thead>
+          <tbody>${itemsTableRows}</tbody>
+        </table>`
+      : '';
 
   const remainingItemsHtml =
     payload.remainingItems && payload.remainingItems.length > 0
@@ -296,25 +330,34 @@ export function buildReceiptHtml(receipt, formatMoney = (v) => String(Number(v |
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(receipt?.receiptNumber || 'Receipt')}</title>
   <style>
-    body { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; color: #111827; margin: 0; padding: 14px; background: #fff; }
-    .receipt { max-width: 340px; margin: 0 auto; }
+    @page { size: ${pageWidthCss} ${paperSize === 'A4' ? '297mm' : 'auto'}; margin: ${paperSize === 'A4' ? '12mm' : '3mm'}; }
+    body { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; color: #111827; margin: 0; padding: ${paperSize === 'A4' ? '16px' : '6px'}; background: #fff; font-size: ${baseFontPx}; }
+    .receipt { width: 100%; max-width: ${bodyMaxW}; margin: 0 auto; }
     .center { text-align: center; }
-    .store { font-size: 16px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; margin: 0; }
-    .meta { font-size: 11px; color: #4B5563; margin: 2px 0; }
-    .title { font-size: 12px; font-weight: 800; letter-spacing: 0.9px; text-transform: uppercase; margin: 6px 0; }
-    .divider { border-top: 1px dashed #9CA3AF; margin: 9px 0; }
-    .solid { border-top: 1px solid #111827; margin: 8px 0; }
-    .row { display: flex; justify-content: space-between; font-size: 11px; padding: 2px 0; gap: 8px; }
-    .sub { color: #4B5563; font-size: 10.5px; }
+    .store { font-size: ${paperSize === '58mm' ? '12.5px' : paperSize === '80mm' ? '14.5px' : '18px'}; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; margin: 0; }
+    .meta { font-size: ${paperSize === '58mm' ? '9px' : '10.5px'}; color: #4B5563; margin: 2px 0; }
+    .title { font-size: ${paperSize === '58mm' ? '10.5px' : '12px'}; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; margin: 6px 0; }
+    .divider { border-top: 1px dashed #9CA3AF; margin: 8px 0; }
+    .solid { border-top: 1px solid #111827; margin: 7px 0; }
+    .row { display: flex; justify-content: space-between; font-size: ${baseFontPx}; padding: 2px 0; gap: 6px; }
+    .sub { color: #4B5563; font-size: 0.92em; }
     .bold { font-weight: 700; color: #111827; }
-    .item { padding: 4px 0; border-bottom: 1px dotted #E5E7EB; }
-    .item-name { font-size: 11.5px; font-weight: 600; }
-    .total { font-size: 14px; font-weight: 800; }
-    .unreleased-box { background: #FFFBEB; border: 1px solid #F59E0B; border-radius: 6px; padding: 8px; }
-    .unreleased-title { font-size: 11px; font-weight: 800; color: #92400E; text-align: center; margin-bottom: 4px; letter-spacing: 0.4px; }
-    .qr { text-align: center; margin: 10px 0; }
-    .qr img { width: 136px; height: 136px; }
-    .footer { text-align: center; font-size: 10.5px; color: #4B5563; margin-top: 10px; }
+    .items-tbl { width: 100%; border-collapse: collapse; font-size: ${paperSize === '58mm' ? '9px' : '10.5px'}; }
+    .items-tbl th { border-bottom: 1px solid #374151; padding: 3px 2px; font-weight: 700; text-align: left; }
+    .items-tbl td { padding: 4px 2px; border-bottom: 1px dotted #E5E7EB; vertical-align: top; }
+    .item-row { page-break-inside: avoid; }
+    .col-item { width: 42%; word-break: break-word; }
+    .col-qty { width: 12%; text-align: right; white-space: nowrap; }
+    .col-price { width: 22%; text-align: right; white-space: nowrap; }
+    .col-total { width: 24%; text-align: right; white-space: nowrap; font-weight: 700; }
+    .item-name { font-weight: 600; color: #111827; }
+    .rel-note { font-size: 0.85em; margin-top: 2px; }
+    .total { font-size: ${paperSize === '58mm' ? '12px' : '14px'}; font-weight: 800; }
+    .unreleased-box { background: #FFFBEB; border: 1px solid #F59E0B; border-radius: 6px; padding: 7px; page-break-inside: avoid; }
+    .unreleased-title { font-size: 10.5px; font-weight: 800; color: #92400E; text-align: center; margin-bottom: 4px; letter-spacing: 0.3px; }
+    .qr { text-align: center; margin: 10px 0; page-break-inside: avoid; }
+    .qr img { width: ${paperSize === '58mm' ? '104px' : '128px'}; height: ${paperSize === '58mm' ? '104px' : '128px'}; }
+    .footer { text-align: center; font-size: 10px; color: #4B5563; margin-top: 8px; }
   </style>
 </head>
 <body>
@@ -364,20 +407,49 @@ export function buildReceiptHtml(receipt, formatMoney = (v) => String(Number(v |
 /**
  * Generates or downloads a real branded PDF file for the receipt and returns its local file URI.
  */
-export async function generateReceiptPdfFile(receipt, formatMoney) {
+export async function generateReceiptPdfFile(receipt, formatMoney, paperSizeOverride = null) {
   const safeName = String(
     receipt?.receiptNumber ||
       receipt?.transactionId?.transactionNumber ||
       receipt?._id ||
       `receipt_${Date.now()}`,
   ).replace(/[^a-zA-Z0-9_-]/g, '_');
-  const filename = `${safeName}.pdf`;
+
+  let resolvedSize = paperSizeOverride || receipt?.canonicalReceipt?.settings?.paperSize || null;
+  if (!resolvedSize) {
+    try {
+      const AsyncStorage = require('@react-native-async-storage/async-storage').default;
+      resolvedSize = (await AsyncStorage.getItem('printer_paper_size')) || '80mm';
+    } catch {
+      resolvedSize = '80mm';
+    }
+  }
+  const normalizedSize =
+    String(resolvedSize).toUpperCase() === 'A4'
+      ? 'A4'
+      : String(resolvedSize).toLowerCase() === '58mm'
+        ? '58mm'
+        : '80mm';
+
+  const filename = `${safeName}-${normalizedSize}.pdf`;
   const targetUri = `${FileSystem.cacheDirectory}${filename}`;
 
-  // Always generate a crisp local PDF via expo-print so Business Name, Branch,
-  // Partial Release remaining quantities, and embedded QR code are guaranteed present.
-  const html = buildReceiptHtml(receipt, formatMoney);
-  const { uri } = await Print.printToFileAsync({ html });
+  const payload = buildReceiptPrintPayload(receipt);
+  const html = buildReceiptHtml(receipt, formatMoney, normalizedSize);
+
+  // Exact PDF page dimensions in points (72pt = 1in): 58mm=164pt, 80mm=227pt, A4=595x842pt
+  const itemCount = (payload.items || []).length;
+  const remCount = (payload.remainingItems || []).length;
+  const printOpts =
+    normalizedSize === 'A4'
+      ? { html, width: 595, height: 842 }
+      : {
+          html,
+          width: normalizedSize === '58mm' ? 164 : 227,
+          height: Math.max(320, 290 + itemCount * 28 + remCount * 20 + (payload.qrCodeImage ? 120 : 0)),
+        };
+
+  const { uri } = await Print.printToFileAsync(printOpts);
 
   try {
     await FileSystem.deleteAsync(targetUri, { idempotent: true });

@@ -1150,15 +1150,20 @@
 // app/(app)/(stacks)/products/index.jsx
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput,
+  View, Text, Image, StyleSheet, FlatList, TouchableOpacity, TextInput,
   RefreshControl, ScrollView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
-  Search, Plus, Package, ChevronRight, Filter,
+  Search, Plus, Package, ChevronRight, Filter, ScanBarcode, Printer,
 } from 'lucide-react-native';
+import ProductBarcodeScannerModal from '../../../../components/barcode/ProductBarcodeScannerModal';
+import { useSubscription } from '../../../../hooks/useSubscription';
+import useUpgradePromptStore from '../../../../stores/upgradePromptStore';
+import useRealtimeSync from '../../../../hooks/useRealtimeSync';
 import { useCurrency } from '../../../../hooks/useCurrency';
 import { useBusiness } from '../../../../hooks/useBusiness';
+import useAuthStore from '../../../../stores/authStore';
 import api from '../../../../services/api';
 import {
   colors, spacing, typography, radius, shadows,
@@ -1167,6 +1172,8 @@ import Screen from '../../../../components/ui/Screen';
 import ScreenHeader from '../../../../components/ui/ScreenHeader';
 import Card from '../../../../components/ui/Card';
 import EmptyState from '../../../../components/ui/EmptyState';
+import { PermissionAction } from '../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../constants/roles';
 import Button from '../../../../components/ui/Button';
 import SkeletonCard from '../../../../components/ui/Skeleton';
 import PaginationBar from '../../../../components/ui/PaginationBar';
@@ -1174,7 +1181,13 @@ import PaginationBar from '../../../../components/ui/PaginationBar';
 export default function ProductsScreen() {
   const router = useRouter();
   const { activeBusiness } = useBusiness();
+  const currentStore = useAuthStore((s) => s.currentStore);
+  const storeVersion = useAuthStore((s) => s.storeVersion);
+  const activeStoreId = currentStore?._id || (typeof currentStore === 'string' ? currentStore : null);
   const { format } = useCurrency();
+  const { hasFeature, planCode } = useSubscription();
+  const showUpgrade = useUpgradePromptStore((s) => s.showUpgrade);
+  const canConfigureBarcode = hasFeature('barcodeConfiguration');
 
   const [products, setProducts] = useState([]);
   const [page, setPage] = useState(1);
@@ -1186,6 +1199,7 @@ export default function ProductsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [scannerVisible, setScannerVisible] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search.trim()), 400);
@@ -1196,6 +1210,7 @@ export default function ProductsScreen() {
     try {
       setError(null);
       const params = { page, limit: 20 };
+      if (activeStoreId) params.storeId = String(activeStoreId);
       if (debouncedSearch) params.search = debouncedSearch;
       if (selectedCategory) params.category = selectedCategory;
       const res = await api.get('/products', { params });
@@ -1208,7 +1223,13 @@ export default function ProductsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [page, debouncedSearch, selectedCategory]);
+  }, [page, debouncedSearch, selectedCategory, activeStoreId]);
+
+  useEffect(() => {
+    setPage(1);
+    setProducts([]);
+    setLoading(true);
+  }, [activeStoreId, storeVersion]);
 
   useEffect(() => {
     setPage(1);
@@ -1226,7 +1247,9 @@ export default function ProductsScreen() {
       load();
       loadCategories();
     }
-  }, [activeBusiness, load, loadCategories]);
+  }, [activeBusiness, activeStoreId, storeVersion, load, loadCategories]);
+
+  useRealtimeSync(['product.created', 'product.updated', 'product.archived', 'inventory.updated'], load);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -1253,7 +1276,21 @@ export default function ProductsScreen() {
       >
         <View style={styles.row}>
           <View style={styles.iconWrap}>
-            <Package size={22} color={colors.primary} />
+            {(() => {
+              const imgUri =
+                item.activeImageVersion === 'ORIGINAL'
+                  ? item.originalImageUrl || item.imageUrl || item.enhancedImageUrl
+                  : item.enhancedImageUrl || item.originalImageUrl || item.imageUrl;
+              return imgUri ? (
+                <Image
+                  source={{ uri: imgUri }}
+                  style={{ width: 42, height: 42, borderRadius: 8 }}
+                  resizeMode="contain"
+                />
+              ) : (
+                <Package size={22} color={colors.primary} />
+              );
+            })()}
           </View>
           <View style={{ flex: 1 }}>
             <View style={styles.nameRow}>
@@ -1304,27 +1341,90 @@ export default function ProductsScreen() {
           title="Products"
           showBack
           rightAction={
-            <TouchableOpacity
+            <PermissionAction
+              anyOf={[Permissions.PRODUCT_CREATE]}
+              compact
+              restrictedTitle="Cannot Add Products"
+              restrictedMessage="Your current role can view products, but does not have permission to create new products. Contact your business administrator if you need product creation access."
               onPress={() => router.push('/products/new')}
               style={styles.addBtn}
             >
               <Plus size={20} color={colors.white} />
-            </TouchableOpacity>
+            </PermissionAction>
           }
         />
       }
     >
-      {/* Search */}
-      <View style={styles.searchWrap}>
-        <Search size={18} color={colors.gray[400]} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search products…"
-          value={search}
-          onChangeText={setSearch}
-          placeholderTextColor={colors.gray[400]}
-        />
+      {/* Search + Scan & Bulk Label Print shortcuts */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: spacing[4], marginTop: spacing[3] }}>
+        <View style={[styles.searchWrap, { flex: 1, marginHorizontal: 0, marginTop: 0 }]}>
+          <Search size={18} color={colors.gray[400]} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search name, SKU, barcode…"
+            value={search}
+            onChangeText={setSearch}
+            placeholderTextColor={colors.gray[400]}
+          />
+        </View>
+        <TouchableOpacity
+          onPress={() => setScannerVisible(true)}
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: radius.md,
+            backgroundColor: '#EEF2FF',
+            borderWidth: 1,
+            borderColor: '#C7D2FE',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+          accessibilityLabel="Scan product barcode"
+        >
+          <ScanBarcode size={20} color={colors.primary} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => {
+            if (!canConfigureBarcode) {
+              showUpgrade({
+                code: 'FEATURE_NOT_INCLUDED',
+                feature: 'barcodeConfiguration',
+                featureLabel: 'Barcode Configuration & Label Printing',
+                currentPlan: planCode || 'FREE',
+                requiredPlan: 'PRO',
+                message: 'Upgrade to Professional to bulk-print product barcode labels and configure barcode label formats.',
+              });
+              return;
+            }
+            router.push('/products/bulk-barcodes');
+          }}
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: radius.md,
+            backgroundColor: '#FFFFFF',
+            borderWidth: 1,
+            borderColor: colors.border,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+          accessibilityLabel="Bulk print barcode labels"
+        >
+          <Printer size={19} color={colors.gray[700]} />
+        </TouchableOpacity>
       </View>
+
+      <ProductBarcodeScannerModal
+        visible={scannerVisible}
+        mode="catalogue"
+        onClose={() => setScannerVisible(false)}
+        onProductResolved={(result) => {
+          const prod = result?.product;
+          if (prod?._id) {
+            router.push(`/products/${prod._id}`);
+          }
+        }}
+      />
 
       {/* Category chips */}
       {categories.length > 0 && (

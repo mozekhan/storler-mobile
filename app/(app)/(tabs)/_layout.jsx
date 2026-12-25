@@ -21,6 +21,7 @@ import {
   Bell,
 } from 'lucide-react-native';
 import { useRole } from '../../../hooks/useRole';
+import { Permissions } from '../../../constants/roles';
 import { useAuth } from '../../../hooks/useAuth';
 import NotificationService from '../../../services/notificationService';
 import { colors, typography, radius, shadows } from '../../../constants/tokens';
@@ -129,13 +130,15 @@ function TabButton({ route, descriptor, isFocused, onPress, onLongPress }) {
   );
 }
 
-function ModernTabBar({ state, descriptors, navigation }) {
+function ModernTabBar({ state, descriptors, navigation, allowedTabs }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, Platform.OS === 'ios' ? 14 : 10);
 
-  // Filter out tabs disabled for the current user's role (href === null)
+  // Best practice: strictly hide unauthorized bottom tabs using explicit allowedTabs set
+  // (do not rely solely on descriptors.options.href which Expo Router may strip).
   const visibleRoutes = (state?.routes || []).filter((route) => {
+    if (allowedTabs && !allowedTabs.has(route.name)) return false;
     const opts = descriptors?.[route.key]?.options;
     return opts?.href !== null;
   });
@@ -199,11 +202,8 @@ export default function TabsLayout() {
   const { storeVersion } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
   const {
-    isSuperAdmin,
-    isAdmin,
-    isSalesRole,
-    isFinanceRole,
-    isWarehouseRole,
+    can,
+    canAny,
   } = useRole();
 
   const fetchUnreadCount = useCallback(async () => {
@@ -225,15 +225,23 @@ export default function TabsLayout() {
     }, [fetchUnreadCount]),
   );
 
-  const canAccessSales = isSalesRole || isAdmin || isSuperAdmin;
-  const canAccessFinance = isFinanceRole || isAdmin || isSuperAdmin;
-  const canAccessWarehouse = isWarehouseRole || isAdmin || isSuperAdmin;
+  // Permission-driven bottom tab visibility (strictly hide unauthorized tabs)
+  const canAccessSales = can(Permissions.TRANSACTION_CREATE);
+  const canAccessFinance = canAny([Permissions.PAYMENT_PROCESS, Permissions.PAYMENT_REFUND]);
+  const canAccessWarehouse = canAny([Permissions.INVENTORY_RELEASE, Permissions.INVENTORY_ADJUST]);
+  const canAccessScan = canAccessSales || canAccessFinance || canAccessWarehouse;
+
+  const allowedTabs = new Set(['index', 'profile']);
+  if (canAccessScan) allowedTabs.add('scan');
+  if (canAccessSales) allowedTabs.add('sales');
+  if (canAccessFinance) allowedTabs.add('finance');
+  if (canAccessWarehouse) allowedTabs.add('warehouse');
 
   return (
     <>
       <StatusBar barStyle="light-content" backgroundColor="#5B4FE9" />
       <Tabs
-        tabBar={(props) => <ModernTabBar {...props} />}
+        tabBar={(props) => <ModernTabBar {...props} allowedTabs={allowedTabs} />}
         screenOptions={{
           headerShown: true,
           header: () => (
@@ -258,7 +266,7 @@ export default function TabsLayout() {
           title: 'Scan',
           headerShown: false,
           tabBarIcon: ({ color, size }) => <Scan color={color} size={size} />,
-          href: '/scan',
+          href: canAccessScan ? '/scan' : null,
         }}
       />
       <Tabs.Screen

@@ -1157,7 +1157,22 @@ const PRESETS = [
 
 const formatDate = (d) => d.toISOString().split('T')[0];
 
+import { ScreenPermissionGuard } from '../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../constants/roles';
+
 export default function FinancialReportScreen() {
+  return (
+    <ScreenPermissionGuard
+      anyOf={[Permissions.REPORT_FINANCIAL_READ, Permissions.REPORT_PROFIT_READ]}
+      title="Access Restricted"
+      message="Your current role does not permit access to this financial report. Please contact your business administrator for assistance."
+    >
+      <FinancialReportScreenContent />
+    </ScreenPermissionGuard>
+  );
+}
+
+function FinancialReportScreenContent() {
   const { format } = useCurrency();
   const [preset, setPreset] = useState(30);
   const [report, setReport] = useState(null);

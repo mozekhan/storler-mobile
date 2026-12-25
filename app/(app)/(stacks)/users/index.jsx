@@ -755,13 +755,15 @@ import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput,
   RefreshControl, ScrollView,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import {
   Search, Plus, Users, ChevronRight, CheckCircle, XCircle,
 } from 'lucide-react-native';
 import { useBusiness } from '../../../../hooks/useBusiness';
 import { useAuth } from '../../../../hooks/useAuth';
 import api from '../../../../services/api';
+import { UsageLimitIndicator } from '../../../../components/subscription';
+import { useSubscriptionStore } from '../../../../stores/subscriptionStore';
 import {
   colors, spacing, typography, radius, shadows,
 } from '../../../../constants/tokens';
@@ -771,6 +773,7 @@ import EmptyState from '../../../../components/ui/EmptyState';
 import PaginationBar from '../../../../components/ui/PaginationBar';
 
 const ROLE_LABELS = {
+  BUSINESS_OWNER: 'Business Owner',
   SUPER_ADMIN: 'Super Admin',
   ADMIN: 'Admin',
   SALES_MANAGER: 'Sales Manager',
@@ -782,6 +785,7 @@ const ROLE_LABELS = {
 };
 
 const ROLE_COLORS = {
+  BUSINESS_OWNER: { bg: '#F5F3FF', fg: '#6D28D9' },
   SUPER_ADMIN: { bg: '#F5F3FF', fg: '#6D28D9' },
   ADMIN: { bg: '#EFF6FF', fg: '#1D4ED8' },
   SALES_MANAGER: { bg: '#F0FDF4', fg: '#15803D' },
@@ -794,6 +798,7 @@ const ROLE_COLORS = {
 
 // Which roles can the current user create
 const CAN_CREATE_ROLES = {
+  BUSINESS_OWNER: Object.keys(ROLE_LABELS),
   SUPER_ADMIN: Object.keys(ROLE_LABELS),
   ADMIN: ['SALES_MANAGER', 'SALES_ATTENDANT', 'FINANCE_MANAGER', 'FINANCE_CASHIER', 'WAREHOUSE_MANAGER', 'WAREHOUSE_STAFF'],
   SALES_MANAGER: ['SALES_ATTENDANT'],
@@ -828,9 +833,9 @@ export default function StaffScreen() {
       const params = { page, limit: 20 };
       if (debouncedSearch) params.search = debouncedSearch;
       if (roleFilter) params.role = roleFilter;
-      const res = await api.get('/enterprise/staff', { params });
+      const res = await api.get('/users', { params });
       if (rid === requestIdRef.current) {
-        setStaff(res.data.data.staff || []);
+        setStaff(res.data.data?.users || []);
         const pg = res.data.data?.pagination;
         if (pg) setPagination({ total: pg.total || 0, pages: pg.pages || 1, limit: pg.limit || 20 });
       }
@@ -844,13 +849,19 @@ export default function StaffScreen() {
     setPage(1);
   }, [debouncedSearch, roleFilter]);
 
-  useEffect(() => {
-    if (activeBusiness) load();
-  }, [activeBusiness, load]);
+  useFocusEffect(
+    useCallback(() => {
+      if (activeBusiness) {
+        load();
+        useSubscriptionStore.getState().fetchCurrent({ force: true }).catch(() => {});
+      }
+    }, [activeBusiness, load]),
+  );
 
   const onRefresh = () => {
     setRefreshing(true);
     load();
+    useSubscriptionStore.getState().fetchCurrent({ force: true }).catch(() => {});
   };
 
   const renderStaff = ({ item }) => {
@@ -860,7 +871,7 @@ export default function StaffScreen() {
     return (
       <TouchableOpacity
         style={styles.card}
-        onPress={() => router.push(`/staff/${item._id}`)}
+        onPress={() => router.push(`/(app)/(stacks)/users/${item._id}/detail`)}
         activeOpacity={0.7}
       >
         <View style={styles.row}>
@@ -901,7 +912,7 @@ export default function StaffScreen() {
           rightAction={
             canCreate && (
               <TouchableOpacity
-                onPress={() => router.push('/staff/new')}
+                onPress={() => router.push('/(app)/(stacks)/users/new')}
                 style={styles.addBtn}
               >
                 <Plus size={20} color={colors.white} />
@@ -911,6 +922,10 @@ export default function StaffScreen() {
         />
       }
     >
+      <View style={{ paddingHorizontal: spacing[4], marginBottom: spacing[2] }}>
+        <UsageLimitIndicator limitKey="staff" label="Staff Members" returnTo="/(app)/(stacks)/users" />
+      </View>
+
       <View style={styles.searchWrap}>
         <Search size={18} color={colors.gray[400]} />
         <TextInput
@@ -981,7 +996,7 @@ export default function StaffScreen() {
                 canCreate && !debouncedSearch && !roleFilter && (
                   <TouchableOpacity
                     style={styles.primaryBtn}
-                    onPress={() => router.push('/staff/new')}
+                    onPress={() => router.push('/(app)/(stacks)/users/new')}
                   >
                     <Text style={styles.primaryBtnText}>Add Staff</Text>
                   </TouchableOpacity>

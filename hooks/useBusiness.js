@@ -79,8 +79,10 @@ export const useBusiness = () => {
 
       await updateActiveBusiness(active);
     } catch (err) {
-      if (err?.response?.status !== 401) {
-        console.error('[useBusiness] refresh failed:', err?.response?.status, err?.message);
+      if (err?.response?.status && err.response.status !== 401) {
+        console.warn('[useBusiness] refresh failed:', err.response.status, err?.message);
+      } else if (!err?.response) {
+        console.warn('[useBusiness] network unavailable during refresh:', err?.message);
       }
     } finally {
       setLoading(false);

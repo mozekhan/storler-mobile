@@ -20,6 +20,11 @@ class SubscriptionService {
     const response = await api.get('/subscriptions/usage');
     return response.data.data;
   }
+
+  async switchToFreePlan() {
+    const response = await api.post('/subscriptions/switch-to-free');
+    return response.data;
+  }
 }
 
 export default new SubscriptionService();

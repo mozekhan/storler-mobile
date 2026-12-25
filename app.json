@@ -2,7 +2,7 @@
   "expo": {
     "name": "Storler",
     "slug": "storler-pro",
-    "scheme": "store-manager",
+    "scheme": "storler",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/storler-brand-assets/png/storler-icon-1024.png",
@@ -29,6 +29,8 @@
         "foregroundImage": "./assets/storler-brand-assets/png/storler-symbol-1024.png",
         "backgroundColor": "#0F172A"
       },
+      "googleServicesFile": "./google-services.json",
+      "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "CAMERA",
         "INTERNET",

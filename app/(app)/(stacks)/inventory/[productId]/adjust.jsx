@@ -534,10 +534,19 @@
 
 // app/(app)/(stacks)/inventory/[productId]/adjust.jsx
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  ScrollView,
+  Alert,
+} from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Minus, Plus, Package } from 'lucide-react-native';
 import api from '../../../../../services/api';
+import useAuthStore from '../../../../../stores/authStore';
 import {
   colors, spacing, typography, radius,
 } from '../../../../../constants/tokens';
@@ -545,13 +554,37 @@ import Screen from '../../../../../components/ui/Screen';
 import ScreenHeader from '../../../../../components/ui/ScreenHeader';
 import Card from '../../../../../components/ui/Card';
 import Button from '../../../../../components/ui/Button';
+import { ScreenPermissionGuard } from '../../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../../constants/roles';
 import Input from '../../../../../components/ui/Input';
 
+const REASON_PRESETS = [
+  'Restock',
+  'Stock Count Correction',
+  'Damaged Goods',
+  'Expired',
+  'Customer Return',
+];
+
 export default function AdjustStockScreen() {
+  return (
+    <ScreenPermissionGuard
+      anyOf={[Permissions.INVENTORY_ADJUST]}
+      title="Stock Adjustment Restricted"
+      message="Your current role does not have permission to adjust inventory quantities. Contact your warehouse manager or business administrator."
+    >
+      <AdjustStockScreenContent />
+    </ScreenPermissionGuard>
+  );
+}
+
+function AdjustStockScreenContent() {
   const { productId } = useLocalSearchParams();
   const router = useRouter();
+  const currentStore = useAuthStore((s) => s.currentStore);
   const [inv, setInv] = useState(null);
-  const [quantity, setQuantity] = useState(0);
+  const [mode, setMode] = useState('add'); // 'add' | 'remove' | 'set'
+  const [amountText, setAmountText] = useState('0');
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -564,19 +597,41 @@ export default function AdjustStockScreen() {
     })();
   }, [productId]);
 
-  const adjust = (delta) => setQuantity((q) => q + delta);
+  const currentQty = Number(inv?.quantity ?? 0);
+  const parsedAmount = Math.max(0, parseInt(amountText, 10) || 0);
+  const delta =
+    mode === 'add'
+      ? parsedAmount
+      : mode === 'remove'
+      ? -parsedAmount
+      : parsedAmount - currentQty;
+  const resultingStock = currentQty + delta;
+
+  const stepAmount = (step) => {
+    const next = Math.max(0, parsedAmount + step);
+    setAmountText(String(next));
+  };
 
   const submit = async () => {
-    if (quantity === 0) return Alert.alert('Error', 'Enter a non-zero quantity');
-    if (!reason.trim()) return Alert.alert('Error', 'Enter a reason');
+    if (delta === 0) return Alert.alert('No Change', 'Enter a quantity that changes the stock level.');
+    if (resultingStock < 0) {
+      return Alert.alert(
+        'Invalid Stock Level',
+        `Cannot remove ${Math.abs(delta)} units when current stock is ${currentQty}.`,
+      );
+    }
+    if (!reason.trim()) return Alert.alert('Reason Required', 'Please enter or select a reason for this adjustment.');
+
     setSaving(true);
     try {
+      const storeId = inv?.storeId?._id || inv?.storeId || currentStore?._id || undefined;
       await api.post('/inventory/adjust', {
         productId,
-        quantity,
+        storeId,
+        quantity: delta,
         reason: reason.trim(),
       });
-      Alert.alert('Success', 'Stock adjusted', [
+      Alert.alert('Success', `Stock updated (${currentQty} → ${resultingStock})`, [
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (err) {
@@ -591,7 +646,11 @@ export default function AdjustStockScreen() {
       header={<ScreenHeader title="Adjust Stock" showBack />}
       keyboardAvoiding
     >
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
         {inv && (
           <Card style={styles.productCard}>
             <View style={styles.productRow}>
@@ -601,37 +660,108 @@ export default function AdjustStockScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.name}>{inv.product?.name}</Text>
                 <Text style={styles.sku}>SKU: {inv.product?.sku}</Text>
-                <Text style={styles.current}>Current stock: {inv.quantity} units</Text>
+                <Text style={styles.current}>Current stock: {currentQty} units</Text>
               </View>
             </View>
           </Card>
         )}
 
-        <Text style={styles.sectionTitle}>Adjustment</Text>
+        <Text style={styles.sectionTitle}>Adjustment Type</Text>
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: spacing[3] }}>
+          {[
+            { id: 'add', label: '+ Add Stock' },
+            { id: 'remove', label: '− Remove Stock' },
+            { id: 'set', label: '= Set Exact' },
+          ].map((opt) => {
+            const active = mode === opt.id;
+            return (
+              <TouchableOpacity
+                key={opt.id}
+                onPress={() => {
+                  setMode(opt.id);
+                  if (opt.id === 'set') setAmountText(String(currentQty));
+                  else setAmountText('0');
+                }}
+                style={{
+                  flex: 1,
+                  paddingVertical: 10,
+                  borderRadius: radius.md,
+                  borderWidth: 1.5,
+                  borderColor: active ? colors.primary : colors.border,
+                  backgroundColor: active ? (colors.primarySoft || '#EEF2FF') : colors.white,
+                  alignItems: 'center',
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: active ? '700' : '600',
+                    color: active ? colors.primary : colors.gray[700],
+                  }}
+                >
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <Text style={styles.sectionTitle}>
+          {mode === 'set' ? 'Target Stock Quantity' : 'Quantity'}
+        </Text>
         <View style={styles.qtyRow}>
           <Button
             variant="secondary"
             size="sm"
-            onPress={() => adjust(-1)}
+            onPress={() => stepAmount(-1)}
             style={styles.qtyBtn}
           >
             <Minus size={16} color={colors.gray[700]} />
           </Button>
           <View style={styles.qtyDisplay}>
-            <Text style={[
-              styles.qtyValue,
-              { color: quantity > 0 ? colors.success : quantity < 0 ? colors.error : colors.gray[900] },
-            ]}>
-              {quantity > 0 ? '+' : ''}{quantity}
-            </Text>
-            <Text style={styles.qtyHint}>
-              {quantity > 0 ? 'Adding stock' : quantity < 0 ? 'Removing stock' : 'No change'}
+            <TextInput
+              value={amountText}
+              onChangeText={(txt) => setAmountText(txt.replace(/[^0-9]/g, ''))}
+              onBlur={() => setAmountText(String(parsedAmount))}
+              keyboardType="number-pad"
+              selectTextOnFocus
+              style={[
+                styles.qtyValue,
+                {
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  borderRadius: radius.md,
+                  minWidth: 100,
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  textAlign: 'center',
+                  backgroundColor: colors.white,
+                  color:
+                    resultingStock < 0
+                      ? colors.error
+                      : delta > 0
+                      ? colors.success
+                      : delta < 0
+                      ? colors.error
+                      : colors.gray[900],
+                },
+              ]}
+            />
+            <Text
+              style={[
+                styles.qtyHint,
+                resultingStock < 0 && { color: colors.error, fontWeight: '700' },
+              ]}
+            >
+              {resultingStock < 0
+                ? `Cannot go below 0 (would be ${resultingStock})`
+                : `New stock: ${currentQty} → ${resultingStock} (${delta >= 0 ? '+' : ''}${delta})`}
             </Text>
           </View>
           <Button
             variant="secondary"
             size="sm"
-            onPress={() => adjust(1)}
+            onPress={() => stepAmount(1)}
             style={styles.qtyBtn}
           >
             <Plus size={16} color={colors.gray[700]} />
@@ -639,6 +769,35 @@ export default function AdjustStockScreen() {
         </View>
 
         <Text style={styles.sectionTitle}>Reason *</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: spacing[3] }}>
+          {REASON_PRESETS.map((preset) => {
+            const active = reason.trim().toLowerCase() === preset.toLowerCase();
+            return (
+              <TouchableOpacity
+                key={preset}
+                onPress={() => setReason(preset)}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: radius.full,
+                  borderWidth: 1,
+                  borderColor: active ? colors.primary : colors.border,
+                  backgroundColor: active ? (colors.primarySoft || '#EEF2FF') : colors.white,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: active ? '700' : '500',
+                    color: active ? colors.primary : colors.gray[700],
+                  }}
+                >
+                  {preset}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
         <Input
           value={reason}
           onChangeText={setReason}

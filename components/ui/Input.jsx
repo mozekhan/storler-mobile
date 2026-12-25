@@ -13,29 +13,34 @@ import InfoLabel from './InfoLabel';
 /**
  * Form input with label, error, prefix/suffix, secure-text toggle.
  */
-export default function Input({
-  label,
-  value,
-  onChangeText,
-  placeholder,
-  error,
-  helperText,
-  prefixIcon,
-  suffixIcon,
-  secureTextEntry = false,
-  multiline = false,
-  numberOfLines = 1,
-  keyboardType = 'default',
-  autoCapitalize = 'sentences',
-  autoComplete,
-  editable = true,
-  required = false,
-  infoKey = null,
-  info = null,
-  style,
-  inputStyle,
-  ...rest
-}) {
+const Input = React.forwardRef(function Input(
+  {
+    label,
+    value,
+    onChangeText,
+    placeholder,
+    error,
+    helperText,
+    prefixIcon,
+    suffixIcon,
+    secureTextEntry = false,
+    multiline = false,
+    numberOfLines = 1,
+    keyboardType = 'default',
+    autoCapitalize = 'sentences',
+    autoComplete,
+    editable = true,
+    required = false,
+    infoKey = null,
+    info = null,
+    style,
+    inputStyle,
+    onFocus,
+    onBlur,
+    ...rest
+  },
+  ref,
+) {
   const [focused, setFocused] = useState(false);
   const [secure, setSecure] = useState(secureTextEntry);
 
@@ -61,6 +66,7 @@ export default function Input({
       >
         {prefixIcon && <View style={styles.prefix}>{prefixIcon}</View>}
         <TextInput
+          ref={ref}
           style={[styles.input, multiline && styles.multiline, inputStyle]}
           value={value}
           onChangeText={onChangeText}
@@ -73,8 +79,14 @@ export default function Input({
           autoCapitalize={autoCapitalize}
           autoComplete={autoComplete}
           editable={editable}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onFocus={(e) => {
+            setFocused(true);
+            if (typeof onFocus === 'function') onFocus(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            if (typeof onBlur === 'function') onBlur(e);
+          }}
           textAlignVertical={multiline ? 'top' : 'center'}
           {...rest}
         />
@@ -97,7 +109,9 @@ export default function Input({
       ) : null}
     </View>
   );
-}
+});
+
+export default Input;
 
 const styles = StyleSheet.create({
   container: { marginBottom: spacing[4] },

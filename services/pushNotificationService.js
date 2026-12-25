@@ -85,6 +85,12 @@ export async function registerForPushNotifications() {
       return { skipped: true, reason: 'MISSING_EAS_PROJECT_ID' };
     }
 
+    // On Android, Expo push tokens require Firebase (googleServicesFile) to be configured.
+    // Skip silently in dev/Expo Go when google-services.json is not yet present.
+    if (Platform.OS === 'android' && !Constants?.expoConfig?.android?.googleServicesFile) {
+      return { skipped: true, reason: 'FCM_NOT_CONFIGURED' };
+    }
+
     const tokenRes = await Notifications.getExpoPushTokenAsync({ projectId });
     const expoPushToken = tokenRes?.data;
     if (!expoPushToken) return { skipped: true, reason: 'NO_TOKEN' };
@@ -100,8 +106,12 @@ export async function registerForPushNotifications() {
 
     return { granted: true, expoPushToken };
   } catch (err) {
-    console.warn('[PushNotificationService] Registration skipped/failed:', err?.message);
-    return { error: err?.message || 'Registration failed' };
+    const msg = String(err?.message || '');
+    if (msg.includes('FirebaseApp') || msg.includes('googleServicesFile') || msg.includes('Firebase Messaging')) {
+      return { skipped: true, reason: 'FCM_NOT_CONFIGURED' };
+    }
+    console.warn('[PushNotificationService] Registration skipped/failed:', msg);
+    return { error: msg || 'Registration failed' };
   }
 }
 

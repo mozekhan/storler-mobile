@@ -31,6 +31,7 @@ export default function ProductsLayout() {
         }}
       />
       <Stack.Screen name="categories" options={{ headerShown: false }} />
+      <Stack.Screen name="bulk-barcodes" options={{ headerShown: false }} />
     </Stack>
   );
 }

@@ -27,6 +27,8 @@ export default function UpgradeModal() {
     title,
     message,
     feature,
+    featureLabel,
+    limitKey,
     benefits,
     requiredPlan,
     currentPlan,
@@ -42,6 +44,7 @@ export default function UpgradeModal() {
   const fetchPlans = useSubscriptionStore((s) => s.fetchPlans);
   const getPlanByCode = useSubscriptionStore((s) => s.getPlanByCode);
   const getRequiredPlan = useSubscriptionStore((s) => s.getRequiredPlan);
+  const getRequiredPlanForLimit = useSubscriptionStore((s) => s.getRequiredPlanForLimit);
 
   useEffect(() => {
     if (visible && (!plans || plans.length === 0)) {
@@ -55,8 +58,15 @@ export default function UpgradeModal() {
   const isLimit = code === 'LIMIT_EXCEEDED' || code === 'QUOTA_EXCEEDED';
 
   const resolvedCurrentPlan = currentPlan || activePlan?.code || 'FREE';
-  const resolvedRequiredPlan = requiredPlan || (feature ? getRequiredPlan(feature) : null);
+  const resolvedRequiredPlan =
+    requiredPlan ||
+    (feature ? getRequiredPlan(feature) : null) ||
+    (limitKey ? getRequiredPlanForLimit(limitKey, limit) : null);
   const recommendedPlanObj = resolvedRequiredPlan ? getPlanByCode(resolvedRequiredPlan) : null;
+  const planDisplayNameMap = { FREE: 'Free', BASIC: 'Basic', PRO: 'Professional', ENTERPRISE: 'Enterprise' };
+  const recommendedLabel =
+    recommendedPlanObj?.name ||
+    (resolvedRequiredPlan ? planDisplayNameMap[String(resolvedRequiredPlan).toUpperCase()] || resolvedRequiredPlan : null);
 
   const featureMeta = feature ? catalog?.features?.[feature] : null;
   const displayBenefits =
@@ -186,8 +196,8 @@ export default function UpgradeModal() {
               <Text style={styles.primaryBtnText}>
                 {isExpired
                   ? 'Renew or Upgrade Plan'
-                  : recommendedPlanObj
-                  ? `Upgrade to ${recommendedPlanObj.code}`
+                  : resolvedRequiredPlan
+                  ? `Upgrade to ${planDisplayNameMap[String(resolvedRequiredPlan).toUpperCase()] || resolvedRequiredPlan}`
                   : 'Upgrade Plan'}
               </Text>
               <ArrowRight size={16} color="#0F172A" />

@@ -56,6 +56,7 @@ export default function HomeScreen() {
     isFinanceRole,
     isWarehouseRole,
     can,
+    canAny,
   } = useRole();
 
   const [loading, setLoading] = useState(true);
@@ -72,14 +73,33 @@ export default function HomeScreen() {
     products: 0,
   });
 
+  const canViewRevenueKpis = canAny([
+    Permissions.REPORT_SALES_READ,
+    Permissions.REPORT_FINANCIAL_READ,
+    Permissions.REPORT_BUSINESS_READ,
+    Permissions.PAYMENT_PROCESS,
+  ]);
+  const canViewTransactions = canAny([
+    Permissions.TRANSACTION_READ_OWN,
+    Permissions.TRANSACTION_READ_ALL,
+  ]);
+  const canViewInventory = can(Permissions.INVENTORY_READ);
+  const canManageSubscription = isSuperAdmin || isAdmin;
+
   const loadDashboard = useCallback(async () => {
     setError(null);
     try {
       const storeId = currentStore?._id || user?.storeId?._id || user?.storeId;
       const [storeStatsRes, lowStockRes, txRes] = await Promise.allSettled([
-        storeId ? StoreService.getStoreStats(storeId) : Promise.resolve(null),
-        storeId ? InventoryService.getLowStockItems(storeId) : Promise.resolve([]),
-        TransactionService.getTransactions({ limit: 5, ...(storeId ? { storeId } : {}) }),
+        storeId && (canViewRevenueKpis || canViewTransactions)
+          ? StoreService.getStoreStats(storeId)
+          : Promise.resolve(null),
+        storeId && canViewInventory
+          ? InventoryService.getLowStockItems(storeId)
+          : Promise.resolve([]),
+        canViewTransactions
+          ? TransactionService.getTransactions({ limit: 5, ...(storeId ? { storeId } : {}) })
+          : Promise.resolve({ transactions: [] }),
       ]);
 
       const sys = storeStatsRes.status === 'fulfilled' && storeStatsRes.value ? storeStatsRes.value : {};
@@ -122,7 +142,7 @@ export default function HomeScreen() {
   };
 
   const quickActions = [];
-  if (isSalesRole || isWarehouseRole || isAdmin || isSuperAdmin) {
+  if (can(Permissions.PRODUCT_READ)) {
     quickActions.push({
       title: 'Products',
       icon: Package,
@@ -131,7 +151,7 @@ export default function HomeScreen() {
       onPress: () => router.push('/(app)/(stacks)/products'),
     });
   }
-  if (isSalesRole || isFinanceRole || isWarehouseRole || isAdmin || isSuperAdmin) {
+  if (canViewTransactions) {
     quickActions.push({
       title: 'Transactions',
       icon: CreditCard,
@@ -158,7 +178,7 @@ export default function HomeScreen() {
       onPress: () => router.push('/(app)/(stacks)/inventory'),
     });
   }
-  if (isFinanceRole || isAdmin || isSuperAdmin || can(Permissions.PAYMENT_PROCESS)) {
+  if (canAny([Permissions.EXPENSE_READ, Permissions.EXPENSE_MANAGE])) {
     quickActions.push({
       title: 'Expenses',
       icon: Wallet,
@@ -167,7 +187,16 @@ export default function HomeScreen() {
       onPress: () => router.push('/(app)/(stacks)/expenses'),
     });
   }
-  if (isSalesRole || isFinanceRole || isWarehouseRole || isAdmin || isSuperAdmin) {
+  if (
+    canAny([
+      Permissions.REPORT_SALES_READ,
+      Permissions.REPORT_FINANCIAL_READ,
+      Permissions.REPORT_INVENTORY_READ,
+      Permissions.REPORT_PAYMENT_READ,
+      Permissions.REPORT_OPERATIONS_READ,
+      Permissions.REPORT_BUSINESS_READ,
+    ])
+  ) {
     quickActions.push({
       title: 'Reports',
       icon: BarChart3,
@@ -176,7 +205,7 @@ export default function HomeScreen() {
       onPress: () => router.push('/(app)/(stacks)/reports'),
     });
   }
-  if (isSuperAdmin) {
+  if (canAny([Permissions.USER_CREATE, Permissions.USER_UPDATE])) {
     quickActions.push({
       title: 'Staff',
       icon: Users,
@@ -184,6 +213,8 @@ export default function HomeScreen() {
       bg: '#F3E8FF',
       onPress: () => router.push('/(admin)/staff'),
     });
+  }
+  if (canAny([Permissions.STORE_MANAGE, Permissions.STORE_VIEW_ALL])) {
     quickActions.push({
       title: 'Stores',
       icon: Store,
@@ -191,6 +222,8 @@ export default function HomeScreen() {
       bg: '#D1FAE5',
       onPress: () => router.push('/(admin)/stores'),
     });
+  }
+  if (isSuperAdmin || isAdmin) {
     quickActions.push({
       title: 'Admin',
       icon: Shield,
@@ -269,8 +302,8 @@ export default function HomeScreen() {
       <View style={styles.bodyPad}>
       <PlanRequiredBanner style={{ marginTop: spacing[1] }} />
 
-      {/* Upgrade Banner for Free Plan */}
-      {plan?.code === 'FREE' && (
+      {/* Upgrade Banner for Free Plan — Owner/Admin only */}
+      {canManageSubscription && plan?.code === 'FREE' && (
         <TouchableOpacity
           style={styles.upgradeBanner}
           onPress={() => router.push('/(app)/(stacks)/subscription/plans')}
@@ -295,49 +328,59 @@ export default function HomeScreen() {
         </Card>
       )}
 
-      {/* KPI Grid */}
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Business Snapshot</Text>
-      </View>
-      {loading && !refreshing ? (
-        <View style={styles.grid}>
-          <SkeletonCard rows={1} style={styles.kpiSkeleton} />
-          <SkeletonCard rows={1} style={styles.kpiSkeleton} />
-          <SkeletonCard rows={1} style={styles.kpiSkeleton} />
-          <SkeletonCard rows={1} style={styles.kpiSkeleton} />
-        </View>
-      ) : (
-        <View style={styles.grid}>
-          <KpiCard
-            label="Today's Sales"
-            value={format(stats.todaySales)}
-            accent="#5B4FE9"
-            icon={<DollarSign size={19} color="#5B4FE9" />}
-            iconBg="#EEF2FF"
-          />
-          <KpiCard
-            label="Transactions"
-            value={stats.totalTransactions.toLocaleString()}
-            accent="#10B981"
-            icon={<ShoppingBag size={19} color="#059669" />}
-            iconBg="#ECFDF5"
-          />
-          <KpiCard
-            label="Month Revenue"
-            value={format(stats.monthRevenue)}
-            accent="#0EA5E9"
-            icon={<TrendingUp size={19} color="#0284C7" />}
-            iconBg="#E0F2FE"
-          />
-          <KpiCard
-            label="Low Stock"
-            value={stats.lowStockItems.toLocaleString()}
-            subtitle={stats.pendingTasks > 0 ? `${stats.pendingTasks} pending` : 'Items to restock'}
-            accent="#F59E0B"
-            icon={<AlertTriangle size={19} color="#D97706" />}
-            iconBg="#FEF3C7"
-          />
-        </View>
+      {/* KPI Grid — role-filtered so unauthorized metrics are completely hidden */}
+      {(canViewRevenueKpis || canViewTransactions || canViewInventory) && (
+        <>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Business Snapshot</Text>
+          </View>
+          {loading && !refreshing ? (
+            <View style={styles.grid}>
+              <SkeletonCard rows={1} style={styles.kpiSkeleton} />
+              <SkeletonCard rows={1} style={styles.kpiSkeleton} />
+            </View>
+          ) : (
+            <View style={styles.grid}>
+              {canViewRevenueKpis && (
+                <KpiCard
+                  label="Today's Sales"
+                  value={format(stats.todaySales)}
+                  accent="#5B4FE9"
+                  icon={<DollarSign size={19} color="#5B4FE9" />}
+                  iconBg="#EEF2FF"
+                />
+              )}
+              {canViewTransactions && (
+                <KpiCard
+                  label="Transactions"
+                  value={stats.totalTransactions.toLocaleString()}
+                  accent="#10B981"
+                  icon={<ShoppingBag size={19} color="#059669" />}
+                  iconBg="#ECFDF5"
+                />
+              )}
+              {canViewRevenueKpis && (
+                <KpiCard
+                  label="Month Revenue"
+                  value={format(stats.monthRevenue)}
+                  accent="#0EA5E9"
+                  icon={<TrendingUp size={19} color="#0284C7" />}
+                  iconBg="#E0F2FE"
+                />
+              )}
+              {canViewInventory && (
+                <KpiCard
+                  label="Low Stock"
+                  value={stats.lowStockItems.toLocaleString()}
+                  subtitle={stats.pendingTasks > 0 ? `${stats.pendingTasks} pending` : 'Items to restock'}
+                  accent="#F59E0B"
+                  icon={<AlertTriangle size={19} color="#D97706" />}
+                  iconBg="#FEF3C7"
+                />
+              )}
+            </View>
+          )}
+        </>
       )}
 
       {/* Quick Actions */}
@@ -413,8 +456,8 @@ export default function HomeScreen() {
         </Card>
       )}
 
-      {/* Plan Usage */}
-      {plan && (
+      {/* Plan Usage — Owner/Admin only */}
+      {canManageSubscription && plan && (
         <Card style={styles.usageCard}>
           <View style={styles.usageHeader}>
             <Text style={styles.usageTitle}>Plan Usage</Text>

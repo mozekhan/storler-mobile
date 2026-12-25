@@ -427,8 +427,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: spacing[4],
     paddingVertical: spacing[3],
+    backgroundColor: '#F5F3FF',
     borderBottomWidth: 1,
-    borderBottomColor: colors.gray[100],
+    borderBottomColor: '#E2E8F0',
   },
   headerTitleGroup: {
     flexDirection: 'row',

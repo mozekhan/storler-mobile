@@ -1381,6 +1381,8 @@ import {
 } from 'lucide-react-native';
 import { useCurrency } from '../../../../hooks/useCurrency';
 import { useBusiness } from '../../../../hooks/useBusiness';
+import useAuthStore from '../../../../stores/authStore';
+import useRealtimeSync from '../../../../hooks/useRealtimeSync';
 import api from '../../../../services/api';
 import {
   colors, spacing, typography, radius, shadows,
@@ -1396,6 +1398,8 @@ import PaginationBar from '../../../../components/ui/PaginationBar';
 export default function InventoryScreen() {
   const router = useRouter();
   const { activeBusiness } = useBusiness();
+  const currentStore = useAuthStore((s) => s.currentStore);
+  const storeVersion = useAuthStore((s) => s.storeVersion);
   const { format } = useCurrency();
   const [items, setItems] = useState([]);
   const [page, setPage] = useState(1);
@@ -1407,10 +1411,13 @@ export default function InventoryScreen() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
 
+  const activeStoreId = currentStore?._id || (typeof currentStore === 'string' ? currentStore : null);
+
   const load = useCallback(async () => {
     try {
       setError(null);
       const params = { page, limit: 20 };
+      if (activeStoreId) params.storeId = String(activeStoreId);
       if (search) params.search = search;
       if (filter === 'low') params.lowStock = 'true';
       if (filter === 'out') params.outOfStock = 'true';
@@ -1425,7 +1432,13 @@ export default function InventoryScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [page, search, filter]);
+  }, [page, search, filter, activeStoreId]);
+
+  useEffect(() => {
+    setPage(1);
+    setItems([]);
+    setLoading(true);
+  }, [activeStoreId, storeVersion]);
 
   useEffect(() => {
     setPage(1);
@@ -1433,7 +1446,9 @@ export default function InventoryScreen() {
 
   useEffect(() => {
     if (activeBusiness) load();
-  }, [activeBusiness, load]);
+  }, [activeBusiness, activeStoreId, storeVersion, load]);
+
+  useRealtimeSync(['inventory.updated', 'sale.created', 'product.updated'], load);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -1452,7 +1467,14 @@ export default function InventoryScreen() {
     return (
       <TouchableOpacity
         style={[styles.card, shadows.sm]}
-        onPress={() => router.push(`/inventory/${item.productId?._id || item.productId}/detail`)}
+        onPress={() => {
+          const pid = item.productId?._id || item.productId;
+          const sid = item.storeId?._id || item.storeId || currentStore?._id || '';
+          router.push({
+            pathname: `/inventory/${pid}/detail`,
+            params: sid ? { storeId: String(sid) } : {},
+          });
+        }}
         activeOpacity={0.7}
       >
         <View style={styles.row}>

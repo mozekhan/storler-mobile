@@ -1494,7 +1494,22 @@ const PRESETS = [
 
 const formatDate = (d) => d.toISOString().split('T')[0];
 
+import { ScreenPermissionGuard } from '../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../constants/roles';
+
 export default function SalesReportScreen() {
+  return (
+    <ScreenPermissionGuard
+      anyOf={[Permissions.REPORT_SALES_READ]}
+      title="Access Restricted"
+      message="Your current role does not permit access to sales reports. Please contact your business administrator for assistance."
+    >
+      <SalesReportScreenContent />
+    </ScreenPermissionGuard>
+  );
+}
+
+function SalesReportScreenContent() {
   const router = useRouter();
   const { activeBusiness } = useBusiness();
   const { format } = useCurrency();

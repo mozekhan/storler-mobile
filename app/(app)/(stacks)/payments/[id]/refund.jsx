@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import StorlerLoader from '../../../../../components/ui/StorlerLoader';
+import { ScreenPermissionGuard } from '../../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../../constants/roles';
 import {
   View,
   Text,
@@ -13,10 +15,23 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { DollarSign, ArrowLeft, AlertCircle } from 'lucide-react-native';
 import PaymentService from '../../../../../services/paymentService';
+import api from '../../../../../services/api';
 import { formatCurrency, formatDateTime } from '../../../../../utils/formatters';
 import { Colors, Spacing, Typography, BorderRadius, Shadows } from '../../../../../constants/theme';
 
 export default function RefundPayment() {
+  return (
+    <ScreenPermissionGuard
+      anyOf={[Permissions.PAYMENT_REFUND]}
+      title="Action Not Allowed"
+      message="Your current role does not have permission to process refunds. Contact your business administrator if this action is required for your responsibilities."
+    >
+      <RefundPaymentContent />
+    </ScreenPermissionGuard>
+  );
+}
+
+function RefundPaymentContent() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -30,8 +45,10 @@ export default function RefundPayment() {
 
   const fetchPayment = async () => {
     try {
-      const data = await PaymentService.getPaymentsByTransaction(id);
-      setPayment(data);
+      const paymentId = Array.isArray(id) ? id[0] : id;
+      const res = await api.get(`/payments/${paymentId}`);
+      const payload = res.data?.data;
+      setPayment(payload?.payment || (payload?._id ? payload : null));
     } catch (error) {
       Alert.alert('Error', 'Failed to load payment details');
     } finally {

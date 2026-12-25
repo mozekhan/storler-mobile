@@ -8,6 +8,7 @@ import { UserPlus } from 'lucide-react-native';
 import { useAuth } from '../../../hooks/useAuth';
 import api from '../../../services/api';
 import { UsageLimitIndicator } from '../../../components/subscription';
+import { useSubscriptionStore } from '../../../stores/subscriptionStore';
 import { getUserFriendlyErrorMessage, isUpgradeHandled } from '../../../utils/errorNormalizer';
 import {
   colors, spacing, typography, radius,
@@ -91,6 +92,7 @@ export default function NewStaffScreen() {
         role: form.role,
         storeId: form.storeId,
       });
+      useSubscriptionStore.getState().fetchCurrent({ force: true }).catch(() => {});
       Alert.alert('Staff created', `${form.firstName} ${form.lastName} has been added`, [
         { text: 'OK', onPress: () => router.back() },
       ]);

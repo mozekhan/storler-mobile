@@ -279,7 +279,7 @@ export default function OnboardingStore() {
   };
 
   return (
-    <Screen>
+    <Screen scroll={false} keyboardAvoiding>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <ChevronLeft size={22} color={colors.gray[700]} />
@@ -287,7 +287,11 @@ export default function OnboardingStore() {
         <OnboardingProgress step={1} total={3} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
         <Text style={styles.title}>Your first store</Text>
         <Text style={styles.subtitle}>
           Add a physical location{params.businessName ? ` for ${params.businessName}` : ''}

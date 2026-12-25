@@ -304,7 +304,7 @@ export default function OnboardingBusiness() {
   };
 
   return (
-    <Screen>
+    <Screen scroll={false} keyboardAvoiding>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <ChevronLeft size={22} color={colors.gray[700]} />
@@ -312,7 +312,11 @@ export default function OnboardingBusiness() {
         <OnboardingProgress step={0} total={3} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
         <Text style={styles.title}>Tell us about your business</Text>
         <Text style={styles.subtitle}>
           This is your primary business — you can add more later

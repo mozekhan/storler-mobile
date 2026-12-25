@@ -16,10 +16,17 @@ export const useAuth = () => {
     refreshUser,
   } = useAuthStore();
 
+  const effectiveRole = user?.effectiveBusinessRole || user?.role || null;
   const isOwnerRole =
-    user?.role === "BUSINESS_OWNER" ||
-    user?.role === "SUPER_ADMIN" ||
-    user?.effectiveBusinessRole === "BUSINESS_OWNER";
+    effectiveRole === "BUSINESS_OWNER" ||
+    effectiveRole === "SUPER_ADMIN";
+
+  const activePermissions =
+    Array.isArray(user?.effectivePermissions) && user.effectivePermissions.length > 0
+      ? user.effectivePermissions
+      : Array.isArray(user?.permissions)
+        ? user.permissions
+        : [];
 
   return {
     user,
@@ -37,16 +44,16 @@ export const useAuth = () => {
 
     isBusinessOwner: isOwnerRole,
     isSuperAdmin: isOwnerRole,
-    isAdmin: user?.role === "ADMIN",
-    isSalesRole: ["SALES_MANAGER", "SALES_ATTENDANT"].includes(user?.role),
-    isFinanceRole: ["FINANCE_MANAGER", "FINANCE_CASHIER"].includes(user?.role),
+    isAdmin: effectiveRole === "ADMIN",
+    isSalesRole: ["SALES_MANAGER", "SALES_ATTENDANT"].includes(effectiveRole),
+    isFinanceRole: ["FINANCE_MANAGER", "FINANCE_CASHIER"].includes(effectiveRole),
     isWarehouseRole: ["WAREHOUSE_MANAGER", "WAREHOUSE_STAFF"].includes(
-      user?.role,
+      effectiveRole,
     ),
     can: (permission) => {
       if (!user) return false;
       if (isOwnerRole) return true;
-      return user.permissions?.includes(permission) || false;
+      return activePermissions.includes(permission);
     },
     hasStoreAccess: (storeId) => {
       if (!user) return false;

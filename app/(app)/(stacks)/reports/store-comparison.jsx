@@ -1,6 +1,8 @@
 // app/reports/store-comparison.jsx
 import React, { useState, useEffect, useCallback } from "react";
 import StorlerLoader from '../../../../components/ui/StorlerLoader';
+import { ScreenPermissionGuard } from '../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../constants/roles';
 import {
   View,
   Text,
@@ -39,6 +41,18 @@ import {
 import CustomHeader from "../../../../components/ui/CustomHeader";
 
 export default function StoreComparisonReport() {
+  return (
+    <ScreenPermissionGuard
+      anyOf={[Permissions.REPORT_STORE_READ]}
+      title="Access Restricted"
+      message="Your current role does not permit access to multi-store comparison reports. Please contact your business administrator for assistance."
+    >
+      <StoreComparisonReportContent />
+    </ScreenPermissionGuard>
+  );
+}
+
+function StoreComparisonReportContent() {
   const router = useRouter();
 
   const [loading, setLoading] = useState(true);

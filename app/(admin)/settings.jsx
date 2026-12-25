@@ -17,11 +17,7 @@ import {
   Globe,
   Clock,
   Percent,
-  Sliders,
-  CreditCard,
-  Users,
-  ShieldCheck,
-  Lock,
+  Download,
   ChevronRight,
   Save,
   Check,
@@ -317,51 +313,16 @@ export default function SystemSettings() {
           Save Settings
         </Button>
 
-        {/* Real Configuration Shortcuts */}
-        <Text style={styles.sectionHeading}>WORKSPACE & ADMINISTRATION</Text>
+        {/* Data & Backup (unique to System Settings) */}
+        <Text style={styles.sectionHeading}>DATA &amp; BACKUP</Text>
         <Card style={[styles.menuCard, shadows.sm]}>
           {[
             {
-              icon: Sliders,
-              color: colors.primary,
-              title: 'Product & Pricing Custom Fields',
-              subtitle: 'Configure custom attributes and price tiers',
-              route: '/product-fields',
-            },
-            {
-              icon: CreditCard,
-              color: colors.success,
-              title: 'Subscription & Plan Limits',
-              subtitle: 'View current plan, usage, and upgrade options',
-              route: '/subscription',
-            },
-            {
-              icon: Store,
-              color: '#0284C7',
-              title: 'Manage Stores',
-              subtitle: 'Add branches, edit addresses, and view store stats',
-              route: '/(admin)/stores',
-            },
-            {
-              icon: Users,
-              color: '#7C3AED',
-              title: 'Staff & Role Permissions',
-              subtitle: 'Manage team accounts and business RBAC roles',
-              route: '/(admin)/staff',
-            },
-            {
-              icon: ShieldCheck,
-              color: colors.warning,
-              title: 'System Integrity Check',
-              subtitle: 'Verify inventory, payment, and ledger consistency',
-              route: '/(admin)/system/integrity',
-            },
-            {
-              icon: Lock,
-              color: colors.error,
-              title: 'Change Account Password',
-              subtitle: 'Update your login password securely',
-              route: '/(auth)/change-password',
+              icon: Download,
+              color: '#0D9488',
+              title: 'Business Data Export',
+              subtitle: 'Export full business or store data (PDF, Excel, CSV)',
+              route: '/(app)/(stacks)/settings/data-export',
             },
           ].map((item, idx, arr) => {
             const Icon = item.icon;

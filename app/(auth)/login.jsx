@@ -5,6 +5,7 @@ import {
   Text,
   StyleSheet,
   KeyboardAvoidingView,
+  ScrollView,
   Platform,
   TouchableOpacity,
   TextInput,
@@ -100,16 +101,20 @@ export default function LoginScreen() {
         </View>
       </View>
 
-      {/* Main Centered Form — Fits 1 Viewport */}
+      {/* Main Centered Form — Scrollable when keyboard opens on small screens */}
       <KeyboardAvoidingView
         style={styles.body}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <View
-          style={[
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={[
             styles.content,
-            { paddingBottom: Math.max(insets.bottom, 14) + 8 },
+            { flexGrow: 1, paddingBottom: Math.max(insets.bottom, 14) + 16 },
           ]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
         >
           <View style={styles.card}>
             <Text style={styles.heading}>Welcome back</Text>
@@ -210,7 +215,7 @@ export default function LoginScreen() {
               <Text style={styles.footerLink}>Create free account</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </View>
   );

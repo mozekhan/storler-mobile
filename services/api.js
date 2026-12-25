@@ -1,7 +1,32 @@
 
 import axios from "axios";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as SecureStore from "expo-secure-store";
+import * as Crypto from "expo-crypto";
+import * as Device from "expo-device";
 import { Platform } from "react-native";
+
+const DEVICE_ID_KEY = "storler_persistent_device_id";
+let cachedDeviceId = null;
+
+async function getPersistentDeviceId() {
+  if (cachedDeviceId) return cachedDeviceId;
+  try {
+    let existing = await SecureStore.getItemAsync(DEVICE_ID_KEY).catch(() => null);
+    if (!existing) {
+      existing = await AsyncStorage.getItem(DEVICE_ID_KEY).catch(() => null);
+    }
+    if (!existing) {
+      existing = Crypto.randomUUID();
+      await SecureStore.setItemAsync(DEVICE_ID_KEY, existing).catch(() => {});
+      await AsyncStorage.setItem(DEVICE_ID_KEY, existing).catch(() => {});
+    }
+    cachedDeviceId = existing;
+    return existing;
+  } catch {
+    return null;
+  }
+}
 
 
 const resolveApiUrl = () => {
@@ -13,7 +38,7 @@ const resolveApiUrl = () => {
     const devUrl = process.env.EXPO_PUBLIC_API_URL_DEV;
     if (devUrl) return devUrl;
     // Default dev fallback — physical device needs the LAN IP
-    return 'http://10.121.20.73:5000/api';
+    return 'http://10.56.246.73:5000/api';
   }
 
   // Production fallback (used only if EXPO_PUBLIC_API_URL is not set)
@@ -125,6 +150,20 @@ api.interceptors.request.use(
     const isAuthRoute = /^\/auth(\/|$)/.test(url);
     const isEnterpriseBusinesses = url === '/enterprise/businesses';
     const isEnterpriseSwitch = url === '/enterprise/switch-business';
+
+    // Attach device recognition & client source headers on auth routes only,
+    // sanitized to printable ASCII so non-ASCII device names never fail XHR/OkHttp.
+    if (isAuthRoute) {
+      const deviceId = await getPersistentDeviceId();
+      if (deviceId) {
+        config.headers["X-Device-Id"] = deviceId;
+      }
+      config.headers["X-Device-Platform"] = Platform.OS;
+      const rawName = String(Device.modelName || Device.deviceName || Platform.OS);
+      const safeName = rawName.replace(/[^\x20-\x7E]/g, '').trim() || Platform.OS;
+      config.headers["X-Device-Name"] = safeName.slice(0, 80);
+      config.headers["X-Client-Source"] = "mobile";
+    }
     const skipContext = isBusinessRoute || isAuthRoute || isEnterpriseBusinesses || isEnterpriseSwitch;
 
     if (!skipContext) {

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react-native';
 import { useSubscription } from '../../../../hooks/useSubscription';
 import { usePurchase } from '../../../../hooks/usePurchase';
+import SubscriptionService from '../../../../services/subscriptionService';
 import { colors, spacing, radius, shadows } from '../../../../constants/tokens';
 import Screen from '../../../../components/ui/Screen';
 import ScreenHeader from '../../../../components/ui/ScreenHeader';
@@ -163,9 +164,51 @@ export default function PlansScreen() {
         .includes(String(planCode || '').toLowerCase()),
     );
 
+  const handleSwitchToFree = () => {
+    Alert.alert(
+      'Switch to Free Plan?',
+      'All of your existing stores, products, staff, customers, and sales records will remain safely preserved. Free plan limits (1 store, 30 products, 1 staff) will apply when creating new items, and Pro/Enterprise features will lock until you upgrade again.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Switch to Free',
+          style: 'destructive',
+          onPress: async () => {
+            setPurchasing('FREE');
+            try {
+              await SubscriptionService.switchToFreePlan();
+              await refreshSubscription();
+              showToast?.({
+                type: 'success',
+                message: 'Switched to Free plan. All existing data is preserved.',
+              });
+              if (returnTo) {
+                router.replace(returnTo);
+              } else {
+                router.back();
+              }
+            } catch (err) {
+              Alert.alert(
+                'Unable to Switch Plan',
+                err?.response?.data?.message ||
+                  'Could not switch to the Free plan right now. Please try again.',
+              );
+            } finally {
+              setPurchasing(null);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   const handlePurchase = async (planObj) => {
     const planCode = planObj.code;
     if (planCode === currentPlan?.code) return;
+    if (String(planCode).toUpperCase() === 'FREE') {
+      handleSwitchToFree();
+      return;
+    }
     const pkg = findPackage(planCode);
     if (!pkg) {
       Alert.alert(

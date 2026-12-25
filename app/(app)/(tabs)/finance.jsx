@@ -37,6 +37,9 @@ import {
   shadows,
 } from "../../../constants/tokens";
 import Button from "../../../components/ui/Button";
+import KeyboardAwareModal from "../../../components/ui/KeyboardAwareModal";
+import { ScreenPermissionGuard } from "../../../components/rbac/PermissionKit";
+import { Permissions } from "../../../constants/roles";
 import Card from "../../../components/ui/Card";
 import EmptyState from "../../../components/ui/EmptyState";
 import ConfirmModal from "../../../components/ui/ConfirmModal";
@@ -50,6 +53,18 @@ const PAYMENT_METHODS = [
 ];
 
 export default function FinanceScreen() {
+  return (
+    <ScreenPermissionGuard
+      anyOf={[Permissions.PAYMENT_PROCESS, Permissions.PAYMENT_REFUND]}
+      title="Finance Access Restricted"
+      message="Your current role does not have permission to process payments or access Finance operations. Contact your business administrator for assistance."
+    >
+      <FinanceScreenContent />
+    </ScreenPermissionGuard>
+  );
+}
+
+function FinanceScreenContent() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const { currentStore, storeVersion } = useAuth();
@@ -86,7 +101,10 @@ export default function FinanceScreen() {
     buttons: [{ text: "OK" }],
   });
 
-  const isSuperAdmin = user?.role === "SUPER_ADMIN";
+  const isSuperAdmin =
+    user?.effectiveBusinessRole === "BUSINESS_OWNER" ||
+    user?.role === "BUSINESS_OWNER" ||
+    user?.role === "SUPER_ADMIN";
 
   const showAlert = (
     title,
@@ -104,7 +122,11 @@ export default function FinanceScreen() {
     try {
       const currentUser = await AuthService.getCachedUser();
       setUser(currentUser);
-      if (currentUser?.role === "SUPER_ADMIN") {
+      if (
+        currentUser?.effectiveBusinessRole === "BUSINESS_OWNER" ||
+        currentUser?.role === "BUSINESS_OWNER" ||
+        currentUser?.role === "SUPER_ADMIN"
+      ) {
         const storesData = await StoreService.getStoreOptions();
         setStores(storesData || []);
         const sid =
@@ -443,108 +465,104 @@ export default function FinanceScreen() {
         )}
       </ScrollView>
 
-      {/* Process Payment Modal */}
-      <Modal
+      {/* Process Payment Modal — keyboard-aware across iOS & Android */}
+      <KeyboardAwareModal
         visible={paymentModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setPaymentModal(false)}
+        onClose={() => setPaymentModal(false)}
+        header={
+          <View style={styles.sheetHeader}>
+            <Text style={styles.sheetTitle}>Process Payment</Text>
+            <TouchableOpacity onPress={() => setPaymentModal(false)}>
+              <X size={22} color={colors.gray[500]} />
+            </TouchableOpacity>
+          </View>
+        }
+        contentContainerStyle={styles.sheetBody}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.sheet}>
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Process Payment</Text>
-              <TouchableOpacity onPress={() => setPaymentModal(false)}>
-                <X size={22} color={colors.gray[500]} />
-              </TouchableOpacity>
+        {selectedTransaction && (
+          <>
+            <View style={styles.amountHero}>
+              <Text style={styles.amountHeroLabel}>
+                {selectedTransaction.transactionNumber}
+              </Text>
+              <Text style={styles.amountHeroValue}>
+                {format(selectedTransaction.totalAmount || 0)}
+              </Text>
             </View>
 
-            {selectedTransaction && (
-              <ScrollView contentContainerStyle={styles.sheetBody}>
-                <View style={styles.amountHero}>
-                  <Text style={styles.amountHeroLabel}>
-                    {selectedTransaction.transactionNumber}
-                  </Text>
-                  <Text style={styles.amountHeroValue}>
-                    {format(selectedTransaction.totalAmount || 0)}
-                  </Text>
-                </View>
-
-                <Text style={styles.fieldLabel}>Payment Method</Text>
-                <View style={styles.methodChips}>
-                  {PAYMENT_METHODS.map((m) => (
-                    <TouchableOpacity
-                      key={m.id}
-                      style={[
-                        styles.methodChip,
-                        paymentMethod === m.id && styles.methodChipActive,
-                      ]}
-                      onPress={() => setPaymentMethod(m.id)}
-                    >
-                      <Text
-                        style={[
-                          styles.methodChipText,
-                          paymentMethod === m.id && styles.methodChipTextActive,
-                        ]}
-                      >
-                        {m.label}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                <Text style={styles.fieldLabel}>Amount Received</Text>
-                <TextInput
-                  style={styles.inputBox}
-                  keyboardType="decimal-pad"
-                  value={amountPaid}
-                  onChangeText={setAmountPaid}
-                  placeholder="0.00"
-                  placeholderTextColor={colors.gray[400]}
-                />
-                <Text
+            <Text style={styles.fieldLabel}>Payment Method</Text>
+            <View style={styles.methodChips}>
+              {PAYMENT_METHODS.map((m) => (
+                <TouchableOpacity
+                  key={m.id}
                   style={[
-                    styles.changeText,
-                    {
-                      color:
-                        changeAmount < 0 ? colors.error : colors.successDark,
-                    },
+                    styles.methodChip,
+                    paymentMethod === m.id && styles.methodChipActive,
                   ]}
+                  onPress={() => setPaymentMethod(m.id)}
                 >
-                  Change: {format(Math.max(0, changeAmount))}
-                </Text>
-
-                <Text style={styles.fieldLabel}>Reference (Optional)</Text>
-                <TextInput
-                  style={styles.inputBox}
-                  value={paymentReference}
-                  onChangeText={setPaymentReference}
-                  placeholder="Receipt or transfer reference"
-                  placeholderTextColor={colors.gray[400]}
-                />
-
-                <View style={styles.modalFooter}>
-                  <Button
-                    variant="secondary"
-                    style={{ flex: 1 }}
-                    onPress={() => setPaymentModal(false)}
+                  <Text
+                    style={[
+                      styles.methodChipText,
+                      paymentMethod === m.id && styles.methodChipTextActive,
+                    ]}
                   >
-                    Cancel
-                  </Button>
-                  <Button
-                    variant="primary"
-                    style={{ flex: 2 }}
-                    loading={processing}
-                    onPress={processPayment}
-                  >
-                    Confirm Payment
-                  </Button>
-                </View>
-              </ScrollView>
-            )}
-          </View>
-        </View>
-      </Modal>
+                    {m.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={styles.fieldLabel}>Amount Received</Text>
+            <TextInput
+              style={styles.inputBox}
+              keyboardType="decimal-pad"
+              value={amountPaid}
+              onChangeText={setAmountPaid}
+              placeholder="0.00"
+              placeholderTextColor={colors.gray[400]}
+            />
+            <Text
+              style={[
+                styles.changeText,
+                {
+                  color:
+                    changeAmount < 0 ? colors.error : colors.successDark,
+                },
+              ]}
+            >
+              Change: {format(Math.max(0, changeAmount))}
+            </Text>
+
+            <Text style={styles.fieldLabel}>Reference (Optional)</Text>
+            <TextInput
+              style={styles.inputBox}
+              value={paymentReference}
+              onChangeText={setPaymentReference}
+              placeholder="Receipt or transfer reference"
+              placeholderTextColor={colors.gray[400]}
+            />
+
+            <View style={styles.modalFooter}>
+              <Button
+                variant="secondary"
+                style={{ flex: 1 }}
+                onPress={() => setPaymentModal(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                style={{ flex: 2 }}
+                loading={processing}
+                onPress={processPayment}
+              >
+                Confirm Payment
+              </Button>
+            </View>
+          </>
+        )}
+      </KeyboardAwareModal>
 
       {/* Store Dropdown Modal */}
       <Modal

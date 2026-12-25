@@ -35,7 +35,9 @@ import {
   Check,
   Sparkles,
   UserCheck,
+  ScanBarcode,
 } from 'lucide-react-native';
+import ProductBarcodeScannerModal from '../../../components/barcode/ProductBarcodeScannerModal';
 import { useAuth } from '../../../hooks/useAuth';
 import { useCurrency } from '../../../hooks/useCurrency';
 import TransactionService from '../../../services/transactionService';
@@ -46,11 +48,26 @@ import PricingService from '../../../services/pricingService';
 import { usePricingStore } from '../../../stores/pricingStore';
 import { colors, spacing, typography, radius, shadows } from '../../../constants/tokens';
 import Button from '../../../components/ui/Button';
+import KeyboardAwareModal from '../../../components/ui/KeyboardAwareModal';
+import { PermissionAction, ScreenPermissionGuard } from '../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../constants/roles';
 import Card from '../../../components/ui/Card';
 import EmptyState from '../../../components/ui/EmptyState';
 import ConfirmModal from '../../../components/ui/ConfirmModal';
 
 export default function SalesScreen() {
+  return (
+    <ScreenPermissionGuard
+      anyOf={[Permissions.TRANSACTION_CREATE]}
+      title="Sales POS Restricted"
+      message="Your current role does not have permission to access the Sales POS screen. Contact your business administrator for assistance."
+    >
+      <SalesScreenContent />
+    </ScreenPermissionGuard>
+  );
+}
+
+function SalesScreenContent() {
   const { user: authUser, currentStore, storeVersion } = useAuth();
   const { format } = useCurrency();
   const router = useRouter();
@@ -59,6 +76,7 @@ export default function SalesScreen() {
   const [stores, setStores] = useState([]);
   const [selectedStoreId, setSelectedStoreId] = useState(currentStore?._id || null);
   const [showStoreDropdown, setShowStoreDropdown] = useState(false);
+  const [scannerVisible, setScannerVisible] = useState(false);
 
   const [products, setProducts] = useState([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
@@ -259,6 +277,7 @@ export default function SalesScreen() {
         (p) =>
           p.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
           p.sku?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          p.barcode?.toLowerCase().includes(searchTerm.toLowerCase()) ||
           p.brand?.toLowerCase().includes(searchTerm.toLowerCase()),
       )
     : products;
@@ -529,6 +548,14 @@ export default function SalesScreen() {
               <Trash2 size={18} color={colors.error} />
             </TouchableOpacity>
           )}
+          <TouchableOpacity
+            style={[styles.iconBtn, { backgroundColor: '#EEF2FF', borderColor: '#C7D2FE', borderWidth: 1 }]}
+            onPress={() => setScannerVisible(true)}
+            disabled={submitting}
+            accessibilityLabel="Scan product barcode"
+          >
+            <ScanBarcode size={19} color={colors.primary} />
+          </TouchableOpacity>
           <Button
             size="sm"
             variant="primary"
@@ -623,14 +650,32 @@ export default function SalesScreen() {
           <ScrollView
             style={styles.cartList}
             contentContainerStyle={styles.cartContent}
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
             {cartItems.map((item) => {
               const inv = item.product?.inventory;
-              const isLow = inv && inv.quantity < item.quantity;
+              const matchedUnit = Array.isArray(item.product?.sellingUnits)
+                ? item.product.sellingUnits.find(
+                    (u) => String(u.code || u.unitCode || '').toUpperCase() === (item.unitCode || 'BASE').toUpperCase(),
+                  )
+                : null;
+              const convFactor = Number(matchedUnit?.conversionFactor || 1);
+              const maxSellableQty =
+                inv && typeof inv.quantity === 'number'
+                  ? Math.max(0, Math.floor(inv.quantity / Math.max(1, convFactor)))
+                  : null;
+              const isLow = inv && inv.quantity < item.quantity * convFactor;
               const evalLine = evalByProductId.get(String(item.productId));
               const displayUnitPrice = evalLine?.unitPrice ?? item.requestedUnitPrice ?? item.unitPrice;
               const displayLineTotal = evalLine?.lineTotal ?? displayUnitPrice * item.quantity;
+              const effectiveMode = evalLine?.pricingSnapshot?.effectivePricingMode || evalLine?.pricingMode || null;
+              const canNegotiateItem =
+                effectiveMode === 'FIXED'
+                  ? false
+                  : effectiveMode === 'NEGOTIABLE'
+                  ? true
+                  : Boolean(negotiationEnabled);
               return (
                 <Card key={item.productId} style={styles.cartCard}>
                   <View style={styles.cartRow}>
@@ -709,26 +754,20 @@ export default function SalesScreen() {
                   </View>
 
                   <View style={styles.stepperRow}>
-                    <View style={styles.stepper}>
-                      <TouchableOpacity
-                        style={styles.stepBtn}
-                        onPress={() => updateQuantity(item.productId, item.quantity - 1)}
-                        disabled={submitting}
-                      >
-                        <Minus size={16} color={colors.gray[700]} />
-                      </TouchableOpacity>
-                      <Text style={styles.stepValue}>{item.quantity}</Text>
-                      <TouchableOpacity
-                        style={styles.stepBtn}
-                        onPress={() => updateQuantity(item.productId, item.quantity + 1)}
-                        disabled={submitting}
-                      >
-                        <Plus size={16} color={colors.gray[700]} />
-                      </TouchableOpacity>
-                    </View>
+                    <CartQuantityStepper
+                      quantity={item.quantity}
+                      maxQty={maxSellableQty}
+                      disabled={submitting}
+                      onDecrement={() => updateQuantity(item.productId, item.quantity - 1)}
+                      onIncrement={() => updateQuantity(item.productId, item.quantity + 1)}
+                      onCommit={(nextQty) => updateQuantity(item.productId, nextQty)}
+                    />
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                      {negotiationEnabled && (
-                        <TouchableOpacity
+                      {canNegotiateItem && (
+                        <PermissionAction
+                          anyOf={[Permissions.PRICING_OVERRIDE]}
+                          restrictedTitle="Price Override Not Allowed"
+                          restrictedMessage="Your current role does not have permission to negotiate or override product prices. Contact your sales manager or business administrator."
                           style={styles.negotiateBtn}
                           onPress={() => openNegotiateModal(item)}
                           disabled={submitting}
@@ -737,7 +776,7 @@ export default function SalesScreen() {
                           <Text style={styles.negotiateBtnText}>
                             {item.requestedUnitPrice != null ? 'Edited' : 'Negotiate'}
                           </Text>
-                        </TouchableOpacity>
+                        </PermissionAction>
                       )}
                       <TouchableOpacity
                         onPress={() => updateQuantity(item.productId, 0)}
@@ -1261,54 +1300,52 @@ export default function SalesScreen() {
         </View>
       </Modal>
 
-      {/* Negotiate / Override Price Modal */}
-      <Modal
+      {/* Negotiate / Override Price Modal — keyboard-aware across iOS & Android */}
+      <KeyboardAwareModal
         visible={Boolean(negotiateItem)}
         animationType="fade"
-        transparent
-        onRequestClose={() => setNegotiateItem(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.sheet, { paddingBottom: spacing[5] }]}>
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Negotiate Price</Text>
-              <TouchableOpacity onPress={() => setNegotiateItem(null)}>
-                <X size={22} color={colors.gray[500]} />
-              </TouchableOpacity>
-            </View>
-            <Text style={{ fontSize: 13, color: colors.gray[600], marginBottom: 10 }}>
-              {negotiateItem?.name}
-            </Text>
-            <TextInput
-              style={styles.modalInput}
-              keyboardType="numeric"
-              placeholder="Proposed Unit Price"
-              value={negotiatePriceInput}
-              onChangeText={setNegotiatePriceInput}
-            />
-            <TextInput
-              style={styles.modalInput}
-              placeholder="Reason (e.g. Bulk customer bargain)"
-              value={negotiateReasonInput}
-              onChangeText={setNegotiateReasonInput}
-            />
-            <TextInput
-              style={styles.modalInput}
-              placeholder="Manager Approval Token (optional)"
-              value={approvalToken}
-              onChangeText={setApprovalToken}
-            />
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
-              <Button variant="ghost" style={{ flex: 1 }} onPress={() => setNegotiateItem(null)}>
-                Cancel
-              </Button>
-              <Button variant="primary" style={{ flex: 1 }} onPress={applyNegotiatedPrice}>
-                Apply Price
-              </Button>
-            </View>
+        onClose={() => setNegotiateItem(null)}
+        header={
+          <View style={styles.sheetHeader}>
+            <Text style={styles.sheetTitle}>Negotiate Price</Text>
+            <TouchableOpacity onPress={() => setNegotiateItem(null)}>
+              <X size={22} color={colors.gray[500]} />
+            </TouchableOpacity>
           </View>
+        }
+        contentContainerStyle={{ paddingHorizontal: spacing[4], paddingVertical: spacing[3] }}
+      >
+        <Text style={{ fontSize: 13, color: colors.gray[600], marginBottom: 10 }}>
+          {negotiateItem?.name}
+        </Text>
+        <TextInput
+          style={styles.modalInput}
+          keyboardType="numeric"
+          placeholder="Proposed Unit Price"
+          value={negotiatePriceInput}
+          onChangeText={setNegotiatePriceInput}
+        />
+        <TextInput
+          style={styles.modalInput}
+          placeholder="Reason (e.g. Bulk customer bargain)"
+          value={negotiateReasonInput}
+          onChangeText={setNegotiateReasonInput}
+        />
+        <TextInput
+          style={styles.modalInput}
+          placeholder="Manager Approval Token (optional)"
+          value={approvalToken}
+          onChangeText={setApprovalToken}
+        />
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+          <Button variant="ghost" style={{ flex: 1 }} onPress={() => setNegotiateItem(null)}>
+            Cancel
+          </Button>
+          <Button variant="primary" style={{ flex: 1 }} onPress={applyNegotiatedPrice}>
+            Apply Price
+          </Button>
         </View>
-      </Modal>
+      </KeyboardAwareModal>
 
       <ConfirmModal
         visible={alertModal.visible}
@@ -1317,6 +1354,24 @@ export default function SalesScreen() {
         tone={alertModal.tone}
         buttons={alertModal.buttons}
         onClose={closeAlert}
+      />
+      <ProductBarcodeScannerModal
+        visible={scannerVisible}
+        mode="pos"
+        storeId={selectedStoreId}
+        customerId={selectedCustomer?._id || null}
+        priceListId={selectedPriceList?._id || null}
+        onClose={() => setScannerVisible(false)}
+        onProductResolved={(result) => {
+          const prod = result?.product;
+          if (!prod) return;
+          const existing = cartItems.find((i) => String(i.productId) === String(prod._id));
+          const nextQty = (existing?.quantity || 0) + 1;
+          addToCart(prod, 1);
+          return existing
+            ? `Updated ${prod.name} (Qty: ${nextQty})`
+            : `Added ${prod.name} to cart`;
+        }}
       />
     </KeyboardAvoidingView>
   );
@@ -1771,4 +1826,88 @@ const styles = StyleSheet.create({
     color: '#64748B',
     textAlign: 'center',
   },
+  stepInput: {
+    minWidth: 46,
+    maxWidth: 68,
+    height: 30,
+    textAlign: 'center',
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.gray[900],
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 0,
+  },
 });
+
+function CartQuantityStepper({
+  quantity,
+  maxQty,
+  disabled,
+  onDecrement,
+  onIncrement,
+  onCommit,
+}) {
+  const [draft, setDraft] = useState(String(quantity));
+
+  useEffect(() => {
+    setDraft(String(quantity));
+  }, [quantity]);
+
+  const commitDraft = () => {
+    const parsed = parseInt(draft, 10);
+    if (Number.isNaN(parsed) || parsed < 1) {
+      setDraft(String(quantity));
+      return;
+    }
+    const clamped =
+      typeof maxQty === 'number' && maxQty > 0 ? Math.min(parsed, maxQty) : parsed;
+    setDraft(String(clamped));
+    if (clamped !== quantity) {
+      onCommit(clamped);
+    }
+  };
+
+  return (
+    <View style={styles.stepper}>
+      <TouchableOpacity
+        style={styles.stepBtn}
+        onPress={onDecrement}
+        disabled={disabled}
+      >
+        <Minus size={16} color={colors.gray[700]} />
+      </TouchableOpacity>
+      <TextInput
+        style={styles.stepInput}
+        value={draft}
+        onChangeText={(txt) => {
+          const digits = txt.replace(/[^0-9]/g, '');
+          setDraft(digits);
+          const parsed = parseInt(digits, 10);
+          if (!Number.isNaN(parsed) && parsed >= 1) {
+            const clamped =
+              typeof maxQty === 'number' && maxQty > 0 ? Math.min(parsed, maxQty) : parsed;
+            if (clamped !== quantity) onCommit(clamped);
+          }
+        }}
+        onBlur={commitDraft}
+        onSubmitEditing={commitDraft}
+        keyboardType="number-pad"
+        returnKeyType="done"
+        selectTextOnFocus
+        editable={!disabled}
+        accessibilityLabel="Item quantity"
+      />
+      <TouchableOpacity
+        style={styles.stepBtn}
+        onPress={onIncrement}
+        disabled={disabled}
+      >
+        <Plus size={16} color={colors.gray[700]} />
+      </TouchableOpacity>
+    </View>
+  );
+}

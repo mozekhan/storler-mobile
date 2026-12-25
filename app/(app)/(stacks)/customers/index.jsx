@@ -18,6 +18,8 @@ import { usePricingStore } from '../../../../stores/pricingStore';
 import { useCurrency } from '../../../../hooks/useCurrency';
 import { colors, spacing, typography, radius } from '../../../../constants/tokens';
 import Card from '../../../../components/ui/Card';
+import { PermissionAction } from '../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../constants/roles';
 import Button from '../../../../components/ui/Button';
 import SelectWithInfo from '../../../../components/ui/SelectWithInfo';
 
@@ -99,10 +101,16 @@ export default function MobileCustomersScreen() {
           <Text style={styles.title}>Customers</Text>
           <Text style={styles.sub}>{customers.length} customer records</Text>
         </View>
-        <TouchableOpacity style={styles.addBtn} onPress={() => setShowAdd((v) => !v)}>
+        <PermissionAction
+          anyOf={[Permissions.CUSTOMER_MANAGE]}
+          restrictedTitle="Cannot Add Customers"
+          restrictedMessage="Your current role can view customer records, but does not have permission to add or edit customers. Contact your business administrator for assistance."
+          style={styles.addBtn}
+          onPress={() => setShowAdd((v) => !v)}
+        >
           <Plus size={16} color={colors.white} />
           <Text style={styles.addBtnText}>Add</Text>
-        </TouchableOpacity>
+        </PermissionAction>
       </View>
 
       <View style={styles.searchWrap}>

@@ -18,14 +18,28 @@ const authStore = (set, get) => ({
       const isOwnerOrAdmin = ["BUSINESS_OWNER", "SUPER_ADMIN", "ADMIN"].includes(user?.role);
       if (isOwnerOrAdmin) {
         const response = await api.get("/stores");
-        return response.data?.data?.stores || [];
+        const stores = response.data?.data?.stores || [];
+        await AsyncStorage.setItem("accessibleStores", JSON.stringify(stores)).catch(() => {});
+        return stores;
       }
       return user?.assignedStores?.length > 0
         ? user.assignedStores
         : user?.storeId ? [user.storeId] : [];
     } catch (error) {
-      console.error("Failed to load stores:", error);
-      return [];
+      console.warn(
+        "[authStore] Failed to load stores:",
+        error?.response?.status || error?.message || "Network Error",
+      );
+      try {
+        const cached = await AsyncStorage.getItem("accessibleStores");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+      return user?.assignedStores?.length > 0
+        ? user.assignedStores
+        : user?.storeId ? [user.storeId] : [];
     }
   },
 
@@ -33,16 +47,49 @@ const authStore = (set, get) => ({
     set({ businesses: Array.isArray(businesses) ? businesses : [] }),
 
   setActiveBusiness: async (business) => {
-    updateSessionCache({ businessId: business?._id || null });
+    const prevBizId = get().activeBusiness?._id ? String(get().activeBusiness._id) : null;
+    const nextBizId = business?._id ? String(business._id) : null;
+    const currentStore = get().currentStore;
+    const currentStoreBizId = currentStore?.businessId
+      ? String(currentStore.businessId?._id || currentStore.businessId)
+      : null;
+    const businessChanged = prevBizId !== nextBizId || (nextBizId && currentStoreBizId && currentStoreBizId !== nextBizId);
+
+    if (businessChanged) {
+      // Clear stale storeId from previous business immediately so X-Store-Id never crosses business boundaries
+      updateSessionCache({ businessId: nextBizId, storeId: null });
+      await AsyncStorage.multiRemove(["currentStore", "accessibleStores"]).catch(() => {});
+    } else {
+      updateSessionCache({ businessId: nextBizId });
+    }
+
     if (business) {
       await AsyncStorage.setItem("activeBusiness", JSON.stringify(business)).catch(() => {});
     } else {
       await AsyncStorage.removeItem("activeBusiness").catch(() => {});
     }
+
     set((state) => ({
       activeBusiness: business || null,
+      ...(businessChanged ? { currentStore: null, accessibleStores: [] } : {}),
       storeVersion: state.storeVersion + 1,
     }));
+
+    // Auto-resolve stores for the newly selected business and pick its default store
+    const user = get().user;
+    if (businessChanged && nextBizId && user) {
+      const nextStores = await get().getAccessibleStores(user);
+      const nextStore = nextStores[0] || null;
+      if (nextStore?._id) {
+        updateSessionCache({ storeId: nextStore._id });
+        await AsyncStorage.setItem("currentStore", JSON.stringify(nextStore)).catch(() => {});
+      }
+      set((state) => ({
+        accessibleStores: nextStores,
+        currentStore: nextStore,
+        storeVersion: state.storeVersion + 1,
+      }));
+    }
   },
 
   initialize: async () => {
@@ -80,6 +127,29 @@ const authStore = (set, get) => ({
 
         const activeBusinessData = await AsyncStorage.getItem("activeBusiness");
         const activeBusiness = activeBusinessData ? JSON.parse(activeBusinessData) : null;
+
+        // Validate that restored currentStore belongs to activeBusiness
+        const activeBizId = activeBusiness?._id ? String(activeBusiness._id) : null;
+        if (
+          currentStore &&
+          activeBizId &&
+          currentStore.businessId &&
+          String(currentStore.businessId?._id || currentStore.businessId) !== activeBizId
+        ) {
+          currentStore = accessibleStores[0] || null;
+          if (currentStore) {
+            await AsyncStorage.setItem("currentStore", JSON.stringify(currentStore)).catch(() => {});
+          } else {
+            await AsyncStorage.removeItem("currentStore").catch(() => {});
+          }
+        }
+
+        const resolvedStoreId = currentStore?._id || (typeof currentStore === "string" ? currentStore : null);
+        updateSessionCache({
+          accessToken: latestToken,
+          storeId: resolvedStoreId,
+          businessId: activeBizId || user.currentBusinessId?._id || user.currentBusinessId || null,
+        });
 
         set({
           token: latestToken,
@@ -153,6 +223,40 @@ const authStore = (set, get) => ({
     }
   },
 
+  setSession: async ({ user, accessToken, refreshToken = null, activeBusiness = null, currentStore = null }) => {
+    const initialStoreId =
+      currentStore?._id || currentStore || user?.currentStoreId?._id || user?.currentStoreId || user?.storeId?._id || user?.storeId || null;
+    const initialBizId =
+      activeBusiness?._id || user?.currentBusinessId?._id || user?.currentBusinessId || null;
+
+    updateSessionCache({
+      accessToken,
+      storeId: initialStoreId,
+      businessId: initialBizId,
+    });
+
+    if (accessToken) await AsyncStorage.setItem("accessToken", accessToken);
+    if (refreshToken) await AsyncStorage.setItem("refreshToken", refreshToken);
+    if (user) await AsyncStorage.setItem("user", JSON.stringify(user));
+    if (activeBusiness) {
+      await AsyncStorage.setItem("activeBusiness", JSON.stringify(activeBusiness));
+    } else {
+      await AsyncStorage.removeItem("activeBusiness");
+    }
+    if (currentStore) {
+      await AsyncStorage.setItem("currentStore", JSON.stringify(currentStore));
+    }
+
+    set({
+      user: user || null,
+      token: accessToken || null,
+      isAuthenticated: Boolean(accessToken && user),
+      activeBusiness: activeBusiness || null,
+      currentStore: currentStore || null,
+      isLoading: false,
+    });
+  },
+
   logout: async () => {
     try {
       const token = await AsyncStorage.getItem("accessToken");
@@ -205,12 +309,29 @@ const authStore = (set, get) => ({
       const accessibleStores = await get().getAccessibleStores(user);
 
       await AsyncStorage.setItem("user", JSON.stringify(user));
-      const currentStore = get().currentStore || user.currentStoreId || user.storeId || null;
+      const activeBizId = get().activeBusiness?._id ? String(get().activeBusiness._id) : null;
+      const existingStore = get().currentStore;
+      const existingMatchesBiz =
+        existingStore &&
+        (!activeBizId ||
+          !existingStore.businessId ||
+          String(existingStore.businessId?._id || existingStore.businessId) === activeBizId);
+      const currentStore = existingMatchesBiz
+        ? existingStore
+        : accessibleStores[0] || user.currentStoreId || user.storeId || null;
+
+      if (currentStore?._id) {
+        updateSessionCache({ storeId: currentStore._id });
+        await AsyncStorage.setItem("currentStore", JSON.stringify(currentStore)).catch(() => {});
+      }
 
       set({ user, currentStore, accessibleStores });
       return { success: true, user };
     } catch (error) {
-      console.error("Refresh user error:", error);
+      console.warn(
+        "[authStore] Refresh user failed:",
+        error?.response?.status || error?.message || "Unknown error",
+      );
       return {
         success: false,
         error: error.response?.data?.message || "Failed to refresh user",
@@ -223,15 +344,23 @@ const authStore = (set, get) => ({
     try {
       const response = await api.post("/users/switch-store", { storeId });
       const { store } = response.data.data;
+      const nextStoreId = store?._id || storeId;
 
-      updateSessionCache({ storeId: store?._id || storeId });
-      await get().refreshUser();
+      // Update session cache, AsyncStorage, AND Zustand currentStore BEFORE refreshUser()
+      // so refreshUser() never reverts X-Store-Id back to the previous store.
+      updateSessionCache({ storeId: nextStoreId });
       await AsyncStorage.setItem("currentStore", JSON.stringify(store));
-
       set((state) => ({
         currentStore: store,
         storeVersion: state.storeVersion + 1,
       }));
+
+      // Re-sync user profile & invalidate pricing cache for the newly active store
+      await get().refreshUser();
+      try {
+        const { usePricingStore } = require("./pricingStore");
+        usePricingStore.getState().invalidate().catch(() => {});
+      } catch (_) {}
 
       return { success: true, store };
     } catch (error) {

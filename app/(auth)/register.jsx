@@ -128,7 +128,7 @@ export default function RegisterScreen() {
       {/* Main Compact Form */}
       <KeyboardAvoidingView
         style={styles.body}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
           contentContainerStyle={[
@@ -348,10 +348,11 @@ const styles = StyleSheet.create({
 
   body: { flex: 1 },
   content: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'space-between',
     paddingHorizontal: 14,
     paddingTop: 14,
+    paddingBottom: 28,
   },
   card: {
     backgroundColor: '#FFFFFF',

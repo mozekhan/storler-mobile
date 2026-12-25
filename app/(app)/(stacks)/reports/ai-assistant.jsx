@@ -13,6 +13,8 @@ import { colors, spacing, typography, radius, shadows } from '../../../../consta
 import reportService from '../../../../services/reportService';
 import Screen from '../../../../components/ui/Screen';
 import ScreenHeader from '../../../../components/ui/ScreenHeader';
+import { ScreenPermissionGuard } from '../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../constants/roles';
 
 const PROMPTS = [
   'How is my business performing this month?',
@@ -23,6 +25,18 @@ const PROMPTS = [
 ];
 
 export default function AiAssistantScreen() {
+  return (
+    <ScreenPermissionGuard
+      anyOf={[Permissions.REPORT_AI_READ, Permissions.REPORT_BUSINESS_READ]}
+      title="Access Restricted"
+      message="Your current role does not permit access to the AI Business Adviser. Please contact your business administrator for assistance."
+    >
+      <AiAssistantScreenContent />
+    </ScreenPermissionGuard>
+  );
+}
+
+function AiAssistantScreenContent() {
   const [insightsData, setInsightsData] = useState(null);
   const [question, setQuestion] = useState('');
   const [answerData, setAnswerData] = useState(null);

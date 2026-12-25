@@ -230,11 +230,21 @@ import { Permissions } from '../constants/roles';
 export const useRole = () => {
   const { user, currentStore, accessibleStores } = useAuth();
 
-  const role = useMemo(() => user?.role || null, [user]);
+  const role = useMemo(
+    () => user?.effectiveBusinessRole || user?.role || null,
+    [user],
+  );
   const permissions = useMemo(() => {
+    if (!user) return [];
+    if (Array.isArray(user.effectivePermissions) && user.effectivePermissions.length > 0) {
+      return user.effectivePermissions;
+    }
+    if (Array.isArray(user.permissions) && user.permissions.length > 0) {
+      return user.permissions;
+    }
     if (!role) return [];
     return RolePermissions[role] || [];
-  }, [role]);
+  }, [user, role]);
 
   // Role checks (BUSINESS_OWNER + deprecated SUPER_ADMIN alias mapped to owner capabilities)
   const isBusinessOwner = useMemo(
@@ -272,24 +282,31 @@ export const useRole = () => {
     [role]
   );
 
-  // Permission checks
+  // Permission checks — trust authoritative server permissions when provided
+  const hasServerPerms =
+    (Array.isArray(user?.effectivePermissions) && user.effectivePermissions.length > 0) ||
+    (Array.isArray(user?.permissions) && user.permissions.length > 0);
+
   const can = useCallback((permission) => {
     if (!user) return false;
     if (isBusinessOwner) return true;
+    if (hasServerPerms) return permissions.includes(permission);
     return hasPermission(role, permission);
-  }, [user, role, isBusinessOwner]);
+  }, [user, role, permissions, hasServerPerms, isBusinessOwner]);
 
-  const canAny = useCallback((permissionList) => {
+  const canAny = useCallback((permissionList = []) => {
     if (!user) return false;
     if (isBusinessOwner) return true;
+    if (hasServerPerms) return permissionList.some((p) => permissions.includes(p));
     return hasAnyPermission(role, permissionList);
-  }, [user, role, isBusinessOwner]);
+  }, [user, role, permissions, hasServerPerms, isBusinessOwner]);
 
-  const canAll = useCallback((permissionList) => {
+  const canAll = useCallback((permissionList = []) => {
     if (!user) return false;
     if (isBusinessOwner) return true;
+    if (hasServerPerms) return permissionList.every((p) => permissions.includes(p));
     return hasAllPermissions(role, permissionList);
-  }, [user, role, isBusinessOwner]);
+  }, [user, role, permissions, hasServerPerms, isBusinessOwner]);
 
   // Store access checks
   const hasStoreAccess = useCallback((storeId) => {

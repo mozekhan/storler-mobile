@@ -16,6 +16,7 @@ import {
   CreditCard,
   Settings,
   Bell,
+  LifeBuoy,
   Shield,
   LogOut,
   ChevronRight,
@@ -39,6 +40,7 @@ import { colors, spacing, typography, radius } from '../../../constants/tokens';
 import Screen from '../../../components/ui/Screen';
 import Card from '../../../components/ui/Card';
 import Button from '../../../components/ui/Button';
+import KeyboardAwareModal from '../../../components/ui/KeyboardAwareModal';
 import { PremiumFeatureBadge } from '../../../components/subscription';
 import useUpgradePromptStore from '../../../stores/upgradePromptStore';
 import { getUserFriendlyErrorMessage } from '../../../utils/errorNormalizer';
@@ -184,6 +186,48 @@ export default function ProfileScreen() {
           )}
         </View>
 
+        {/* Non-blocking Email Verification Prompt */}
+        {user && user.emailVerified !== true && (
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => router.push('/(auth)/verify-email')}
+            style={{
+              marginHorizontal: spacing.md,
+              marginTop: spacing.md,
+              backgroundColor: '#FFFBEB',
+              borderWidth: 1,
+              borderColor: '#FDE68A',
+              borderRadius: radius.lg,
+              padding: 14,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 12,
+            }}
+          >
+            <View
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 10,
+                backgroundColor: '#FEF3C7',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Mail size={18} color="#D97706" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#92400E' }}>
+                Verify Your Email Address
+              </Text>
+              <Text style={{ fontSize: 12, color: '#B45309', marginTop: 2 }}>
+                Tap to confirm {user.email} for security &amp; billing alerts.
+              </Text>
+            </View>
+            <ChevronRight size={18} color="#D97706" />
+          </TouchableOpacity>
+        )}
+
         {/* Workspace Switchers */}
         <Card padded={false} style={styles.section}>
           <TouchableOpacity
@@ -220,15 +264,17 @@ export default function ProfileScreen() {
           </TouchableOpacity>
         </Card>
 
-        {/* Navigation Menu */}
+        {/* Navigation Menu (3-tier RBAC: completely unauthorized entries hidden) */}
         <Card padded={false} style={styles.section}>
-          <MenuItem
-            icon={CreditCard}
-            label="Subscription"
-            subtitle={plan?.name || 'View plan & usage'}
-            onPress={() => router.push('/(app)/(stacks)/subscription')}
-          />
-          {canViewExpenses && (
+          {(isSuperAdmin || isAdmin || can(Permissions.ACCOUNTING_READ)) && (
+            <MenuItem
+              icon={CreditCard}
+              label="Subscription"
+              subtitle={plan?.name || 'View plan & usage'}
+              onPress={() => router.push('/(app)/(stacks)/subscription')}
+            />
+          )}
+          {(can(Permissions.EXPENSE_READ) || can(Permissions.EXPENSE_MANAGE)) && (
             <MenuItem
               icon={Wallet}
               label="Expenses"
@@ -236,77 +282,101 @@ export default function ProfileScreen() {
               onPress={() => router.push('/(app)/(stacks)/expenses')}
             />
           )}
-          <MenuItem
-            icon={Store}
-            label="Stores"
-            onPress={() => router.push('/(app)/(stacks)/stores')}
-          />
-          <MenuItem
-            icon={FileText}
-            label="Business Documents"
-            subtitle="Catalogues & Quotations"
-            badge={!hasFeature('productCatalogue') ? <PremiumFeatureBadge plan={getRequiredPlan('productCatalogue')} locked /> : null}
-            onPress={() => router.push('/(app)/(stacks)/documents')}
-          />
-          <MenuItem
-            icon={Settings}
-            label="Customers"
-            subtitle="Manage customers & pricing groups"
-            onPress={() => router.push('/(app)/(stacks)/customers')}
-          />
-          <MenuItem
-            icon={Settings}
-            label="Pricing Engine & Approvals"
-            subtitle="Price lists, negotiation limits & approvals"
-            badge={!hasFeature('customPricing') ? <PremiumFeatureBadge plan={getRequiredPlan('customPricing')} locked /> : null}
-            onPress={() => {
-              if (!hasFeature('customPricing')) {
-                showUpgrade({
-                  code: 'FEATURE_NOT_INCLUDED',
-                  title: 'Unlock Universal Pricing Engine',
-                  message: 'Configure retail/wholesale price lists, quantity tiers, negotiation limits, and customer contracts.',
-                  feature: 'customPricing',
-                  featureLabel: 'Universal Pricing Engine',
-                  requiredPlan: getRequiredPlan('customPricing'),
-                  currentPlan: plan?.code,
-                  returnTo: '/(app)/(stacks)/pricing',
-                });
-                return;
-              }
-              router.push('/(app)/(stacks)/pricing');
-            }}
-          />
+          {(can(Permissions.STORE_MANAGE) || can(Permissions.STORE_VIEW_ALL)) && (
+            <MenuItem
+              icon={Store}
+              label="Stores"
+              onPress={() => router.push('/(app)/(stacks)/stores')}
+            />
+          )}
+          {(can(Permissions.CATALOGUE_READ) || can(Permissions.QUOTATION_READ) || can(Permissions.DOCUMENT_TEMPLATE_MANAGE)) && (
+            <MenuItem
+              icon={FileText}
+              label="Business Documents"
+              subtitle="Catalogues & Quotations"
+              badge={!hasFeature('productCatalogue') ? <PremiumFeatureBadge plan={getRequiredPlan('productCatalogue')} locked /> : null}
+              onPress={() => router.push('/(app)/(stacks)/documents')}
+            />
+          )}
+          {(can(Permissions.CUSTOMER_READ) || can(Permissions.CUSTOMER_MANAGE)) && (
+            <MenuItem
+              icon={Settings}
+              label="Customers"
+              subtitle="Manage customers & pricing groups"
+              onPress={() => router.push('/(app)/(stacks)/customers')}
+            />
+          )}
+          {(can(Permissions.PRICING_READ) || can(Permissions.PRICING_UPDATE)) && (
+            <MenuItem
+              icon={Settings}
+              label="Pricing Engine & Approvals"
+              subtitle="Price lists, negotiation limits & approvals"
+              badge={!hasFeature('customPricing') ? <PremiumFeatureBadge plan={getRequiredPlan('customPricing')} locked /> : null}
+              onPress={() => {
+                if (!hasFeature('customPricing')) {
+                  showUpgrade({
+                    code: 'FEATURE_NOT_INCLUDED',
+                    title: 'Unlock Universal Pricing Engine',
+                    message: 'Configure retail/wholesale price lists, quantity tiers, negotiation limits, and customer contracts.',
+                    feature: 'customPricing',
+                    featureLabel: 'Universal Pricing Engine',
+                    requiredPlan: getRequiredPlan('customPricing'),
+                    currentPlan: plan?.code,
+                    returnTo: '/(app)/(stacks)/pricing',
+                  });
+                  return;
+                }
+                router.push('/(app)/(stacks)/pricing');
+              }}
+            />
+          )}
           <MenuItem
             icon={Settings}
             label="Notification Preferences"
             subtitle="Email, in-app & marketing preferences"
             onPress={() => router.push('/(app)/(stacks)/notifications/preferences')}
           />
-          <MenuItem
-            icon={Settings}
-            label="Product Fields"
-            badge={!hasFeature('customProductFields') ? <PremiumFeatureBadge plan={getRequiredPlan('customProductFields')} locked /> : null}
-            onPress={() => {
-              if (!hasFeature('customProductFields')) {
-                showUpgrade({
-                  code: 'FEATURE_NOT_INCLUDED',
-                  title: 'Unlock Custom Product Fields',
-                  message: 'Add custom product attributes like batch numbers, expiry dates, sizes, or serial numbers.',
-                  feature: 'customProductFields',
-                  featureLabel: 'Custom Product Fields',
-                  requiredPlan: getRequiredPlan('customProductFields'),
-                  currentPlan: plan?.code,
-                  returnTo: '/(app)/(stacks)/product-fields',
-                });
-                return;
-              }
-              router.push('/(app)/(stacks)/product-fields');
-            }}
-          />
+          {(can(Permissions.PRODUCT_UPDATE) || can(Permissions.STORE_MANAGE)) && (
+            <MenuItem
+              icon={Settings}
+              label="Product Fields"
+              badge={!hasFeature('customProductFields') ? <PremiumFeatureBadge plan={getRequiredPlan('customProductFields')} locked /> : null}
+              onPress={() => {
+                if (!hasFeature('customProductFields')) {
+                  showUpgrade({
+                    code: 'FEATURE_NOT_INCLUDED',
+                    title: 'Unlock Custom Product Fields',
+                    message: 'Add custom product attributes like batch numbers, expiry dates, sizes, or serial numbers.',
+                    feature: 'customProductFields',
+                    featureLabel: 'Custom Product Fields',
+                    requiredPlan: getRequiredPlan('customProductFields'),
+                    currentPlan: plan?.code,
+                    returnTo: '/(app)/(stacks)/product-fields',
+                  });
+                  return;
+                }
+                router.push('/(app)/(stacks)/product-fields');
+              }}
+            />
+          )}
+          {(isSuperAdmin || isAdmin || can(Permissions.STORE_MANAGE)) && (
+            <MenuItem
+              icon={Settings}
+              label="System Settings"
+              subtitle="Business configuration, data export & settings"
+              onPress={() => router.push('/(admin)/settings')}
+            />
+          )}
           <MenuItem
             icon={Bell}
             label="Notifications"
             onPress={() => router.push('/(app)/(stacks)/notifications')}
+          />
+          <MenuItem
+            icon={LifeBuoy}
+            label="Help & Support"
+            subtitle="Contact Storler support & track tickets"
+            onPress={() => router.push('/(app)/(stacks)/support')}
           />
           <MenuItem
             icon={Shield}
@@ -443,29 +513,27 @@ export default function ProfileScreen() {
         </View>
       </Modal>
 
-      {/* Delete Account Confirmation Modal */}
-      <Modal
+      {/* Delete Account Confirmation Modal — keyboard-aware across iOS & Android */}
+      <KeyboardAwareModal
         visible={showDeleteModal}
-        transparent
+        onClose={() => !deletingAccount && setShowDeleteModal(false)}
         animationType="fade"
-        onRequestClose={() => !deletingAccount && setShowDeleteModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.deleteSheet}>
-            <View style={styles.sheetHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <AlertTriangle size={20} color="#DC2626" />
-                <Text style={[styles.sheetTitle, { color: '#991B1B' }]}>Delete Account</Text>
-              </View>
-              <TouchableOpacity
-                disabled={deletingAccount}
-                onPress={() => setShowDeleteModal(false)}
-              >
-                <X size={22} color={colors.gray[500]} />
-              </TouchableOpacity>
+        header={
+          <View style={styles.sheetHeader}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <AlertTriangle size={20} color="#DC2626" />
+              <Text style={[styles.sheetTitle, { color: '#991B1B' }]}>Delete Account</Text>
             </View>
-
-            <View style={styles.deleteBody}>
+            <TouchableOpacity
+              disabled={deletingAccount}
+              onPress={() => setShowDeleteModal(false)}
+            >
+              <X size={22} color={colors.gray[500]} />
+            </TouchableOpacity>
+          </View>
+        }
+        contentContainerStyle={styles.deleteBody}
+      >
               <View style={styles.deleteWarnBox}>
                 <Text style={[styles.deleteWarnText, { fontWeight: '700', marginBottom: 4 }]}>
                   Important: Back Up Your Data First
@@ -542,10 +610,7 @@ export default function ProfileScreen() {
                   </Text>
                 </TouchableOpacity>
               </View>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      </KeyboardAwareModal>
     </Screen>
   );
 }
@@ -712,14 +777,16 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
     maxHeight: '70%',
+    overflow: 'hidden',
   },
   sheetHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: spacing[4],
+    backgroundColor: '#F5F3FF',
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: '#E2E8F0',
   },
   sheetTitle: {
     fontSize: typography.size.lg,

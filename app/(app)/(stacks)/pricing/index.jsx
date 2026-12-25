@@ -8,6 +8,7 @@ import {
   TextInput,
   ActivityIndicator,
   Alert,
+  Keyboard,
   Switch,
   RefreshControl,
   StyleSheet,
@@ -25,21 +26,27 @@ import {
 } from 'lucide-react-native';
 import PricingService from '../../../../services/pricingService';
 import { usePricingStore } from '../../../../stores/pricingStore';
+import { useBusiness } from '../../../../hooks/useBusiness';
 import { useCurrency } from '../../../../hooks/useCurrency';
+import { isUpgradeHandled, getUserFriendlyErrorMessage } from '../../../../utils/errorNormalizer';
 import { colors, spacing, typography, radius } from '../../../../constants/tokens';
 import { OPTION_HELP } from '../../../../constants/fieldHelp';
 import Card from '../../../../components/ui/Card';
 import Button from '../../../../components/ui/Button';
+import { PermissionAction } from '../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../constants/roles';
 import InfoLabel from '../../../../components/ui/InfoLabel';
 import SelectWithInfo from '../../../../components/ui/SelectWithInfo';
 
 export default function MobilePricingHubScreen() {
   const router = useRouter();
+  const { activeBusiness } = useBusiness();
   const { format } = useCurrency();
   const [tab, setTab] = useState('approvals');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [creatingList, setCreatingList] = useState(false);
 
   const [approvals, setApprovals] = useState([]);
   const [priceLists, setPriceLists] = useState([]);
@@ -52,7 +59,7 @@ export default function MobilePricingHubScreen() {
     try {
       const [appr, lists, sett] = await Promise.all([
         PricingService.listApprovals('PENDING').catch(() => []),
-        PricingService.listPriceLists().catch(() => []),
+        PricingService.listPriceLists({ includeInactive: true }).catch(() => []),
         PricingService.getSettings().catch(() => null),
       ]);
       setApprovals(appr || []);
@@ -113,15 +120,28 @@ export default function MobilePricingHubScreen() {
   };
 
   const handleAddList = async () => {
-    if (!newListName.trim()) return;
+    const trimmed = newListName.trim();
+    if (!trimmed) {
+      Alert.alert('Name Required', 'Please enter a name for the custom price list.');
+      return;
+    }
+    if (creatingList) return;
+    Keyboard.dismiss();
+    setCreatingList(true);
     try {
-      await PricingService.createPriceList({ name: newListName.trim() });
-      await usePricingStore.getState().invalidate();
+      await PricingService.createPriceList({
+        name: trimmed,
+        currency: activeBusiness?.currency || 'NGN',
+      });
       setNewListName('');
-      Alert.alert('Created', `Price list "${newListName.trim()}" created.`);
-      load();
+      usePricingStore.getState().invalidate().catch(() => {});
+      Alert.alert('Created', `Price list "${trimmed}" created.`);
+      await load();
     } catch (err) {
-      Alert.alert('Error', err.response?.data?.message || 'Failed to create price list');
+      if (isUpgradeHandled(err)) return;
+      Alert.alert('Error', getUserFriendlyErrorMessage(err, 'Failed to create price list'));
+    } finally {
+      setCreatingList(false);
     }
   };
 
@@ -175,6 +195,7 @@ export default function MobilePricingHubScreen() {
       ) : (
         <ScrollView
           contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
         >
           {tab === 'approvals' && (
@@ -222,14 +243,26 @@ export default function MobilePricingHubScreen() {
                       </View>
                     ) : (
                       <View style={styles.actionRow}>
-                        <TouchableOpacity style={styles.approveBtn} onPress={() => handleApprove(a._id)}>
+                        <PermissionAction
+                          anyOf={[Permissions.PRICING_APPROVE]}
+                          restrictedTitle="Approval Not Allowed"
+                          restrictedMessage="Your current role does not have permission to approve price override requests. Contact your manager or business administrator."
+                          style={styles.approveBtn}
+                          onPress={() => handleApprove(a._id)}
+                        >
                           <Check size={16} color={colors.white} />
                           <Text style={styles.btnText}>Approve</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity style={styles.rejectBtn} onPress={() => setRejectId(a._id)}>
+                        </PermissionAction>
+                        <PermissionAction
+                          anyOf={[Permissions.PRICING_APPROVE]}
+                          restrictedTitle="Action Not Allowed"
+                          restrictedMessage="Your current role does not have permission to reject price override requests. Contact your manager or business administrator."
+                          style={styles.rejectBtn}
+                          onPress={() => setRejectId(a._id)}
+                        >
                           <XCircle size={16} color={colors.white} />
                           <Text style={styles.btnText}>Reject</Text>
-                        </TouchableOpacity>
+                        </PermissionAction>
                       </View>
                     )}
                   </Card>
@@ -242,17 +275,34 @@ export default function MobilePricingHubScreen() {
             <>
               <Card style={styles.card}>
                 <Text style={styles.cardTitle}>Create Custom Price List</Text>
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 }}>
                   <TextInput
                     style={[styles.input, { flex: 1, marginBottom: 0 }]}
                     placeholder="e.g. Wholesale, Distributor, VIP"
+                    placeholderTextColor={colors.gray[400]}
                     value={newListName}
                     onChangeText={setNewListName}
+                    editable={!creatingList}
+                    returnKeyType="done"
+                    onSubmitEditing={handleAddList}
                   />
-                  <TouchableOpacity style={styles.approveBtn} onPress={handleAddList}>
-                    <Plus size={16} color={colors.white} />
-                    <Text style={styles.btnText}>Add</Text>
-                  </TouchableOpacity>
+                  <PermissionAction
+                    anyOf={[Permissions.PRICING_MANAGE_PRICE_LISTS, Permissions.PRICING_CREATE]}
+                    restrictedTitle="Cannot Create Price List"
+                    restrictedMessage="Your current role can view price lists, but does not have permission to create custom price lists. Contact your business administrator."
+                    style={[styles.addListBtn, creatingList && { opacity: 0.7 }]}
+                    disabled={creatingList}
+                    onPress={handleAddList}
+                  >
+                    {creatingList ? (
+                      <ActivityIndicator size="small" color={colors.white} />
+                    ) : (
+                      <>
+                        <Plus size={16} color={colors.white} />
+                        <Text style={styles.btnText}>Add</Text>
+                      </>
+                    )}
+                  </PermissionAction>
                 </View>
               </Card>
 
@@ -391,17 +441,29 @@ export default function MobilePricingHubScreen() {
                 />
               </View>
 
-              <Button
-                variant="primary"
-                size="lg"
-                fullWidth
-                loading={saving}
+              <PermissionAction
+                anyOf={[Permissions.PRICING_MANAGE_SETTINGS]}
+                restrictedTitle="Settings Restricted"
+                restrictedMessage="Your current role can view pricing policies, but does not have permission to update pricing settings. Contact your business administrator."
                 onPress={handleSaveSettings}
-                style={{ marginTop: 14 }}
-                icon={<Save size={16} color={colors.white} />}
+                disabled={saving}
+                style={{
+                  marginTop: 14,
+                  backgroundColor: colors.primary,
+                  borderRadius: radius.lg || 12,
+                  paddingVertical: 14,
+                  paddingHorizontal: 16,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                }}
               >
-                Save Pricing Settings
-              </Button>
+                <Save size={16} color={colors.white} />
+                <Text style={{ color: colors.white, fontWeight: '700', fontSize: 14 }}>
+                  {saving ? 'Saving…' : 'Save Pricing Settings'}
+                </Text>
+              </PermissionAction>
             </Card>
           )}
         </ScrollView>
@@ -477,6 +539,17 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 14,
     borderRadius: radius.md,
+  },
+  addListBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#059669',
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    borderRadius: radius.md,
+    minWidth: 82,
   },
   rejectBtn: {
     flex: 1,

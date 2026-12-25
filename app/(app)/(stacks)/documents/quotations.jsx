@@ -21,6 +21,9 @@ import ScreenHeader from '../../../../components/ui/ScreenHeader';
 import Card from '../../../../components/ui/Card';
 import Button from '../../../../components/ui/Button';
 import Input from '../../../../components/ui/Input';
+import KeyboardAwareModal from '../../../../components/ui/KeyboardAwareModal';
+import { PermissionAction } from '../../../../components/rbac/PermissionKit';
+import { Permissions } from '../../../../constants/roles';
 import PaginationBar from '../../../../components/ui/PaginationBar';
 
 export default function QuotationsMobileScreen() {
@@ -40,6 +43,13 @@ export default function QuotationsMobileScreen() {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [deliveryFee, setDeliveryFee] = useState('');
+  const [notes, setNotes] = useState('');
+  const [termsList, setTermsList] = useState(['Prices are valid until the expiry date shown.']);
+  const [includePaymentAccount, setIncludePaymentAccount] = useState(false);
+  const [bankName, setBankName] = useState('');
+  const [accountName, setAccountName] = useState('');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [paymentNote, setPaymentNote] = useState('');
   const [selectedItems, setSelectedItems] = useState([]);
 
   const load = useCallback(async () => {
@@ -100,6 +110,17 @@ export default function QuotationsMobileScreen() {
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
         deliveryFee: Number(deliveryFee || 0),
+        notes: notes.trim(),
+        termsList: termsList.map((t) => t.trim()).filter(Boolean),
+        paymentAccountDetails:
+          includePaymentAccount && (bankName.trim() || accountName.trim() || accountNumber.trim() || paymentNote.trim())
+            ? {
+                bankName: bankName.trim(),
+                accountName: accountName.trim(),
+                accountNumber: accountNumber.trim(),
+                paymentNote: paymentNote.trim(),
+              }
+            : undefined,
         selectedTemplateId,
         issueNow: true,
         items: selectedItems,
@@ -108,6 +129,13 @@ export default function QuotationsMobileScreen() {
       setCustomerName('');
       setCustomerPhone('');
       setDeliveryFee('');
+      setNotes('');
+      setTermsList(['Prices are valid until the expiry date shown.']);
+      setIncludePaymentAccount(false);
+      setBankName('');
+      setAccountName('');
+      setAccountNumber('');
+      setPaymentNote('');
       setSelectedItems([]);
       load();
     } catch (err) {
@@ -181,7 +209,10 @@ export default function QuotationsMobileScreen() {
             <Text style={styles.chipText}>Share</Text>
           </TouchableOpacity>
           {['ISSUED', 'SENT', 'VIEWED'].includes(item.status) && (
-            <TouchableOpacity
+            <PermissionAction
+              anyOf={[Permissions.QUOTATION_APPROVE]}
+              restrictedTitle="Approval Not Allowed"
+              restrictedMessage="Your current role does not have permission to approve quotations. Contact your sales manager or business administrator for assistance."
               style={[styles.chipBtn, { backgroundColor: '#DCFCE7' }]}
               onPress={async () => {
                 await StudioAndDocumentsService.transitionQuotationStatus(item._id, 'ACCEPTED');
@@ -190,10 +221,13 @@ export default function QuotationsMobileScreen() {
             >
               <Check size={14} color="#15803D" />
               <Text style={[styles.chipText, { color: '#15803D' }]}>Accept</Text>
-            </TouchableOpacity>
+            </PermissionAction>
           )}
           {canConvert && (
-            <TouchableOpacity
+            <PermissionAction
+              anyOf={[Permissions.QUOTATION_CONVERT]}
+              restrictedTitle="Conversion Not Allowed"
+              restrictedMessage="Your current role does not have permission to convert quotations into sales. Contact your business administrator for assistance."
               style={[styles.chipBtn, { backgroundColor: colors.primary }]}
               onPress={() => handleConvert(item)}
               disabled={busyId === item._id}
@@ -202,7 +236,7 @@ export default function QuotationsMobileScreen() {
               <Text style={[styles.chipText, { color: '#fff' }]}>
                 {busyId === item._id ? 'Converting…' : 'Convert to Sale'}
               </Text>
-            </TouchableOpacity>
+            </PermissionAction>
           )}
         </View>
       </Card>
@@ -218,9 +252,16 @@ export default function QuotationsMobileScreen() {
           title="Quotations"
           showBack
           rightAction={
-            <TouchableOpacity onPress={() => setShowCreate(true)} style={styles.addBtn}>
+            <PermissionAction
+              anyOf={[Permissions.QUOTATION_CREATE]}
+              compact
+              restrictedTitle="Cannot Create Quotations"
+              restrictedMessage="Your current role can view quotations, but does not have permission to create new quotations. Contact your business administrator for assistance."
+              onPress={() => setShowCreate(true)}
+              style={styles.addBtn}
+            >
               <Plus size={18} color="#fff" />
-            </TouchableOpacity>
+            </PermissionAction>
           }
         />
       }
@@ -250,19 +291,85 @@ export default function QuotationsMobileScreen() {
         }
       />
 
-      <Modal visible={showCreate} transparent animationType="slide" onRequestClose={() => setShowCreate(false)}>
-        <View style={styles.overlay}>
-          <View style={styles.sheet}>
-            <View style={styles.sheetHead}>
-              <Text style={styles.sheetTitle}>New Quotation</Text>
-              <TouchableOpacity onPress={() => setShowCreate(false)}>
-                <X size={20} color={colors.gray[600]} />
-              </TouchableOpacity>
-            </View>
-            <ScrollView style={{ maxHeight: 520 }}>
+      <KeyboardAwareModal
+        visible={showCreate}
+        onClose={() => setShowCreate(false)}
+        header={
+          <View style={[styles.sheetHead, { paddingHorizontal: 18, paddingTop: 16 }]}>
+            <Text style={styles.sheetTitle}>New Quotation</Text>
+            <TouchableOpacity onPress={() => setShowCreate(false)}>
+              <X size={20} color={colors.gray[600]} />
+            </TouchableOpacity>
+          </View>
+        }
+        contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 20 }}
+      >
               <Input label="Customer Name *" value={customerName} onChangeText={setCustomerName} placeholder="e.g. Acme Retail Ltd" />
               <Input label="Customer Phone" value={customerPhone} onChangeText={setCustomerPhone} placeholder="Optional" keyboardType="phone-pad" />
               <Input label="Delivery Fee" value={deliveryFee} onChangeText={setDeliveryFee} placeholder="0" keyboardType="numeric" />
+              <Input label="Notes (Optional)" value={notes} onChangeText={setNotes} placeholder="Additional notes for the customer" multiline />
+
+              {/* Multiple Terms & Conditions */}
+              <View style={{ marginTop: 8, marginBottom: 10 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <Text style={styles.label}>Terms & Conditions ({termsList.length})</Text>
+                  <TouchableOpacity onPress={() => setTermsList((prev) => [...prev, ''])}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primary }}>+ Add Term</Text>
+                  </TouchableOpacity>
+                </View>
+                {termsList.map((term, idx) => (
+                  <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                    <View style={{ flex: 1 }}>
+                      <Input
+                        value={term}
+                        onChangeText={(txt) =>
+                          setTermsList((prev) => prev.map((t, i) => (i === idx ? txt : t)))
+                        }
+                        placeholder={`Term ${idx + 1}`}
+                      />
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => setTermsList((prev) => prev.filter((_, i) => i !== idx))}
+                      style={{ padding: 6 }}
+                    >
+                      <X size={16} color={colors.error} />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+
+              {/* Optional Payment Account Details */}
+              <View style={{ marginBottom: 12 }}>
+                <TouchableOpacity
+                  onPress={() => setIncludePaymentAccount((v) => !v)}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingVertical: 10,
+                    paddingHorizontal: 12,
+                    borderRadius: 10,
+                    backgroundColor: includePaymentAccount ? '#EEF2FF' : colors.gray[50],
+                    borderWidth: 1,
+                    borderColor: includePaymentAccount ? '#C7D2FE' : colors.gray[200],
+                  }}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: colors.gray[800] }}>
+                    Include Payment Account Details (Optional)
+                  </Text>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primary }}>
+                    {includePaymentAccount ? 'Enabled' : 'Add'}
+                  </Text>
+                </TouchableOpacity>
+                {includePaymentAccount && (
+                  <View style={{ marginTop: 8 }}>
+                    <Input label="Bank Name" value={bankName} onChangeText={setBankName} placeholder="e.g. GTBank" />
+                    <Input label="Account Name" value={accountName} onChangeText={setAccountName} placeholder="e.g. Storler Trading Ltd" />
+                    <Input label="Account Number" value={accountNumber} onChangeText={setAccountNumber} placeholder="e.g. 0123456789" keyboardType="number-pad" />
+                    <Input label="Payment Note (Optional)" value={paymentNote} onChangeText={setPaymentNote} placeholder="e.g. Use Quotation # as reference" />
+                  </View>
+                )}
+              </View>
               {availableTemplates.length > 0 && (
                 <>
                   <Text style={styles.label}>Quotation Design Template ({availableTemplates.length})</Text>
@@ -314,10 +421,7 @@ export default function QuotationsMobileScreen() {
               <Button variant="primary" fullWidth loading={creating} onPress={handleCreate} style={{ marginTop: 14 }}>
                 Issue Quotation
               </Button>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      </KeyboardAwareModal>
     </Screen>
   );
 }

@@ -1,21 +1,14 @@
 // services/socket.js
+// Singleton Socket.IO client with business/store room lifecycle, AppState foreground reconnect,
+// token refresh, clean logout teardown, and deduplicated event listeners.
 import { io } from 'socket.io-client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
+import { AppState } from 'react-native';
 
-/**
- * Base URL for the Socket.IO server.
- *
- * IMPORTANT: this must point at the API host WITHOUT the /api suffix.
- * api.js uses https://.../api — Socket.IO lives at the root.
- */
 const getSocketBaseURL = () => {
-  // Read from the same env var api.js should use (see Phase 0.75 fix),
-  // falling back to the same hardcoded host for now.
   const apiBase =
     process.env.EXPO_PUBLIC_API_URL ||
     'https://storler-server.onrender.com/api';
-
   return apiBase.replace(/\/api\/?$/, '');
 };
 
@@ -24,69 +17,102 @@ class SocketService {
     this.socket = null;
     this.isConnectedFlag = false;
     this.eventHandlers = new Map();
-    this.reconnectAttempts = 0;
-    this.maxReconnectAttempts = 5;
+    this.activeBusinessId = null;
+    this.activeStoreId = null;
+    this.appStateSub = null;
   }
 
   isConnected() {
-    return this.isConnectedFlag && this.socket?.connected;
+    return Boolean(this.isConnectedFlag && this.socket?.connected);
   }
 
-  async connect() {
-    if (this.socket?.connected) return;
+  _joinAuthorizedRooms() {
+    if (!this.socket?.connected) return;
+    if (this.activeBusinessId) {
+      this.socket.emit('join-business', String(this.activeBusinessId));
+    }
+    if (this.activeStoreId) {
+      this.socket.emit('join-store', String(this.activeStoreId));
+    }
+  }
 
-    const token = await AsyncStorage.getItem('accessToken');
-    if (!token) {
-      console.warn('[SocketService] No access token — skipping connection');
+  _ensureAppStateListener() {
+    if (this.appStateSub) return;
+    this.appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && this.socket && !this.socket.connected) {
+        this.socket.connect();
+      }
+    });
+  }
+
+  async connect({ businessId = null, storeId = null } = {}) {
+    if (businessId) this.activeBusinessId = String(businessId);
+    if (storeId) this.activeStoreId = String(storeId);
+
+    if (this.socket?.connected) {
+      this._joinAuthorizedRooms();
       return;
     }
 
-    const userStr = await AsyncStorage.getItem('user');
-    let storeId = null;
-    try {
-      const user = userStr ? JSON.parse(userStr) : null;
-      storeId = user?.currentStoreId?._id || user?.currentStoreId || user?.storeId?._id || user?.storeId || null;
-    } catch (e) {
-      // ignore — storeId stays null
+    const token = await AsyncStorage.getItem('accessToken');
+    if (!token) return;
+
+    if (!this.activeBusinessId || !this.activeStoreId) {
+      try {
+        const [bizRaw, storeRaw, userRaw] = await Promise.all([
+          AsyncStorage.getItem('activeBusiness'),
+          AsyncStorage.getItem('currentStore'),
+          AsyncStorage.getItem('user'),
+        ]);
+        const biz = bizRaw ? JSON.parse(bizRaw) : null;
+        const st = storeRaw ? JSON.parse(storeRaw) : null;
+        const user = userRaw ? JSON.parse(userRaw) : null;
+        if (!this.activeBusinessId) {
+          this.activeBusinessId = biz?._id || user?.currentBusinessId || null;
+        }
+        if (!this.activeStoreId) {
+          this.activeStoreId = st?._id || user?.currentStoreId?._id || user?.currentStoreId || user?.storeId?._id || user?.storeId || null;
+        }
+      } catch {}
     }
 
     const baseURL = getSocketBaseURL();
+    this._ensureAppStateListener();
+
+    if (this.socket) {
+      this.socket.removeAllListeners();
+      this.socket.disconnect();
+      this.socket = null;
+    }
 
     this.socket = io(baseURL, {
       transports: ['websocket'],
-      auth: { token, storeId },
-      extraHeaders: {
-        Authorization: `Bearer ${token}`,
-        ...(storeId ? { 'X-Store-Id': String(storeId) } : {}),
+      auth: (cb) => {
+        AsyncStorage.getItem('accessToken')
+          .then((freshToken) => cb({ token: freshToken || token }))
+          .catch(() => cb({ token }));
       },
       reconnection: true,
-      reconnectionAttempts: this.maxReconnectAttempts,
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 5000,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1500,
+      reconnectionDelayMax: 15000,
       timeout: 20000,
     });
 
     this.socket.on('connect', () => {
       this.isConnectedFlag = true;
-      this.reconnectAttempts = 0;
-      console.log('[SocketService] Connected:', this.socket.id);
-      // Join the store room (server-side handler)
-      if (storeId) {
-        this.socket.emit('join-store', String(storeId));
-      }
+      this._joinAuthorizedRooms();
     });
 
-    this.socket.on('disconnect', (reason) => {
+    this.socket.on('disconnect', () => {
       this.isConnectedFlag = false;
-      console.log('[SocketService] Disconnected:', reason);
     });
 
     this.socket.on('connect_error', (error) => {
-      this.reconnectAttempts += 1;
-      console.warn('[SocketService] Connection error:', error.message);
+      if (__DEV__) console.warn('[SocketService] Connection error:', error.message);
     });
 
-    // Re-register any handlers added before connect()
+    // Re-attach registered listeners cleanly (no duplicates)
     for (const [event, callbacks] of this.eventHandlers) {
       for (const cb of callbacks) {
         this.socket.on(event, cb);
@@ -94,30 +120,42 @@ class SocketService {
     }
   }
 
+  switchContext({ businessId = null, storeId = null } = {}) {
+    this.activeBusinessId = businessId ? String(businessId) : null;
+    this.activeStoreId = storeId ? String(storeId) : null;
+    if (this.socket?.connected) {
+      this.socket.emit('switch-context');
+      this._joinAuthorizedRooms();
+    } else if (this.activeBusinessId) {
+      this.connect({ businessId: this.activeBusinessId, storeId: this.activeStoreId }).catch(() => {});
+    }
+  }
+
   disconnect() {
+    this.activeBusinessId = null;
+    this.activeStoreId = null;
     if (this.socket) {
+      this.socket.removeAllListeners();
       this.socket.disconnect();
       this.socket = null;
       this.isConnectedFlag = false;
     }
   }
 
-  emit(event, data) {
-    if (!this.socket?.connected) {
-      console.warn('[SocketService] Cannot emit — not connected:', event);
-      return false;
-    }
-    this.socket.emit(event, data);
+  emit(event, data, ack) {
+    if (!this.socket?.connected) return false;
+    if (typeof ack === 'function') this.socket.emit(event, data, ack);
+    else this.socket.emit(event, data);
     return true;
   }
 
   on(event, callback) {
-    // Record the handler for re-registration on reconnect
     if (!this.eventHandlers.has(event)) {
       this.eventHandlers.set(event, new Set());
     }
-    this.eventHandlers.get(event).add(callback);
-
+    const set = this.eventHandlers.get(event);
+    if (set.has(callback)) return;
+    set.add(callback);
     if (this.socket) {
       this.socket.on(event, callback);
     }
@@ -125,14 +163,12 @@ class SocketService {
 
   off(event, callback) {
     if (this.eventHandlers.has(event)) {
-      this.eventHandlers.get(event).delete(callback);
+      if (callback) this.eventHandlers.get(event).delete(callback);
+      else this.eventHandlers.delete(event);
     }
     if (this.socket) {
-      if (callback) {
-        this.socket.off(event, callback);
-      } else {
-        this.socket.off(event);
-      }
+      if (callback) this.socket.off(event, callback);
+      else this.socket.off(event);
     }
   }
 }
