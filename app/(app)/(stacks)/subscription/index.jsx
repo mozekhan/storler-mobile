@@ -85,8 +85,19 @@ export default function SubscriptionScreen() {
   };
 
   const priceNum = Number(plan?.priceNGN ?? 0);
-  const intervalLabel =
-    String(plan?.interval || 'MONTHLY').toUpperCase() === 'YEARLY' ? 'year' : 'month';
+  const billingPeriodCode = String(subscription?.billingPeriod || plan?.interval || 'MONTHLY').toUpperCase();
+  const billingPeriodLabelMap = {
+    MONTHLY: 'Monthly',
+    QUARTERLY: '3 Months',
+    SEMI_ANNUAL: '6 Months',
+    YEARLY: 'Yearly',
+  };
+  const billingPeriodLabel =
+    subscription?.billingPeriodLabel || billingPeriodLabelMap[billingPeriodCode] || 'Monthly';
+  const totalAmount =
+    typeof subscription?.totalAmount === 'number' && subscription.totalAmount > 0
+      ? subscription.totalAmount
+      : priceNum;
   const statusLabel = String(subscription?.status || 'ACTIVE').toUpperCase();
   const renewDate = subscription?.currentPeriodEnd
     ? new Date(subscription.currentPeriodEnd).toLocaleDateString('en-GB', {
@@ -139,9 +150,16 @@ export default function SubscriptionScreen() {
 
             <View style={styles.heroPriceRow}>
               <Text style={styles.heroPrice}>
-                {priceNum === 0 ? 'Free' : `₦${priceNum.toLocaleString()}`}
+                {priceNum === 0 ? 'Free' : `₦${totalAmount.toLocaleString()}`}
               </Text>
-              {priceNum > 0 && <Text style={styles.heroInterval}>/ {intervalLabel}</Text>}
+              {priceNum > 0 && (
+                <Text style={styles.heroInterval}>
+                  / {billingPeriodLabel}
+                  {Number(subscription?.discountPercent) > 0
+                    ? ` (${subscription.discountPercent}% off)`
+                    : ''}
+                </Text>
+              )}
             </View>
 
             {renewDate && (

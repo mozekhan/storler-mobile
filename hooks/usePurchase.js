@@ -33,12 +33,12 @@ export const usePurchase = () => {
   }, [appUserId]);
 
   const purchase = useCallback(
-    async (packageId) => {
+    async (packageId, metadata) => {
       if (!appUserId) return { success: false, error: 'No active business' };
       setLoading(true);
       setError(null);
       try {
-        const result = await purchaseProvider.purchase(appUserId, packageId);
+        const result = await purchaseProvider.purchase(appUserId, packageId, metadata);
         return result;
       } catch (err) {
         setError(err);

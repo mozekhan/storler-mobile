@@ -21,6 +21,15 @@ class SubscriptionService {
     return response.data.data;
   }
 
+  async getQuote({ planCode, billingPeriod, currency = 'NGN' }) {
+    const response = await api.post('/subscriptions/quote', {
+      planCode,
+      billingPeriod,
+      currency,
+    });
+    return response.data.data;
+  }
+
   async switchToFreePlan() {
     const response = await api.post('/subscriptions/switch-to-free');
     return response.data;

@@ -8,7 +8,8 @@ import PurchaseService from './purchaseService';
 
 export const purchaseProvider = {
   getAvailableProducts: (appUserId) => PurchaseService.getAvailableProducts(appUserId),
-  purchase: (appUserId, packageId) => PurchaseService.purchase(appUserId, packageId),
+  purchase: (appUserId, packageId, metadata) =>
+    PurchaseService.purchase(appUserId, packageId, metadata),
   restore: (appUserId) => PurchaseService.restore(appUserId),
   logout: () => PurchaseService.logout(),
 };

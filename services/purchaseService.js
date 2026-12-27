@@ -83,9 +83,10 @@ class PurchaseService {
 
   /**
    * Initiate a purchase for the given package ID.
+   * Accepts optional metadata { planCode, billingPeriod } so verify-purchase can validate.
    * Returns { success, subscription, plan, error? }.
    */
-  async purchase(appUserId, packageId) {
+  async purchase(appUserId, packageId, metadata = {}) {
     try {
       await ensureInitialized(appUserId);
 
@@ -104,6 +105,8 @@ class PurchaseService {
       // Subscription record)
       const verifyRes = await api.post('/subscriptions/verify-purchase', {
         appUserId,
+        planCode: metadata?.planCode || undefined,
+        billingPeriod: metadata?.billingPeriod || undefined,
       });
 
       return {
