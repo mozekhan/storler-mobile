@@ -400,33 +400,25 @@ export default function ProfileScreen() {
           <Text style={styles.signOutText}>Sign Out</Text>
         </TouchableOpacity>
 
-        {/* Danger Zone — Visually isolated permanent destructive action */}
-        {canDeleteAccount && (
-          <View style={styles.dangerZoneWrap}>
-            <Text style={styles.dangerZoneLabel}>DANGER ZONE</Text>
-            <View style={styles.dangerZoneCard}>
-              <Text style={styles.dangerZoneDesc}>
-                Permanently delete your account and associated access. Back up your records before proceeding.
-              </Text>
-              <TouchableOpacity
-                style={styles.deleteAccountBtn}
-                onPress={() => {
-                  setDeletePassword('');
-                  setDeleteReason('');
-                  setBackupConfirmed(false);
-                  setDeleteError('');
-                  setShowDeleteModal(true);
-                }}
-                activeOpacity={0.8}
-                accessibilityRole="button"
-                accessibilityLabel="Delete Account"
-              >
-                <Trash2 size={15} color="#FFFFFF" />
-                <Text style={styles.deleteAccountText}>Delete Account</Text>
-              </TouchableOpacity>
-            </View>
+        {/* Danger Zone — Visually isolated permanent destructive action (available to all authenticated users per Google Play policy) */}
+        <View style={styles.dangerZoneWrap}>
+          <Text style={styles.dangerZoneLabel}>ACCOUNT SETTINGS · DANGER ZONE</Text>
+          <View style={styles.dangerZoneCard}>
+            <Text style={styles.dangerZoneDesc}>
+              Request permanent deletion of your Storler account and personal data. Review your data impact and active subscriptions before confirming.
+            </Text>
+            <TouchableOpacity
+              style={styles.deleteAccountBtn}
+              onPress={() => router.push('/(app)/(stacks)/account-deletion')}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Delete Account"
+            >
+              <Trash2 size={15} color="#FFFFFF" />
+              <Text style={styles.deleteAccountText}>Delete Account</Text>
+            </TouchableOpacity>
           </View>
-        )}
+        </View>
 
         <Text style={styles.version}>Storler Mobile v1.0.0</Text>
       </ScrollView>
